@@ -1,3 +1,15 @@
+## [1.2.0](https://github.com/josepanz/konnectere-platform/compare/v1.1.0...v1.2.0) (2026-12-12)
+
+### Features
+
+* **bff-kit:** slidingTouch opcional en SessionGuard y ServiceAuthGuard M2M con API keys ([6448cfc](https://github.com/josepanz/konnectere-platform/commit/6448cfc10a10129185fa7d0d0a823e2c4fc413ba))
+* **contracts:** contrato de notificaciones, eventos del bus y Session.avatarUrl ([ce32fd7](https://github.com/josepanz/konnectere-platform/commit/ce32fd72f3e1b5cebe3fbccdb60364f3f7f044e3))
+
+### Bug Fixes
+
+* **compose:** keycloak sin volumen h2, demo sin parentesis, roles content, mailpit, servicio content ([b6eb93a](https://github.com/josepanz/konnectere-platform/commit/b6eb93a61a86c54e883a8350c83c672dda25caa5))
+* **templates:** release sin docker en libs, reintento de publish y npmrc/pnpm-workspace de plantilla ([27a11b5](https://github.com/josepanz/konnectere-platform/commit/27a11b54ffe78ab504a8d6836f842537fd9f2cce))
+
 ## [1.2.0-dev.1](https://github.com/josepanz/konnectere-platform/compare/v1.1.0...v1.2.0-dev.1) (2026-12-12)
 
 ### Features
