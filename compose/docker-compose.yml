@@ -1,6 +1,6 @@
 # Ecosistema Konnectere para desarrollo local. Todo es DEV-ONLY.
 # Uso:  cp .env.example .env && docker compose up -d
-# Profiles: infra (postgres, redis) | idp (keycloak) | mail (mailpit) | all (todo)
+# Profiles: infra (postgres, redis) | idp (keycloak) | mail (mailpit) | content (konnectere-content, opcional) | all (infra+idp+mail)
 name: konnectere
 
 services:
@@ -10,7 +10,7 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-konnectere}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only-postgres-password}
-      POSTGRES_BFF_DATABASES: ${POSTGRES_BFF_DATABASES:-konnectere_auth,konnectere_admin,konnectere_crm}
+      POSTGRES_BFF_DATABASES: ${POSTGRES_BFF_DATABASES:-konnectere_auth,konnectere_admin,konnectere_crm,konnectere_content}
     ports:
       - '${POSTGRES_PORT:-5432}:5432'
     volumes:
@@ -48,8 +48,9 @@ services:
     ports:
       - '${KEYCLOAK_PORT:-8081}:8080'
     volumes:
+      # Sin volumen persistente en dev: el realm se reimporta en cada arranque (fuente de verdad: este JSON).
+      # Un volumen en /opt/keycloak/data/h2 pertenece a root y Keycloak (uid 1000) falla con AccessDenied.
       - ./keycloak/konnectere-realm.json:/opt/keycloak/data/import/konnectere-realm.json:ro
-      - keycloak-data:/opt/keycloak/data/h2
 
   mailpit:
     image: axllent/mailpit:v1.35
@@ -58,7 +59,34 @@ services:
       - '${MAILPIT_SMTP_PORT:-1025}:1025'
       - '${MAILPIT_UI_PORT:-8025}:8025'
 
+  # Opcional (profile `content`): requiere haber construido la imagen local `konnectere-content:local`
+  # (ver el README de konnectere-content). Para desarrollo con recarga se prefiere `pnpm dev` en el host.
+  konnectere-content:
+    image: ${CONTENT_IMAGE:-konnectere-content:local}
+    profiles: [content]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      LOG_LEVEL: info
+      DATABASE_URL: postgresql://${POSTGRES_USER:-konnectere}:${POSTGRES_PASSWORD:-dev-only-postgres-password}@postgres:5432/konnectere_content
+      SESSION_STRATEGY: redis
+      REDIS_URL: redis://redis:6379
+      COOKIE_SECURE: 'false'
+      EMAIL_PROVIDERS: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMS_PROVIDERS: log
+      PUSH_PROVIDERS: log
+      SERVICE_API_KEYS: ${CONTENT_SERVICE_API_KEYS:-dev:92a38e38725d56c75d21e81f13c642a51c4392001bfc903eec35bc6d1e30a90a}
+      CONTENT_ENCRYPTION_KEYS: ${CONTENT_ENCRYPTION_KEYS:-dev-1:ZGV2LW9ubHktY29udGVudC1rZXktMzItYnl0ZXMhIQ==}
+    ports:
+      - '${CONTENT_PORT:-3004}:3000'
+
 volumes:
   postgres-data:
   redis-data:
-  keycloak-data:

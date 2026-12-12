@@ -134,3 +134,27 @@ describe('CsrfGuard', () => {
     }
   });
 });
+
+describe('SessionGuard slidingTouch', () => {
+  it('no toca el store por defecto y sí con slidingTouch', async () => {
+    const stored = { ...baseSession, sid: SID };
+    const make = (options: { slidingTouch?: boolean }) => {
+      const redis = {
+        get: vi.fn().mockResolvedValue(JSON.stringify(stored)),
+        set: vi.fn().mockResolvedValue('OK'),
+        del: vi.fn(),
+      };
+      return {
+        redis,
+        guard: new SessionGuard(new RedisSessionStore(redis, {}), new Reflector(), options),
+      };
+    };
+    const headers = { cookie: `knx_sid=${SID}` };
+    const off = make({});
+    await off.guard.canActivate(contextFor({ method: 'GET', headers }));
+    expect(off.redis.set).not.toHaveBeenCalled();
+    const on = make({ slidingTouch: true });
+    await on.guard.canActivate(contextFor({ method: 'GET', headers }));
+    expect(on.redis.set).toHaveBeenCalledTimes(1);
+  });
+});

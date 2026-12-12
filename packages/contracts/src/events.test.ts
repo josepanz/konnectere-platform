@@ -13,3 +13,13 @@ describe('event bus', () => {
     expect(handler).toHaveBeenCalledWith({ to: '/x' });
   });
 });
+
+describe('eventos de notificaciones', () => {
+  it('tipa unread-count y received', () => {
+    const bus = createEventBus();
+    const counts: number[] = [];
+    bus.on('notifications:unread-count', ({ count }) => counts.push(count));
+    bus.emit('notifications:unread-count', { count: 3 });
+    expect(counts).toEqual([3]);
+  });
+});
