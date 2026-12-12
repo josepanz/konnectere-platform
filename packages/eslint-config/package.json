@@ -1,6 +1,6 @@
 {
   "name": "@josepanz/konnectere-eslint-config",
-  "version": "1.4.1",
+  "version": "1.5.0-next.1",
   "description": "ESLint flat config compartida de Konnectere (presets base, react, nest)",
   "license": "MIT",
   "type": "module",
@@ -20,9 +20,10 @@
   "dependencies": {
     "@eslint/js": "10.0.1",
     "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-sonarjs": "4.2.3",
     "globals": "17.15.0",
-    "typescript-eslint": "8.75.0",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
   },
   "peerDependencies": {
     "eslint": "^10.0.0"

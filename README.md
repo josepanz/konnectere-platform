@@ -41,7 +41,7 @@ Arquitectura completa: [ARCHITECTURE.md](./ARCHITECTURE.md) · decisiones: [docs
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/contracts`                                     | `@josepanz/konnectere-contracts`: `KonnectereModule`, `defineModule`, permisos, `HttpClient`, `EventBus`, registro de remotes, problem+json |
 | `packages/bff-kit`                                       | `@josepanz/konnectere-bff-kit`: `SessionModule`, `SessionGuard`, `@RequirePermissions`, `CsrfGuard`, `X-Request-Id`, `ProblemDetailsFilter` |
-| `packages/eslint-config`                                 | Presets flat `base`, `react`, `nest`                                                                                                        |
+| `packages/eslint-config`                                 | Presets flat `base`, `react`, `nest` (con SonarJS y límites de complejidad)                                                                 |
 | `packages/tsconfig`                                      | `base.json`, `react-lib.json`, `react-app.json`, `nest.json`                                                                                |
 | `packages/prettier-config`, `packages/commitlint-config` | Formato y conventional commits                                                                                                              |
 | `templates/`                                             | Workflows GitHub, `.gitlab-ci.yml`, Dockerfiles, nginx, k8s (kustomize), docs, reglas de agentes                                            |
@@ -135,11 +135,24 @@ node konnectere-platform/scripts/apply-rulesets.mjs <repo> --dry-run    # protec
 `enable-security-features.mjs <repo...|--all> [--dry-run]` habilita por API vulnerability alerts, automated security fixes
 y Actions, y deja el repo en **sólo merge commit** (`allow_squash_merge=false`, `allow_rebase_merge=false`,
 `delete_branch_on_merge=true`). Habilitar Actions evita que los workflows no arranquen tras el primer push.
-Las plantillas (`sync-templates.mjs`) crean `.npmrc`, `pnpm-workspace.yaml` y `bundle-budget.json` sólo si no existen.
+En repos **públicos** activa además secret scanning nativo y push protection (idempotente); en privados no los toca.
+Las plantillas (`sync-templates.mjs`) crean `.npmrc`, `pnpm-workspace.yaml`, `bundle-budget.json`, `.gitleaks.toml`, `.trivyignore`, `.jscpd.json` y `sonar-project.properties` sólo si no existen.
+
+### Seguridad en CI
+
+El job `security` (workflow reutilizable `security.yml`, [ADR 0014](./docs/adr/0014-seguridad-en-ci-siempre-activo-vs-toggles.md)) corre
+siempre gitleaks, Trivy (`fs` y, en `docker.yml`, `image` antes del push) y jscpd, y falla ante hallazgos. CodeQL, dependency-review,
+subida SARIF y SonarCloud corren si el repo es público o si la variable del repo vale `true`:
+
+```bash
+gh variable set SECURITY_CODEQL --body true -R josepanz/<repo>   # también SECURITY_DEPENDENCY_REVIEW, SECURITY_SARIF_UPLOAD, SECURITY_SONAR
+```
+
+La calidad (SonarJS, complejidad, tamaño) vive en `@konnectere/eslint-config` (ver su README).
 
 Flags de `sync-templates.mjs`: `--mfe` (el repo es un MFE `lib|web`: agrega `mfe-notify.yml` y `scripts/mfe/notify.mjs`),
 `--shell` (el repo es el shell: agrega `mfe-bump.yml`, `mfe-drift-report.yml` y `scripts/mfe/*`; sólo con `--kind web`),
-`--name <repo>` (reemplaza el nombre en k8s y en `{{REPO_NAME}}`), `--module <id>` (módulo para k8s y `MODULE_ID` del Dockerfile)
+`--name <repo>` (reemplaza el nombre en k8s y en `{{REPO_NAME}}`), `--module <id>` (módulo para k8s y `MODULE_ID` del Dockerfile; si falta se toma del `ARG MODULE_ID` del Dockerfile existente o del nombre `konnectere-<modulo>[-bff|-web]`, y un `bff` sin módulo inferible falla)
 y `--dry-run` (lista lo que escribiría sin tocar archivos). `--mfe` y `--shell` son excluyentes y `--mfe` no aplica a `bff`. Todos reciben
 `dependabot.yml` y `dependabot-auto-merge.yml`; `lib` y `web` reciben `check-bundle-size.mjs`. `--migrate` (sólo `bff`; se detecta solo si el
 Dockerfile destino tiene el target `migrate` o existe un `job-migrate.yaml`) activa las migraciones como Job: segunda imagen
