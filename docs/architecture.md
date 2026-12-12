@@ -17,11 +17,11 @@ flowchart LR
   Shell -. "import build-time (npm)<br/>o Module Federation opcional" .-> Mfes["auth-web · admin-web · crm-web<br/>(MFEs, contrato KonnectereModule)"]
   Mfes -. "usa" .-> UI["konnectere-ui<br/>(design system)"]
 
-  AuthBff -->|"OIDC (code + PKCE)"| Keycloak[("Keycloak")]
-  AuthBff -->|"escribe sesión knx:sess:sid"| Redis[("Redis")]
-  AdminBff -->|"lee sesión"| Redis
-  CrmBff -->|"lee sesión"| Redis
-  AdminBff -->|"Admin API"| Keycloak
+  AuthBff -->|"OIDC (code + PKCE) o login local"| Idp[("Proveedores de identidad<br/>(Keycloak, Auth0, Google, Entra ID… / usuarios propios)")]
+  AuthBff -->|"estrategia redis: escribe knx:sess:sid"| Redis[("Redis")]
+  AdminBff -->|"lee sesión (redis) o descifra cookie (jwt)"| Redis
+  CrmBff -->|"lee sesión (redis) o descifra cookie (jwt)"| Redis
+  AdminBff -->|"Admin API del IdP (si aplica)"| Idp
   AuthBff --> PgAuth[("Postgres<br/>konnectere_auth")]
   AdminBff --> PgAdmin[("Postgres<br/>konnectere_admin")]
   CrmBff --> PgCrm[("Postgres<br/>konnectere_crm")]
@@ -29,11 +29,13 @@ flowchart LR
 
 ## Flujo de autenticación
 
-1. El browser inicia login contra `/api/auth/v1/login`; `auth-bff` redirige a Keycloak (OIDC, cliente confidencial).
-2. Al volver, `auth-bff` intercambia el código, guarda usuario/roles/permisos/tokens en Redis (`knx:sess:<sid>`) y emite
-   `knx_sid` (httpOnly, Secure, SameSite=Lax) y `knx_csrf` (legible, double-submit).
-3. Cada request a un BFF lleva la cookie; `SessionGuard` (de `bff-kit`) carga la sesión desde Redis. El token jamás
-   llega al browser.
+1. El browser consulta `/api/auth/v1/providers` y elige un proveedor: OIDC genérico (`/login/:providerId`, cualquier
+   issuer con discovery) o local (`POST /login/local`). Ver ADR 0009.
+2. `auth-bff` resuelve usuario y permisos y escribe la sesión con la estrategia configurada (`SESSION_STRATEGY`,
+   ADR 0004): `redis` (cookie opaca, `knx:sess:<sid>`) o `jwt` (cookie JWE stateless). Emite `knx_sid` (httpOnly,
+   Secure, SameSite=Lax) y `knx_csrf` (legible, double-submit).
+3. Cada request a un BFF lleva la cookie; `SessionGuard` (de `bff-kit`) carga la sesión con la misma estrategia. El
+   token del IdP jamás llega al browser.
 4. En métodos no seguros el front envía `X-CSRF-Token`; `CsrfGuard` lo compara con la cookie.
 5. `@RequirePermissions('crm:contacts.read')` autoriza; `platform:admin` concede todo.
 

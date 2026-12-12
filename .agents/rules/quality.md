@@ -9,4 +9,4 @@ Definition of Done de todo cambio:
 5. `node scripts/check-forbidden.mjs` (si existe) sin coincidencias.
 6. Commits convencionales; PR con descripción y checklist.
 
-Los tests no dependen de red ni de servicios externos (mockear fetch, Redis, Keycloak).
+Los tests no dependen de red ni de servicios externos (mockear fetch, Redis y el proveedor de identidad).

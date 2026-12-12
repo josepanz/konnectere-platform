@@ -1,8 +1,14 @@
 import type { Permission, PermissionMode } from './permissions.js';
 
+/** Método con el que se autenticó la sesión. */
+export type AuthMethod = 'oidc' | 'local';
+
 /** Sesión visible para el front (nunca incluye tokens). */
 export interface Session {
   userId: string;
+  /** Id de la instancia de proveedor que autenticó (ej. `keycloak`, `google`, `local`); sin nada específico de un IdP. */
+  provider: string;
+  authMethod: AuthMethod;
   username: string;
   email?: string;
   displayName?: string;
