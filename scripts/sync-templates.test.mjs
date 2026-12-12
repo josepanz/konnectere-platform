@@ -14,6 +14,10 @@ import {
 const dests = (kind, flags) => planFor(kind, flags).map(([, to]) => to);
 
 describe('planFor', () => {
+  it('todos los tipos reciben .gitlab/ci/extensions.yml (el glob del include no puede quedar vacío)', () => {
+    for (const kind of ['lib', 'web', 'bff']) expect(dests(kind)).toContain('.gitlab/ci/extensions.yml');
+  });
+
   it('todos los tipos reciben dependabot y su auto-merge', () => {
     for (const kind of ['lib', 'web', 'bff']) {
       expect(dests(kind)).toContain('.github/dependabot.yml');

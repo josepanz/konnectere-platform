@@ -50,6 +50,8 @@ export function planFor(kind, { mfe = false, shell = false, migrate = false } = 
     ['docs/.github', '.github'],
     ['docs/.gitlab', '.gitlab'],
     ['gitlab/.gitlab-ci.yml', '.gitlab-ci.yml'],
+    // Siempre debe existir al menos un archivo para el glob `include: local: .gitlab/ci/*.yml` (GitLab y gitlab-ci-local fallan sin coincidencias).
+    ['gitlab/extensions.yml', '.gitlab/ci/extensions.yml', 'create-only'],
     ['../scripts/check-forbidden.mjs', 'scripts/check-forbidden.mjs'],
     ['agents/AGENTS.md', 'AGENTS.md'],
     ['agents/.agents', '.agents'],
