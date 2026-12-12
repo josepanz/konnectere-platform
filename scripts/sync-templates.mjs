@@ -37,101 +37,127 @@ export function parseArgs(argv) {
   return args;
 }
 
-/** Devuelve [rutaPlantilla (relativa a templates/), rutaDestino (relativa al repo)] por tipo de repo. */
-export function planFor(kind, { mfe = false, shell = false, migrate = false } = {}) {
-  const common = [
-    ['docs/CONTRIBUTING.md', 'CONTRIBUTING.md'],
-    ['docs/CODE_OF_CONDUCT.md', 'CODE_OF_CONDUCT.md'],
-    ['docs/SECURITY.md', 'SECURITY.md'],
-    ['docs/LICENSE', 'LICENSE'],
-    ['docs/CODEOWNERS', '.github/CODEOWNERS'],
-    ['docs/.editorconfig', '.editorconfig'],
-    ['docs/.gitattributes', '.gitattributes'],
-    ['docs/.github', '.github'],
-    ['docs/.gitlab', '.gitlab'],
-    ['gitlab/.gitlab-ci.yml', '.gitlab-ci.yml'],
-    // Siempre debe existir al menos un archivo para el glob `include: local: .gitlab/ci/*.yml` (GitLab y gitlab-ci-local fallan sin coincidencias).
-    ['gitlab/extensions.yml', '.gitlab/ci/extensions.yml', 'create-only'],
-    ['../scripts/check-forbidden.mjs', 'scripts/check-forbidden.mjs'],
-    ['agents/AGENTS.md', 'AGENTS.md'],
-    ['agents/.agents', '.agents'],
-    ['repo/.npmrc', '.npmrc', 'create-only'],
-    ['github/workflows/dependabot-auto-merge.yml', '.github/workflows/dependabot-auto-merge.yml'],
-    // Seguridad en CI (ADR 0014): el workflow se sobrescribe; la configuración es del repo y sólo se crea si falta.
-    ['github/workflows/security.yml', '.github/workflows/security.yml'],
-    ['repo/.gitleaks.toml', '.gitleaks.toml', 'create-only'],
-    ['repo/.trivyignore', '.trivyignore', 'create-only'],
-    ['repo/.jscpd.json', '.jscpd.json', 'create-only'],
-    ['repo/sonar-project.properties', 'sonar-project.properties', 'create-only'],
-  ];
-  const bundle = [
-    ['../scripts/check-bundle-size.mjs', 'scripts/check-bundle-size.mjs'],
-    ['repo/bundle-budget.json', 'bundle-budget.json', 'create-only'],
-  ];
-  const mfeFiles = [
-    ['github/workflows/mfe-notify.yml', '.github/workflows/mfe-notify.yml'],
-    ['gitlab/mfe-notify.yml', '.gitlab/ci/mfe-notify.yml'],
-    ['../scripts/mfe/notify.mjs', 'scripts/mfe/notify.mjs'],
-    ['../scripts/mfe/lib.mjs', 'scripts/mfe/lib.mjs'],
-  ];
-  const shellFiles = [
-    ['github/workflows/mfe-bump.yml', '.github/workflows/mfe-bump.yml'],
-    ['github/workflows/mfe-drift-report.yml', '.github/workflows/mfe-drift-report.yml'],
-    ['github/workflows/platform-verify.yml', '.github/workflows/platform-verify.yml'],
-    ['gitlab/mfe-bump.yml', '.gitlab/ci/mfe-bump.yml'],
-    ['../scripts/mfe/bump.mjs', 'scripts/mfe/bump.mjs'],
-    ['../scripts/mfe/drift.mjs', 'scripts/mfe/drift.mjs'],
-    ['../scripts/mfe/lib.mjs', 'scripts/mfe/lib.mjs'],
-  ];
-  if (mfe && kind === 'bff') throw new Error('--mfe sólo aplica a --kind lib|web');
-  if (shell && kind !== 'web') throw new Error('--shell sólo aplica a --kind web');
-  if (mfe && shell) throw new Error('--mfe y --shell son excluyentes');
-  const app = [
-    ['github/workflows/docker.yml', '.github/workflows/docker.yml'],
-    ['github/workflows/deploy.yml', '.github/workflows/deploy.yml'],
+const WF = 'github/workflows';
+const GH_WF = '.github/workflows';
+const MFE_LIB = '../scripts/mfe/lib.mjs';
+const MFE_LIB_DEST = 'scripts/mfe/lib.mjs';
+const PNPM_WS = 'pnpm-workspace.yaml';
+const CREATE_ONLY = 'create-only';
+const DEPENDABOT = 'github/dependabot.yml';
+const DEPENDABOT_DEST = '.github/dependabot.yml';
+
+const COMMON = [
+  ['docs/CONTRIBUTING.md', 'CONTRIBUTING.md'],
+  ['docs/CODE_OF_CONDUCT.md', 'CODE_OF_CONDUCT.md'],
+  ['docs/SECURITY.md', 'SECURITY.md'],
+  ['docs/LICENSE', 'LICENSE'],
+  ['docs/CODEOWNERS', '.github/CODEOWNERS'],
+  ['docs/.editorconfig', '.editorconfig'],
+  ['docs/.gitattributes', '.gitattributes'],
+  ['docs/.github', '.github'],
+  ['docs/.gitlab', '.gitlab'],
+  ['gitlab/.gitlab-ci.yml', '.gitlab-ci.yml'],
+  // Siempre debe existir al menos un archivo para el glob `include: local: .gitlab/ci/*.yml` (GitLab y gitlab-ci-local fallan sin coincidencias).
+  ['gitlab/extensions.yml', '.gitlab/ci/extensions.yml', CREATE_ONLY],
+  ['../scripts/check-forbidden.mjs', 'scripts/check-forbidden.mjs'],
+  ['agents/AGENTS.md', 'AGENTS.md'],
+  ['agents/.agents', '.agents'],
+  ['repo/.npmrc', '.npmrc', CREATE_ONLY],
+  [`${WF}/dependabot-auto-merge.yml`, `${GH_WF}/dependabot-auto-merge.yml`],
+  // Seguridad en CI (ADR 0014): el workflow se sobrescribe; la configuración es del repo y sólo se crea si falta.
+  [`${WF}/security.yml`, `${GH_WF}/security.yml`],
+  ['repo/.gitleaks.toml', '.gitleaks.toml', CREATE_ONLY],
+  ['repo/.trivyignore', '.trivyignore', CREATE_ONLY],
+  ['repo/.jscpd.json', '.jscpd.json', CREATE_ONLY],
+  ['repo/sonar-project.properties', 'sonar-project.properties', CREATE_ONLY],
+];
+const BUNDLE = [
+  ['../scripts/check-bundle-size.mjs', 'scripts/check-bundle-size.mjs'],
+  ['repo/bundle-budget.json', 'bundle-budget.json', CREATE_ONLY],
+];
+const MFE_FILES = [
+  [`${WF}/mfe-notify.yml`, `${GH_WF}/mfe-notify.yml`],
+  ['gitlab/mfe-notify.yml', '.gitlab/ci/mfe-notify.yml'],
+  ['../scripts/mfe/notify.mjs', 'scripts/mfe/notify.mjs'],
+  [MFE_LIB, MFE_LIB_DEST],
+];
+const SHELL_FILES = [
+  [`${WF}/mfe-bump.yml`, `${GH_WF}/mfe-bump.yml`],
+  [`${WF}/mfe-drift-report.yml`, `${GH_WF}/mfe-drift-report.yml`],
+  [`${WF}/platform-verify.yml`, `${GH_WF}/platform-verify.yml`],
+  ['gitlab/mfe-bump.yml', '.gitlab/ci/mfe-bump.yml'],
+  ['../scripts/mfe/bump.mjs', 'scripts/mfe/bump.mjs'],
+  ['../scripts/mfe/drift.mjs', 'scripts/mfe/drift.mjs'],
+  [MFE_LIB, MFE_LIB_DEST],
+];
+
+/** Archivos de las apps desplegables (web y bff): imagen, k8s y release. */
+function appFiles(kind, migrate) {
+  return [
+    [`${WF}/docker.yml`, `${GH_WF}/docker.yml`],
+    [`${WF}/deploy.yml`, `${GH_WF}/deploy.yml`],
     ['docker/.dockerignore', '.dockerignore'],
     ['k8s/base', 'k8s/base'],
     ['k8s/overlays', 'k8s/overlays'],
     ...(migrate && kind === 'bff' ? [['k8s/migrate', 'k8s/components/migrate']] : []),
     ['release/release.config.cjs', 'release.config.cjs'],
-    ['github/workflows/release-app.yml', '.github/workflows/release.yml'],
+    [`${WF}/release-app.yml`, `${GH_WF}/release.yml`],
   ];
+}
+
+function libPlan(mfe) {
+  return [
+    [`${WF}/ci-lib.yml`, `${GH_WF}/ci.yml`],
+    [`${WF}/release-lib.yml`, `${GH_WF}/release.yml`],
+    ['release/release-lib.config.cjs', 'release.config.cjs'],
+    ['../scripts/publish-with-retry.mjs', 'scripts/publish-with-retry.mjs'],
+    ['repo/pnpm-workspace.lib.yaml', PNPM_WS, CREATE_ONLY],
+    ['github/dependabot.lib.yml', DEPENDABOT_DEST],
+    ...BUNDLE,
+    ...(mfe ? MFE_FILES : []),
+    ...COMMON,
+  ];
+}
+
+function webPlan({ mfe, shell, migrate }) {
+  return [
+    [`${WF}/ci-web.yml`, `${GH_WF}/ci.yml`],
+    ['docker/Dockerfile.web', 'Dockerfile'],
+    ['docker/nginx.conf', 'nginx.conf'],
+    ['k8s/components', 'k8s/components'],
+    ['repo/pnpm-workspace.web.yaml', PNPM_WS, CREATE_ONLY],
+    [DEPENDABOT, DEPENDABOT_DEST],
+    ...BUNDLE,
+    ...(mfe ? MFE_FILES : []),
+    ...(shell ? SHELL_FILES : []),
+    ...appFiles('web', migrate),
+    ...COMMON,
+  ];
+}
+
+function bffPlan(migrate) {
+  return [
+    [`${WF}/ci-bff.yml`, `${GH_WF}/ci.yml`],
+    ['docker/Dockerfile.bff', 'Dockerfile'],
+    ['repo/pnpm-workspace.bff.yaml', PNPM_WS, CREATE_ONLY],
+    [DEPENDABOT, DEPENDABOT_DEST],
+    ...appFiles('bff', migrate),
+    ...COMMON,
+  ];
+}
+
+/** Devuelve [rutaPlantilla (relativa a templates/), rutaDestino (relativa al repo)] por tipo de repo. */
+export function planFor(kind, { mfe = false, shell = false, migrate = false } = {}) {
+  if (mfe && kind === 'bff') throw new Error('--mfe sólo aplica a --kind lib|web');
+  if (shell && kind !== 'web') throw new Error('--shell sólo aplica a --kind web');
+  if (mfe && shell) throw new Error('--mfe y --shell son excluyentes');
   switch (kind) {
     case 'lib':
-      return [
-        ['github/workflows/ci-lib.yml', '.github/workflows/ci.yml'],
-        ['github/workflows/release-lib.yml', '.github/workflows/release.yml'],
-        ['release/release-lib.config.cjs', 'release.config.cjs'],
-        ['../scripts/publish-with-retry.mjs', 'scripts/publish-with-retry.mjs'],
-        ['repo/pnpm-workspace.lib.yaml', 'pnpm-workspace.yaml', 'create-only'],
-        ['github/dependabot.lib.yml', '.github/dependabot.yml'],
-        ...bundle,
-        ...(mfe ? mfeFiles : []),
-        ...common,
-      ];
+      return libPlan(mfe);
     case 'web':
-      return [
-        ['github/workflows/ci-web.yml', '.github/workflows/ci.yml'],
-        ['docker/Dockerfile.web', 'Dockerfile'],
-        ['docker/nginx.conf', 'nginx.conf'],
-        ['k8s/components', 'k8s/components'],
-        ['repo/pnpm-workspace.web.yaml', 'pnpm-workspace.yaml', 'create-only'],
-        ['github/dependabot.yml', '.github/dependabot.yml'],
-        ...bundle,
-        ...(mfe ? mfeFiles : []),
-        ...(shell ? shellFiles : []),
-        ...app,
-        ...common,
-      ];
+      return webPlan({ mfe, shell, migrate });
     case 'bff':
-      return [
-        ['github/workflows/ci-bff.yml', '.github/workflows/ci.yml'],
-        ['docker/Dockerfile.bff', 'Dockerfile'],
-        ['repo/pnpm-workspace.bff.yaml', 'pnpm-workspace.yaml', 'create-only'],
-        ['github/dependabot.yml', '.github/dependabot.yml'],
-        ...app,
-        ...common,
-      ];
+      return bffPlan(migrate);
     default:
       throw new Error(`--kind inválido: ${String(kind)} (usar web|lib|bff)`);
   }
@@ -145,18 +171,57 @@ function* walk(path) {
   }
 }
 
+const YAML_IF = /^[ \t]*# konnectere:if (migrate|mfe|shell)\s*$/;
+const YAML_END = /^[ \t]*# konnectere:end\s*$/;
+
+/** Bloques `# konnectere:if <cond>` ... `# konnectere:end`: se conservan (sin marcadores) sólo si la condición se cumple. */
+function applyLineConditionals(content, flags) {
+  const out = [];
+  let keep = null; // null fuera de un bloque; true/false dentro
+  for (const line of content.split(/(?<=\n)/)) {
+    const open = YAML_IF.exec(line);
+    if (keep === null && open) keep = Boolean(flags[open[1]]);
+    else if (keep !== null && YAML_END.test(line)) keep = null;
+    else if (keep !== false) out.push(line);
+  }
+  return out.join('');
+}
+
 /**
  * Resuelve bloques condicionales `<!-- konnectere:if mfe|shell --> ... <!-- konnectere:end -->` (Markdown) y
  * `# konnectere:if migrate|mfe|shell` ... `# konnectere:end` (YAML): el bloque se conserva (sin los marcadores) sólo si la
  * condición se cumple; si no, se elimina (en Markdown, junto con la línea en blanco que lo precede).
  */
+const MD_IF = '<!-- konnectere:if ';
+const MD_END = '<!-- konnectere:end -->';
+const MD_CONDITIONS = new Set(['mfe', 'shell']);
+
+function oneTrailingNewline(text) {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '\n') end -= 1;
+  return `${text.slice(0, end)}\n`;
+}
+
+/** Bloques Markdown `<!-- konnectere:if mfe|shell -->` ... `<!-- konnectere:end -->` (con el salto de línea que los rodea). */
+function applyMarkdownConditionals(content, flags) {
+  let out = '';
+  let cursor = 0;
+  for (;;) {
+    const start = content.indexOf(MD_IF, cursor);
+    const headerEnd = start === -1 ? -1 : content.indexOf(' -->\n', start);
+    const cond = headerEnd === -1 ? '' : content.slice(start + MD_IF.length, headerEnd);
+    const end = MD_CONDITIONS.has(cond) ? content.indexOf(MD_END, headerEnd) : -1;
+    if (end === -1) return out + content.slice(cursor);
+    const before = content.slice(cursor, start);
+    out += before.endsWith('\n') ? before.slice(0, -1) : before;
+    if (flags[cond]) out += oneTrailingNewline(content.slice(headerEnd + ' -->\n'.length, end));
+    cursor = end + MD_END.length;
+    if (content[cursor] === '\n') cursor += 1;
+  }
+}
+
 export function applyConditionals(content, flags) {
-  const md = /\n?<!-- konnectere:if (mfe|shell) -->\n([\s\S]*?)<!-- konnectere:end -->\n?/g;
-  const yaml =
-    /^[ \t]*# konnectere:if (migrate|mfe|shell)\r?\n([\s\S]*?)^[ \t]*# konnectere:end\r?\n/gm;
-  return content
-    .replace(md, (_m, cond, body) => (flags[cond] ? body.replace(/\n+$/, '\n') : ''))
-    .replace(yaml, (_m, cond, body) => (flags[cond] ? body : ''));
+  return applyLineConditionals(applyMarkdownConditionals(content, flags), flags);
 }
 
 /**
@@ -209,6 +274,22 @@ function personalize(
   return out;
 }
 
+/** ¿La plantilla no debe pisar el archivo destino? (create-only, k8s del shell, marcador keep). */
+function isKept({ mode, relPosix, dest, shell }) {
+  if (!existsSync(dest)) return false;
+  // En el shell, k8s/ lleva overlays, components e ingress propios: sólo se crea si falta.
+  const shellK8s = shell && relPosix.startsWith('k8s/');
+  if (mode === CREATE_ONLY || shellK8s || CREATE_ONLY_FILES.includes(relPosix)) return true;
+  return readFileSync(dest, 'utf8').includes(KEEP_MARKER);
+}
+
+/** Archivos [origen, rutaRelativaDestino] de una entrada del plan (un archivo o un directorio). */
+function expandEntry(from, to) {
+  const source = join(templatesDir, from);
+  if (!statSync(source).isDirectory()) return [[source, to]];
+  return [...walk(source)].map((file) => [file, join(to, relative(source, file))]);
+}
+
 /** Copia las plantillas al destino. Devuelve las rutas escritas y las conservadas (keep / create-only). */
 export function sync({
   target,
@@ -230,37 +311,19 @@ export function sync({
   const written = [];
   const kept = [];
   const withMigrate = kind === 'bff' && (migrate ?? detectMigrate(target));
+  const ctx = { name: repoName, module: moduleId, mfe, shell, migrate: withMigrate };
 
   for (const [from, to, mode] of planFor(kind, { mfe, shell, migrate: withMigrate })) {
-    const source = join(templatesDir, from);
-    const files = statSync(source).isDirectory() ? [...walk(source)] : [source];
-    for (const file of files) {
-      const rel = statSync(source).isDirectory() ? join(to, relative(source, file)) : to;
+    for (const [file, rel] of expandEntry(from, to)) {
       const dest = join(target, rel);
       const relPosix = rel.split('\\').join('/');
-      // En el shell, k8s/ lleva overlays, components e ingress propios: sólo se crea si falta.
-      const shellK8s = shell && relPosix.startsWith('k8s/');
-      if (
-        (mode === 'create-only' || shellK8s || CREATE_ONLY_FILES.includes(relPosix)) &&
-        existsSync(dest)
-      ) {
+      if (isKept({ mode, relPosix, dest, shell })) {
         kept.push(relPosix);
         continue;
       }
-      if (existsSync(dest) && readFileSync(dest, 'utf8').includes(KEEP_MARKER)) {
-        kept.push(relPosix);
-        continue;
-      }
-      const content = personalize(readFileSync(file, 'utf8'), relPosix, {
-        name: repoName,
-        module: moduleId,
-        mfe,
-        shell,
-        migrate: withMigrate,
-      });
       if (!dryRun) {
         mkdirSync(dirname(dest), { recursive: true });
-        writeFileSync(dest, content);
+        writeFileSync(dest, personalize(readFileSync(file, 'utf8'), relPosix, ctx));
       }
       written.push(relPosix);
     }
