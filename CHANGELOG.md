@@ -1,3 +1,9 @@
+## [1.4.1-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.4.0...v1.4.1-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **templates:** el deploy de GitLab fija la versión de la imagen ([cf18f17](https://github.com/josepanz/konnectere-platform/commit/cf18f170e83a5be1f73581cdab38efdfb6e645c3))
+
 ## [1.4.1-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.4.0...v1.4.1-beta.1) (2026-12-12)
 
 ### Bug Fixes
