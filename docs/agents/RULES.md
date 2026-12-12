@@ -25,7 +25,7 @@ Contexto de diseño: `konnectere-platform/docs/architecture.md` y `docs/adr/`.
    `@josepanz/konnectere-eslint-config`, que trae TS 6 side-by-side (ver ADR 0008). No inventar compatibilidad.
 6. **Gitflow**: ramas largas `master` (producción, nunca `main`), `qa`, `develop`. Ramas cortas `feature/*` y
    `bugfix/*` desde `develop`; `release/*` desde `develop` hacia `qa` y `master`; `hotfix/*` desde `master` con
-   back-merge a `qa` y `develop`. semantic-release: master = estable (`latest`), qa = `next` (prerelease), develop = `beta` (prerelease).
+   back-merge a `qa` y `develop`. semantic-release: master = estable (`latest`), qa = `next` (prerelease), develop = `beta` (prerelease); imágenes: `latest`/`next`/`beta` + versión (los `-rc`/`-dev` anteriores son histórico).
    Conventional Commits + commitlint + husky + lint-staged.
 7. **Scope npm**: se publica como `@josepanz/konnectere-<nombre>` en `https://npm.pkg.github.com` y se consume con
    alias `"@konnectere/<nombre>": "npm:@josepanz/konnectere-<nombre>@^1.0.0"` (ADR 0006). El código importa `@konnectere/*`.
@@ -49,7 +49,8 @@ Contexto de diseño: `konnectere-platform/docs/architecture.md` y `docs/adr/`.
 ## 3. Estructura de un repo
 
 Sincronizar plantillas con `node konnectere-platform/scripts/sync-templates.mjs <repo> --kind web|lib|bff`
-(workflows de GitHub, `.gitlab-ci.yml`, Dockerfile/nginx, k8s, docs, `AGENTS.md` y `.agents/`). Un archivo con el
+(workflows de GitHub, `.gitlab-ci.yml`, Dockerfile/nginx, k8s, docs, `AGENTS.md` y `.agents/`; `--mfe` en MFEs y `--shell` en el shell).
+Onboarding de repo: `scripts/enable-security-features.mjs <repo>`; propagación de MFEs: ADR 0011. Un archivo con el
 marcador `konnectere:keep` no se sobrescribe. Los `.sh` deben quedar ejecutables en git
 (`git update-index --chmod=+x`), si no el release falla.
 
@@ -60,7 +61,8 @@ Un cambio está terminado sólo si, **corridos de verdad**:
 1. `pnpm install` sin errores.
 2. `pnpm lint`, `pnpm typecheck`, `pnpm test` y `pnpm build` en verde.
 3. `node scripts/check-forbidden.mjs` sin coincidencias.
-4. YAML de workflows válido; `docker compose config` y `kubectl kustomize` válidos si el repo los incluye.
+4. `pnpm audit --audit-level=high --prod=false` en verde (override o `auditConfig.ignoreGhsas` justificado si no).
+   YAML de workflows válido (actionlint); `docker compose config` y `kubectl kustomize` válidos si el repo los incluye.
 5. Commits convencionales (español o inglés, pero consistentes en todo el repo), atómicos y **sin trailers**.
 6. README actualizado; ADR nuevo si se toma una decisión de arquitectura.
 

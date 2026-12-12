@@ -43,7 +43,7 @@ Arquitectura completa: [ARCHITECTURE.md](./ARCHITECTURE.md) · decisiones: [docs
 | `packages/tsconfig`                                      | `base.json`, `react-lib.json`, `react-app.json`, `nest.json`                                                                                |
 | `packages/prettier-config`, `packages/commitlint-config` | Formato y conventional commits                                                                                                              |
 | `templates/`                                             | Workflows GitHub, `.gitlab-ci.yml`, Dockerfiles, nginx, k8s (kustomize), docs, reglas de agentes                                            |
-| `scripts/sync-templates.mjs`                             | Copia las plantillas en otro repo                                                                                                           |
+| `scripts/`                                               | `sync-templates`, `enable-security-features`, `apply-rulesets`, `check-bundle-size`, `mfe/{notify,bump,drift}`                              |
 | `compose/`                                               | Postgres 18, Redis 8, Keycloak con realm `konnectere`, Mailpit                                                                              |
 | `docs/agents/RULES.md`                                   | Reglas canónicas para quien implemente los demás repos                                                                                      |
 
@@ -123,18 +123,73 @@ El primer release crea el paquete en GitHub Packages; si `master`, `qa` y `devel
 
 ```bash
 gh repo create josepanz/<repo> --private --source . --description "..."
-gh api -X PUT repos/josepanz/<repo>/actions/permissions -F enabled=true   # si no arrancan los workflows
 printf '%s' "$(gh auth token)" | gh secret set PACKAGES_TOKEN -R josepanz/<repo>
+# sincronizar plantillas (ver flags abajo) y pushear master primero, luego qa y develop
+node konnectere-platform/scripts/sync-templates.mjs <ruta> --kind web|lib|bff [--mfe | --shell]
+node konnectere-platform/scripts/enable-security-features.mjs <repo>    # alertas, security fixes, Actions, sólo merge commit
+node konnectere-platform/scripts/apply-rulesets.mjs <repo> --dry-run    # protección de ramas (ver "Rulesets")
 ```
 
-Si los workflows no arrancan tras el primer push, habilitar Actions con el comando anterior y volver a pushear un commit
-que toque `.github/workflows`. Las plantillas (`sync-templates.mjs`) crean `.npmrc` y `pnpm-workspace.yaml`
-(`allowBuilds`, `minimumReleaseAgeExclude: ['@josepanz/*']`) sólo si no existen.
+`enable-security-features.mjs <repo...|--all> [--dry-run]` habilita por API vulnerability alerts, automated security fixes
+y Actions, y deja el repo en **sólo merge commit** (`allow_squash_merge=false`, `allow_rebase_merge=false`,
+`delete_branch_on_merge=true`). Habilitar Actions evita que los workflows no arranquen tras el primer push.
+Las plantillas (`sync-templates.mjs`) crean `.npmrc`, `pnpm-workspace.yaml` y `bundle-budget.json` sólo si no existen.
+
+Flags de `sync-templates.mjs`: `--mfe` (el repo es un MFE `lib|web`: agrega `mfe-notify.yml` y `scripts/mfe/notify.mjs`),
+`--shell` (el repo es el shell: agrega `mfe-bump.yml`, `mfe-drift-report.yml` y `scripts/mfe/*`). Todos reciben
+`dependabot.yml` y `dependabot-auto-merge.yml`; `lib` y `web` reciben `check-bundle-size.mjs`. Un archivo con
+`konnectere:keep` no se sobrescribe. Secrets del repo: `PACKAGES_TOKEN` (y como secret de Dependabot);
+`AUTOMERGE_TOKEN` opcional para que el auto-merge de Dependabot dispare el release.
+
+## Rulesets (listos, sin aplicar)
+
+`templates/github/rulesets/{master,qa,develop}.json`: PR obligatorio con 1 aprobación, descarta aprobaciones viejas, check
+requerido `verify` (CI), sólo merge commit, sin force push ni borrado de rama; el owner (`RepositoryRole` 5 = admin)
+tiene bypass total. El plan Free los rechaza en repos privados: `apply-rulesets.mjs` lo detecta (HTTP 403), lo informa y sale con 0.
+
+```bash
+node scripts/apply-rulesets.mjs <repo...> [--dry-run]   # crea o actualiza (por nombre protect-<rama>)
+# cuando pases a Pro:
+node scripts/apply-rulesets.mjs --all
+```
+
+## Seguridad de dependencias
+
+CI: `pnpm audit --audit-level=high --prod=false` antes del build. `pnpm-workspace.yaml` de BFF fuerza
+`overrides: { effect: '>=3.22.1 <4' }` (GHSA-7589-6fvf-x4pw, transitiva de prisma 7.10.1). Un advisory sin fix se ignora con
+`auditConfig.ignoreGhsas` y justificación (ver `templates/docs/SECURITY.md`). Dependabot (semanal, hacia `develop`, grupos
+minor/patch, ignora `@josepanz/*` y `@konnectere/*`) y auto-merge de patch/minor con merge commit: ver
+[ADR 0012](./docs/adr/0012-cadena-de-suministro.md).
+
+## Propagación de un MFE al shell
+
+Por defecto un release de MFE **no** toca el shell. Se pide en el PR del MFE (título, descripción o cualquier commit),
+sin distinguir mayúsculas: `[auto-merge]` (PR en el shell que se mergea solo cuando pasan los checks), `[mr]` o `[pr]` (PR
+abierto para revisar), `[skip]` o `[no-install]` (anula todo). En `latest` (master) `[auto-merge]` pasa a `[mr]`.
+Destino: beta/develop -> `develop`, next/qa -> `qa`, latest/master -> `master`. Flujo: `mfe-notify.yml` (MFE, tras el
+workflow Release) -> `repository_dispatch` `mfe-release` -> `mfe-bump.yml` (shell). Si el MFE no está registrado en el shell
+falla con un mensaje: hay que usar `pnpm mfe:add` primero. Detalle y motivos: [ADR 0011](./docs/adr/0011-propagacion-mfe-al-shell.md).
+
+Reporte de atraso (apagado): en el shell, `gh variable set MFE_DRIFT_REPORT -b true -R josepanz/<shell>`; `mfe-drift-report.yml`
+corre cada lunes, compara versión instalada vs dist-tag del canal por rama y mantiene un issue `mfe-drift`.
+
+## Presupuesto de bundle
+
+`bundle-budget.json` (plantilla en `templates/repo/`) define por entrada globs de JS/CSS/`remoteEntry.js` y límites gzip/brotli en KB.
+`node scripts/check-bundle-size.mjs [--json] [--out f] [--base f] [--markdown-out f]` falla si se excede. En PRs, `ci.yml`
+comenta (o actualiza) una tabla con la diferencia contra la última corrida verde de la rama base, usando sólo `gh` y el job summary.
+
+## Minutos de GitHub Actions (plan Free, 2000 min/mes)
+
+Las plantillas ya optimizan: `concurrency` con `cancel-in-progress` (excepto release y deploy), cache de pnpm y de Docker
+(`type=gha`), E2E sólo en PRs y en push a `qa`/`master`, `paths-ignore` de docs en push y sin push+PR duplicado en ramas cortas.
+Ver el consumo: `gh api /users/josepanz/settings/billing/actions` (si responde 404 o 410, usar la página web:
+GitHub > Settings > Billing and plans > Usage).
 
 ## Crear un MFE nuevo en 3 pasos
 
 1. **Repo**: crear `konnectere-<mod>-web` y `konnectere-<mod>-bff`; correr
-   `node konnectere-platform/scripts/sync-templates.mjs <ruta> --kind web` (o `bff`) para CI/CD, Docker, k8s, docs y `.agents/`.
+   `node konnectere-platform/scripts/sync-templates.mjs <ruta> --kind web --mfe` (o `--kind bff`) para CI/CD, Docker, k8s, docs y `.agents/`.
 2. **Manifest**: en el MFE, exportar el módulo con `defineModule`:
 
    ```ts
