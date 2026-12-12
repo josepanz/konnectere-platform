@@ -3,6 +3,7 @@
 // Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--dry-run]
 //   --mfe    el repo es un MFE (kind lib|web): agrega mfe-notify.yml y scripts/mfe/notify.mjs (ADR 0011)
 //   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-drift-report.yml y scripts/mfe/*
+// docs/CONTRIBUTING.md usa bloques `<!-- konnectere:if mfe|shell -->...<!-- konnectere:end -->` según --mfe/--shell.
 // Los archivos de destino que contengan el marcador `konnectere:keep` NO se sobrescriben.
 // `.agents/rules/architecture.md` es de dominio: sólo se crea si no existe (CREATE_ONLY_FILES).
 // Las entradas con tercer elemento `'create-only'` sólo se crean si no existen (ej. .npmrc, pnpm-workspace.yaml).
@@ -130,8 +131,17 @@ function* walk(path) {
   }
 }
 
-function personalize(content, relPath, { name, module }) {
-  let out = content;
+/**
+ * Resuelve bloques condicionales `<!-- konnectere:if mfe|shell --> ... <!-- konnectere:end -->`: el bloque se conserva
+ * (sin los marcadores) sólo si la condición se cumple; si no, se elimina junto con la línea en blanco que lo precede.
+ */
+export function applyConditionals(content, flags) {
+  const re = /\n?<!-- konnectere:if (mfe|shell) -->\n([\s\S]*?)<!-- konnectere:end -->\n?/g;
+  return content.replace(re, (_m, cond, body) => (flags[cond] ? body.replace(/\n+$/, '\n') : ''));
+}
+
+function personalize(content, relPath, { name, module, mfe = false, shell = false }) {
+  let out = applyConditionals(content, { mfe, shell });
   if (name) out = out.replaceAll('{{REPO_NAME}}', name);
   if (relPath.startsWith('k8s')) {
     if (name) {
@@ -178,6 +188,8 @@ export function sync({ target, kind, name, module, dryRun = false, mfe = false, 
       const content = personalize(readFileSync(file, 'utf8'), relPosix, {
         name: repoName,
         module: moduleId,
+        mfe,
+        shell,
       });
       if (!dryRun) {
         mkdirSync(dirname(dest), { recursive: true });
