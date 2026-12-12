@@ -1,0 +1,26 @@
+{
+  "dist": "dist",
+  "entries": [
+    {
+      "name": "js",
+      "include": ["assets/**/*.js"],
+      "exclude": ["**/remoteEntry*.js"],
+      "gzipKb": 250,
+      "brotliKb": 220
+    },
+    {
+      "name": "css",
+      "include": ["assets/**/*.css"],
+      "gzipKb": 30,
+      "brotliKb": 26,
+      "optional": true
+    },
+    {
+      "name": "remoteEntry",
+      "include": ["**/remoteEntry*.js"],
+      "gzipKb": 10,
+      "brotliKb": 9,
+      "optional": true
+    }
+  ]
+}
