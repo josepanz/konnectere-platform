@@ -1,3 +1,9 @@
+## [1.3.4-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.3.3...v1.3.4-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **templates:** propagación de CONTRIBUTING solo con --mfe y sección propia para el shell ([d4aaba5](https://github.com/josepanz/konnectere-platform/commit/d4aaba502bc278ce4583506be4c27831083b37ba))
+
 ## [1.3.4-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.3.3...v1.3.4-beta.1) (2026-12-12)
 
 ### Bug Fixes
