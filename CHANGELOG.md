@@ -1,3 +1,9 @@
+## [1.3.1-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.3.0...v1.3.1-beta.1) (2026-12-12)
+
+### Bug Fixes
+
+* roles de admin API en keycloak, sync no pisa architecture.md, no borrar ramas ([ff36709](https://github.com/josepanz/konnectere-platform/commit/ff3670998f3785b0b616d20875f8360b83b0afc9))
+
 ## [1.3.0](https://github.com/josepanz/konnectere-platform/compare/v1.2.1...v1.3.0) (2026-12-12)
 
 ### Features
