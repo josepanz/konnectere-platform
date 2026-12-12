@@ -77,6 +77,7 @@ export function planFor(kind, { mfe = false, shell = false, migrate = false } = 
   const shellFiles = [
     ['github/workflows/mfe-bump.yml', '.github/workflows/mfe-bump.yml'],
     ['github/workflows/mfe-drift-report.yml', '.github/workflows/mfe-drift-report.yml'],
+    ['github/workflows/platform-verify.yml', '.github/workflows/platform-verify.yml'],
     ['gitlab/mfe-bump.yml', '.gitlab/ci/mfe-bump.yml'],
     ['../scripts/mfe/bump.mjs', 'scripts/mfe/bump.mjs'],
     ['../scripts/mfe/drift.mjs', 'scripts/mfe/drift.mjs'],
