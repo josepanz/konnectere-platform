@@ -1,3 +1,19 @@
+## [1.3.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.2.1...v1.3.0-beta.1) (2026-12-12)
+
+### Features
+
+* **bff-kit:** middleware opcional X-Service-Version ([853fb22](https://github.com/josepanz/konnectere-platform/commit/853fb2260f8c2d1705f816732bbf8fca019dbb88))
+* **mfe:** propagacion de MFEs al shell por palabras clave y reporte de atraso ([a2c0d4e](https://github.com/josepanz/konnectere-platform/commit/a2c0d4e30a44f9cfc249dacdd487d82636330928))
+* **release:** canales next (qa) y beta (develop) en semantic-release, imagenes y docs ([7a41b70](https://github.com/josepanz/konnectere-platform/commit/7a41b70db82faf6f915c3db1f24262905fefdccb))
+* **scripts:** presupuesto de bundle gzip/brotli con reporte en PR y plantilla bundle-budget.json ([980a7ae](https://github.com/josepanz/konnectere-platform/commit/980a7ae6ee98220938e177afdce523598c1c510f))
+* **sync:** flags --mfe y --shell, dependabot y bundle en sync-templates con tests ([94f16b6](https://github.com/josepanz/konnectere-platform/commit/94f16b61094ae5d505eda123900f754ab8a3812b))
+* **templates:** dependabot, auto-merge, rulesets y scripts enable-security-features/apply-rulesets ([9b6db5c](https://github.com/josepanz/konnectere-platform/commit/9b6db5cb11fcf7ab8724646887d781afb7941382))
+
+### Bug Fixes
+
+* **compose:** roles de crm/admin y scope kc-admin-api para la service account del admin-bff ([6358c01](https://github.com/josepanz/konnectere-platform/commit/6358c012a7849ef641d3d222335143311205a875))
+* **templates:** deploy con imagen parametrizada, Dockerfile.bff y networkpolicy M2M ([49a8b10](https://github.com/josepanz/konnectere-platform/commit/49a8b100469e3b81a66f4b715570c0a8ae0f54cf))
+
 ## [1.2.1](https://github.com/josepanz/konnectere-platform/compare/v1.2.0...v1.2.1) (2026-12-12)
 
 ### Bug Fixes
