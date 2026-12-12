@@ -1,3 +1,15 @@
+## [1.3.2](https://github.com/josepanz/konnectere-platform/compare/v1.3.1...v1.3.2) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** incluir el paquete en la concurrency de mfe-bump y reintentar el merge ante conflicto ([3ee5868](https://github.com/josepanz/konnectere-platform/commit/3ee586826202f6cb11e8477e9deddcda2f2cd480))
+
+## [1.3.2-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.3.1...v1.3.2-next.1) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** incluir el paquete en la concurrency de mfe-bump y reintentar el merge ante conflicto ([3ee5868](https://github.com/josepanz/konnectere-platform/commit/3ee586826202f6cb11e8477e9deddcda2f2cd480))
+
 ## [1.3.2-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.3.1...v1.3.2-beta.1) (2026-12-12)
 
 ### Bug Fixes
