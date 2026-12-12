@@ -12,6 +12,17 @@ describe('compareSemver', () => {
     expect(compareSemver(STABLE, STABLE)).toBe(0);
     expect(compareSemver('2.0.0', '1.9.9')).toBeGreaterThan(0);
   });
+
+  it('compara prerrelease: numéricos antes que alfanuméricos y más campos gana', () => {
+    expect(compareSemver('1.2.0-1', '1.2.0-beta')).toBeLessThan(0);
+    expect(compareSemver('1.2.0-beta', '1.2.0-1')).toBeGreaterThan(0);
+    expect(compareSemver('1.2.0-alpha', '1.2.0-beta')).toBeLessThan(0);
+    expect(compareSemver('1.2.0-beta', '1.2.0-alpha')).toBeGreaterThan(0);
+    expect(compareSemver('1.2.0-beta', '1.2.0-beta.1')).toBeLessThan(0);
+    expect(compareSemver('1.2.0-beta.1', '1.2.0-beta')).toBeGreaterThan(0);
+    expect(compareSemver(STABLE, BETA)).toBeGreaterThan(0);
+    expect(compareSemver(BETA, BETA)).toBe(0);
+  });
 });
 
 describe('registeredMfes', () => {
@@ -31,6 +42,20 @@ describe('registeredMfes', () => {
         spec: 'npm:@josepanz/konnectere-crm-web@1.2.0-beta.1',
       },
     ]);
+  });
+});
+
+describe('registeredMfes (alias npm)', () => {
+  it('ignora specs que no son un alias npm de un paquete con scope', () => {
+    const list = registeredMfes({
+      dependencies: {
+        '@konnectere/a-web': '^1.0.0',
+        '@konnectere/b-web': 'npm:sin-scope@1.0.0',
+        '@konnectere/c-web': 'npm:@josepanz@1.0.0',
+        '@konnectere/d-web': 'npm:@josepanz/konnectere-d-web',
+      },
+    });
+    expect(list).toEqual([]);
   });
 });
 

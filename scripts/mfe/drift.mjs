@@ -14,31 +14,49 @@ export const ISSUE_TITLE = 'Atraso de MFEs respecto a su canal';
 const REGISTRY = 'https://npm.pkg.github.com';
 const MFE_DEP = /^@konnectere\/[a-z0-9-]+-web$/;
 
+/** Parte un semver en números del núcleo y identificadores de prerrelease. */
+function parseSemver(v) {
+  const dash = v.indexOf('-');
+  const core = dash === -1 ? v : v.slice(0, dash);
+  const pre = dash === -1 ? '' : v.slice(dash + 1);
+  return { nums: core.split('.').map(Number), pre: pre ? pre.split('.') : [] };
+}
+
+/** Compara dos identificadores de prerrelease: los numéricos van antes que los alfanuméricos. */
+function comparePreIdentifier(p, q) {
+  if (p === undefined) return -1;
+  if (q === undefined) return 1;
+  const pn = /^\d+$/.test(p);
+  const qn = /^\d+$/.test(q);
+  if (pn && qn) return Number(p) - Number(q);
+  if (pn !== qn) return pn ? -1 : 1;
+  if (p === q) return 0;
+  return p < q ? -1 : 1;
+}
+
 /** Compara dos semver (con prerrelease). Devuelve <0, 0 o >0. */
 export function compareSemver(a, b) {
-  const parse = (v) => {
-    const [core, pre] = v.split('-', 2);
-    return { nums: core.split('.').map(Number), pre: pre ? pre.split('.') : [] };
-  };
-  const x = parse(a);
-  const y = parse(b);
+  const x = parseSemver(a);
+  const y = parseSemver(b);
   for (let i = 0; i < 3; i += 1) if (x.nums[i] !== y.nums[i]) return x.nums[i] - y.nums[i];
-  if (x.pre.length === 0 && y.pre.length === 0) return 0;
-  if (x.pre.length === 0) return 1;
-  if (y.pre.length === 0) return -1;
-  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i += 1) {
-    const p = x.pre[i];
-    const q = y.pre[i];
-    if (p === undefined) return -1;
-    if (q === undefined) return 1;
-    const pn = /^\d+$/.test(p);
-    const qn = /^\d+$/.test(q);
-    if (pn && qn) {
-      if (Number(p) !== Number(q)) return Number(p) - Number(q);
-    } else if (pn !== qn) return pn ? -1 : 1;
-    else if (p !== q) return p < q ? -1 : 1;
+  // Sin prerrelease gana (es la versión final).
+  if (x.pre.length === 0 || y.pre.length === 0) return y.pre.length - x.pre.length;
+  const len = Math.max(x.pre.length, y.pre.length);
+  for (let i = 0; i < len; i += 1) {
+    const diff = comparePreIdentifier(x.pre[i], y.pre[i]);
+    if (diff !== 0) return diff;
   }
   return 0;
+}
+
+/** Paquete real de un alias `npm:@scope/nombre@versión`; undefined si no tiene esa forma. */
+function npmAliasPackage(spec) {
+  if (!spec.startsWith('npm:@')) return undefined;
+  const rest = spec.slice('npm:'.length);
+  const at = rest.indexOf('@', 1);
+  const pkg = at === -1 ? '' : rest.slice(0, at);
+  const slash = pkg.indexOf('/');
+  return slash > 1 && slash < pkg.length - 1 ? pkg : undefined;
 }
 
 /** MFEs registrados en un package.json: { alias, pkg, installed }. */
@@ -47,7 +65,7 @@ export function registeredMfes(packageJson) {
   const out = [];
   for (const [alias, spec] of Object.entries(deps)) {
     if (!MFE_DEP.test(alias)) continue;
-    const pkg = /^npm:(@[^@]+\/[^@]+)@/.exec(spec)?.[1];
+    const pkg = npmAliasPackage(spec);
     if (pkg) out.push({ alias, pkg, installed: installedVersion(spec), spec });
   }
   return out;
@@ -92,8 +110,8 @@ function distTags(pkg) {
   }
 }
 
-function main() {
-  const dryRun = process.argv.includes('--dry-run');
+/** Revisa cada rama de canal y devuelve las filas { branch, alias, pkg, installed, tagVersion }. */
+function collectRows() {
   const rows = [];
   const tagCache = new Map();
   for (const branch of Object.keys(CHANNEL_BY_BRANCH)) {
@@ -107,14 +125,11 @@ function main() {
       rows.push({ branch, ...mfe, tagVersion: tagCache.get(mfe.pkg)[CHANNEL_BY_BRANCH[branch]] });
     }
   }
-  const drift = computeDrift(rows);
-  console.log(`[mfe-drift] ${rows.length} combinaciones revisadas, ${drift.length} con atraso.`);
-  const body = renderIssueBody(drift, new Date().toISOString().slice(0, 10));
-  if (dryRun) {
-    console.log(drift.length ? body : 'Sin atraso: se cerraría el issue.');
-    return;
-  }
-  const repo = process.env.GITHUB_REPOSITORY;
+  return rows;
+}
+
+/** Issue abierto con el label `mfe-drift` (lo crea el label si falta). */
+function findOpenIssue(repo) {
   run('gh', [
     'label',
     'create',
@@ -126,53 +141,77 @@ function main() {
     '--repo',
     repo,
   ]);
-  const found = JSON.parse(
-    run('gh', [
-      'issue',
-      'list',
-      '--repo',
-      repo,
-      '--label',
-      LABEL,
-      '--state',
-      'open',
-      '--json',
-      'number',
-      '--limit',
-      '1',
-    ]).out || '[]',
-  )[0];
-  if (drift.length > 0) {
-    if (found) {
-      run('gh', ['issue', 'edit', String(found.number), '--repo', repo, '--body', body]);
-      console.log(`[mfe-drift] issue #${found.number} actualizado.`);
-    } else {
-      const res = run('gh', [
-        'issue',
-        'create',
-        '--repo',
-        repo,
-        '--title',
-        ISSUE_TITLE,
-        '--label',
-        LABEL,
-        '--body',
-        body,
-      ]);
-      console.log(`[mfe-drift] issue creado: ${res.out.trim()}`);
-    }
-  } else if (found) {
-    run('gh', [
-      'issue',
-      'close',
-      String(found.number),
-      '--repo',
-      repo,
-      '--comment',
-      'Sin atraso: los MFEs están al día con su canal.',
-    ]);
-    console.log(`[mfe-drift] sin atraso: issue #${found.number} cerrado.`);
-  } else console.log('[mfe-drift] sin atraso y sin issue abierto.');
+  const list = run('gh', [
+    'issue',
+    'list',
+    '--repo',
+    repo,
+    '--label',
+    LABEL,
+    '--state',
+    'open',
+    '--json',
+    'number',
+    '--limit',
+    '1',
+  ]).out;
+  return JSON.parse(list || '[]')[0];
+}
+
+/** Crea o actualiza el issue cuando hay atraso. */
+function reportDrift(repo, found, body) {
+  if (found) {
+    run('gh', ['issue', 'edit', String(found.number), '--repo', repo, '--body', body]);
+    console.log(`[mfe-drift] issue #${found.number} actualizado.`);
+    return;
+  }
+  const res = run('gh', [
+    'issue',
+    'create',
+    '--repo',
+    repo,
+    '--title',
+    ISSUE_TITLE,
+    '--label',
+    LABEL,
+    '--body',
+    body,
+  ]);
+  console.log(`[mfe-drift] issue creado: ${res.out.trim()}`);
+}
+
+/** Cierra el issue abierto (si lo hay) cuando ya no hay atraso. */
+function closeIfClean(repo, found) {
+  if (!found) {
+    console.log('[mfe-drift] sin atraso y sin issue abierto.');
+    return;
+  }
+  run('gh', [
+    'issue',
+    'close',
+    String(found.number),
+    '--repo',
+    repo,
+    '--comment',
+    'Sin atraso: los MFEs están al día con su canal.',
+  ]);
+  console.log(`[mfe-drift] sin atraso: issue #${found.number} cerrado.`);
+}
+
+function main() {
+  const dryRun = process.argv.includes('--dry-run');
+  const rows = collectRows();
+  const drift = computeDrift(rows);
+  console.log(`[mfe-drift] ${rows.length} combinaciones revisadas, ${drift.length} con atraso.`);
+  const body = renderIssueBody(drift, new Date().toISOString().slice(0, 10));
+  if (dryRun) {
+    console.log(drift.length ? body : 'Sin atraso: se cerraría el issue.');
+    return;
+  }
+  const repo = process.env.GITHUB_REPOSITORY;
+  const found = findOpenIssue(repo);
+  if (drift.length > 0) reportDrift(repo, found, body);
+  else closeIfClean(repo, found);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

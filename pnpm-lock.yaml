@@ -239,6 +239,9 @@ importers:
       '@josepanz/konnectere-commitlint-config':
         specifier: workspace:*
         version: link:packages/commitlint-config
+      '@josepanz/konnectere-eslint-config':
+        specifier: workspace:*
+        version: link:packages/eslint-config
       '@josepanz/konnectere-prettier-config':
         specifier: workspace:*
         version: link:packages/prettier-config
@@ -260,6 +263,9 @@ importers:
       conventional-changelog-conventionalcommits:
         specifier: ^10.4.1
         version: 10.4.1
+      eslint:
+        specifier: 10.17.0
+        version: 10.17.0(jiti@2.7.0)(supports-color@7.2.0)
       husky:
         specifier: 9.1.7
         version: 9.1.7

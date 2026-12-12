@@ -227,6 +227,26 @@ describe('migrate (opt-in, ADR 0013)', () => {
     expect(applyConditionals(input, { migrate: true })).toBe('a\n  b\nc\n');
     expect(applyConditionals(input, { migrate: false })).toBe('a\nc\n');
   });
+
+  it('applyConditionals resuelve bloques Markdown (con la línea en blanco previa)', () => {
+    const input = 'a\n\n<!-- konnectere:if mfe -->\nb\n\n<!-- konnectere:end -->\nc\n';
+    expect(applyConditionals(input, { mfe: true })).toBe('a\nb\nc\n');
+    expect(applyConditionals(input, { mfe: false })).toBe('a\nc\n');
+  });
+
+  it('applyConditionals deja intactos los bloques sin cerrar o con condición desconocida', () => {
+    const open = 'a\n<!-- konnectere:if mfe -->\nb\n';
+    const unknown = 'a\n<!-- konnectere:if otra -->\nb\n<!-- konnectere:end -->\n';
+    expect(applyConditionals(open, { mfe: false })).toBe(open);
+    expect(applyConditionals(unknown, {})).toBe(unknown);
+  });
+
+  it('applyConditionals resuelve varios bloques YAML con condiciones distintas', () => {
+    const input =
+      '# konnectere:if mfe\nx\n# konnectere:end\n# konnectere:if migrate\ny\n# konnectere:end\nz\n';
+    expect(applyConditionals(input, { mfe: true, migrate: false })).toBe('x\nz\n');
+    expect(applyConditionals(input, { mfe: false, migrate: true })).toBe('y\nz\n');
+  });
 });
 
 describe('módulo del BFF (health /api/<modulo>/v1)', () => {
@@ -335,12 +355,26 @@ describe('endurecimiento de plantillas', () => {
     return (file) => readFileSync(join(target, file), 'utf8');
   };
 
-  it('el Dockerfile del BFF no lleva npm, corepack ni yarn en el runtime y aplica apk upgrade', () => {
-    const runtime = synced({ kind: 'bff' })('Dockerfile').split('AS runtime')[1];
-    expect(runtime).toContain('apk upgrade --no-cache');
-    expect(runtime).toMatch(/rm -rf \/usr\/local\/lib\/node_modules .*\/usr\/local\/bin\/npm/);
-    expect(runtime).toContain('/usr/local/bin/corepack');
-    expect(runtime).toContain('/usr/local/bin/yarn');
+  it('el Dockerfile del BFF aplana un rootfs sin npm, corepack ni yarn y aplica apk upgrade', () => {
+    const dockerfile = synced({ kind: 'bff' })('Dockerfile');
+    const rootfs = dockerfile.split('AS rootfs')[1].split('FROM scratch')[0];
+    expect(rootfs).toContain('apk upgrade --no-cache');
+    expect(rootfs).toMatch(/rm -rf \/usr\/local\/lib\/node_modules .*\/usr\/local\/bin\/npm/);
+    expect(rootfs).toContain('/usr/local/bin/corepack');
+    expect(rootfs).toContain('/usr/local/bin/yarn');
+    expect(dockerfile).toContain('FROM scratch AS runtime-base');
+    expect(dockerfile.slice(dockerfile.lastIndexOf('AS runtime'))).not.toContain('apk ');
+  });
+
+  it('el Dockerfile del BFF sólo trae el target migrate con --migrate', () => {
+    const plain = synced({ kind: 'bff', migrate: false })('Dockerfile');
+    const withMigrate = synced({ kind: 'bff', migrate: true })('Dockerfile');
+    expect(plain).not.toMatch(/AS migrate/);
+    expect(plain).not.toContain('migrate-deps');
+    expect(withMigrate).toContain('FROM runtime-base AS migrate');
+    expect(withMigrate).toContain('FROM runtime-base AS runtime');
+    expect(withMigrate).not.toContain('konnectere:');
+    expect(plain).not.toContain('konnectere:');
   });
 
   it('el Dockerfile web aplica apk upgrade como root y vuelve a USER 101', () => {
