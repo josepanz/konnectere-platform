@@ -21,6 +21,7 @@ export const Public = (): MethodDecorator & ClassDecorator => SetMetadata(IS_PUB
 @Injectable()
 export class SessionGuard implements CanActivate {
   private readonly cookieName: string;
+  private readonly slidingTouch: boolean;
 
   constructor(
     private readonly store: SessionStore,
@@ -28,6 +29,7 @@ export class SessionGuard implements CanActivate {
     @Inject(SESSION_OPTIONS) options: SessionModuleOptions,
   ) {
     this.cookieName = options.cookieName ?? SESSION_COOKIE;
+    this.slidingTouch = options.slidingTouch ?? false;
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -43,6 +45,7 @@ export class SessionGuard implements CanActivate {
     const session = await this.store.get(sid);
     if (!session) throw new UnauthorizedException('Sesión inválida o expirada');
     request.session = session;
+    if (this.slidingTouch) await this.store.touch(sid, session);
     return true;
   }
 }

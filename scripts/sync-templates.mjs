@@ -2,6 +2,7 @@
 // Copia/actualiza las plantillas de Konnectere en un repo destino.
 // Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--dry-run]
 // Los archivos de destino que contengan el marcador `konnectere:keep` NO se sobrescriben.
+// Las entradas con tercer elemento `'create-only'` sólo se crean si no existen (ej. .npmrc, pnpm-workspace.yaml).
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,11 +38,10 @@ export function planFor(kind) {
     ['docs/.github', '.github'],
     ['docs/.gitlab', '.gitlab'],
     ['gitlab/.gitlab-ci.yml', '.gitlab-ci.yml'],
-    ['release/release.config.cjs', 'release.config.cjs'],
     ['../scripts/check-forbidden.mjs', 'scripts/check-forbidden.mjs'],
     ['agents/AGENTS.md', 'AGENTS.md'],
     ['agents/.agents', '.agents'],
-    ['github/workflows/release.yml', '.github/workflows/release.yml'],
+    ['repo/.npmrc', '.npmrc', 'create-only'],
   ];
   const app = [
     ['github/workflows/docker.yml', '.github/workflows/docker.yml'],
@@ -49,16 +49,26 @@ export function planFor(kind) {
     ['docker/.dockerignore', '.dockerignore'],
     ['k8s/base', 'k8s/base'],
     ['k8s/overlays', 'k8s/overlays'],
+    ['release/release.config.cjs', 'release.config.cjs'],
+    ['github/workflows/release-app.yml', '.github/workflows/release.yml'],
   ];
   switch (kind) {
     case 'lib':
-      return [['github/workflows/ci-lib.yml', '.github/workflows/ci.yml'], ...common];
+      return [
+        ['github/workflows/ci-lib.yml', '.github/workflows/ci.yml'],
+        ['github/workflows/release-lib.yml', '.github/workflows/release.yml'],
+        ['release/release-lib.config.cjs', 'release.config.cjs'],
+        ['../scripts/publish-with-retry.mjs', 'scripts/publish-with-retry.mjs'],
+        ['repo/pnpm-workspace.lib.yaml', 'pnpm-workspace.yaml', 'create-only'],
+        ...common,
+      ];
     case 'web':
       return [
         ['github/workflows/ci-web.yml', '.github/workflows/ci.yml'],
         ['docker/Dockerfile.web', 'Dockerfile'],
         ['docker/nginx.conf', 'nginx.conf'],
         ['k8s/components', 'k8s/components'],
+        ['repo/pnpm-workspace.web.yaml', 'pnpm-workspace.yaml', 'create-only'],
         ...app,
         ...common,
       ];
@@ -66,6 +76,7 @@ export function planFor(kind) {
       return [
         ['github/workflows/ci-bff.yml', '.github/workflows/ci.yml'],
         ['docker/Dockerfile.bff', 'Dockerfile'],
+        ['repo/pnpm-workspace.bff.yaml', 'pnpm-workspace.yaml', 'create-only'],
         ...app,
         ...common,
       ];
@@ -114,13 +125,17 @@ function main() {
   const written = [];
   const kept = [];
 
-  for (const [from, to] of planFor(args.kind)) {
+  for (const [from, to, mode] of planFor(args.kind)) {
     const source = join(templatesDir, from);
     const files = statSync(source).isDirectory() ? [...walk(source)] : [source];
     for (const file of files) {
       const rel = statSync(source).isDirectory() ? join(to, relative(source, file)) : to;
       const dest = join(target, rel);
       const relPosix = rel.split('\\').join('/');
+      if (mode === 'create-only' && existsSync(dest)) {
+        kept.push(relPosix);
+        continue;
+      }
       if (existsSync(dest) && readFileSync(dest, 'utf8').includes(KEEP_MARKER)) {
         kept.push(relPosix);
         continue;

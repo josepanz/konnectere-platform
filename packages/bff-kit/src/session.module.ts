@@ -4,13 +4,15 @@ import {
   Inject,
   Module,
   Optional,
+  type Provider,
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { Redis } from 'ioredis';
-import { REDIS_CLIENT, SESSION_OPTIONS } from './constants.js';
+import { REDIS_CLIENT, SERVICE_AUTH_OPTIONS, SESSION_OPTIONS } from './constants.js';
 import { CsrfGuard } from './csrf.guard.js';
 import { JwtSessionStore, type JwtSessionOptions } from './jwt-session.store.js';
 import { PermissionsGuard } from './permissions.guard.js';
+import { ServiceAuthGuard } from './service-auth.guard.js';
 import { SessionGuard } from './session.guard.js';
 import { type RedisLike, RedisSessionStore, SessionStore } from './session.store.js';
 
@@ -29,6 +31,13 @@ export interface SessionModuleOptions {
   jwt?: JwtSessionOptions;
   /** Nombre de la cookie de sesión; por defecto `knx_sid`. */
   cookieName?: string;
+  /**
+   * Si es `true`, `SessionGuard` llama a `store.touch` en cada request autenticado (refresca la
+   * persistencia de la sesión en el store). Por defecto `false`: los BFFs de dominio sólo leen.
+   */
+  slidingTouch?: boolean;
+  /** API keys M2M para `ServiceAuthGuard` (`id -> sha256 hex`); ver `parseServiceApiKeys`. */
+  serviceKeys?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -67,6 +76,21 @@ export function sessionOptionsFromEnv(
   };
 }
 
+const GUARD_PROVIDERS = (options: SessionModuleOptions): Provider[] => [
+  { provide: SERVICE_AUTH_OPTIONS, useValue: { keys: options.serviceKeys ?? new Map() } },
+  SessionGuard,
+  PermissionsGuard,
+  CsrfGuard,
+  ServiceAuthGuard,
+];
+const GUARD_EXPORTS = [
+  SERVICE_AUTH_OPTIONS,
+  SessionGuard,
+  PermissionsGuard,
+  CsrfGuard,
+  ServiceAuthGuard,
+];
+
 @Global()
 @Module({})
 export class SessionModule implements OnApplicationShutdown {
@@ -81,11 +105,9 @@ export class SessionModule implements OnApplicationShutdown {
         providers: [
           { provide: SESSION_OPTIONS, useValue: options },
           { provide: SessionStore, useClass: JwtSessionStore },
-          SessionGuard,
-          PermissionsGuard,
-          CsrfGuard,
+          ...GUARD_PROVIDERS(options),
         ],
-        exports: [SESSION_OPTIONS, SessionStore, SessionGuard, PermissionsGuard, CsrfGuard],
+        exports: [SESSION_OPTIONS, SessionStore, ...GUARD_EXPORTS],
       };
     }
     if (!options.redis && !options.redisUrl) {
@@ -101,18 +123,9 @@ export class SessionModule implements OnApplicationShutdown {
             options.redis ?? new Redis(options.redisUrl as string, { lazyConnect: false }),
         },
         { provide: SessionStore, useClass: RedisSessionStore },
-        SessionGuard,
-        PermissionsGuard,
-        CsrfGuard,
+        ...GUARD_PROVIDERS(options),
       ],
-      exports: [
-        SESSION_OPTIONS,
-        REDIS_CLIENT,
-        SessionStore,
-        SessionGuard,
-        PermissionsGuard,
-        CsrfGuard,
-      ],
+      exports: [SESSION_OPTIONS, REDIS_CLIENT, SessionStore, ...GUARD_EXPORTS],
     };
   }
 
