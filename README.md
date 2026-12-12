@@ -127,7 +127,7 @@ El primer release crea el paquete en GitHub Packages; si `master`, `qa` y `devel
 gh repo create josepanz/<repo> --private --source . --description "..."
 printf '%s' "$(gh auth token)" | gh secret set PACKAGES_TOKEN -R josepanz/<repo>
 # sincronizar plantillas (ver flags abajo) y pushear master primero, luego qa y develop
-node konnectere-platform/scripts/sync-templates.mjs <ruta> --kind web|lib|bff [--mfe | --shell] [--name <repo>] [--module <id>] [--dry-run]
+node konnectere-platform/scripts/sync-templates.mjs <ruta> --kind web|lib|bff [--mfe | --shell] [--migrate] [--name <repo>] [--module <id>] [--dry-run]
 node konnectere-platform/scripts/enable-security-features.mjs <repo>    # alertas, security fixes, Actions, sólo merge commit
 node konnectere-platform/scripts/apply-rulesets.mjs <repo> --dry-run    # protección de ramas (ver "Rulesets")
 ```
@@ -141,7 +141,10 @@ Flags de `sync-templates.mjs`: `--mfe` (el repo es un MFE `lib|web`: agrega `mfe
 `--shell` (el repo es el shell: agrega `mfe-bump.yml`, `mfe-drift-report.yml` y `scripts/mfe/*`; sólo con `--kind web`),
 `--name <repo>` (reemplaza el nombre en k8s y en `{{REPO_NAME}}`), `--module <id>` (módulo para k8s y `MODULE_ID` del Dockerfile)
 y `--dry-run` (lista lo que escribiría sin tocar archivos). `--mfe` y `--shell` son excluyentes y `--mfe` no aplica a `bff`. Todos reciben
-`dependabot.yml` y `dependabot-auto-merge.yml`; `lib` y `web` reciben `check-bundle-size.mjs`. Un archivo con
+`dependabot.yml` y `dependabot-auto-merge.yml`; `lib` y `web` reciben `check-bundle-size.mjs`. `--migrate` (sólo `bff`; se detecta solo si el
+Dockerfile destino tiene el target `migrate` o existe un `job-migrate.yaml`) activa las migraciones como Job: segunda imagen
+`<repo>-migrate` en `docker.yml`, componente `k8s/components/migrate`, espera del Job en `deploy.yml` y el job `image-smoke` del CI
+([ADR 0013](./docs/adr/0013-migraciones-como-job-e-imagen-minima.md)). Un archivo con
 `konnectere:keep` no se sobrescribe. Secrets del repo: `PACKAGES_TOKEN` (y como secret de Dependabot);
 `AUTOMERGE_TOKEN` opcional para que el auto-merge de Dependabot dispare el release.
 
