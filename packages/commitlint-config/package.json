@@ -1,6 +1,6 @@
 {
   "name": "@josepanz/konnectere-commitlint-config",
-  "version": "1.1.0",
+  "version": "1.2.0-dev.1",
   "description": "Configuración de commitlint compartida de Konnectere (conventional commits)",
   "license": "MIT",
   "type": "module",
