@@ -1,0 +1,7 @@
+schema: spec-driven
+context: |
+  konnectere-platform: contrato KonnectereModule, kit de BFF y configuraciones compartidas de Konnectere.
+  TypeScript estricto, ESM, pnpm. Docs en español, identificadores en inglés.
+rules:
+  proposals: Describir motivación, alcance, impacto en consumidores y plan de migración si hay breaking change.
+  specs: Escenarios en formato dado/cuando/entonces; requisitos con DEBE / DEBERÍA.
