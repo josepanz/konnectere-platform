@@ -1,4 +1,4 @@
-# Plantilla Konnectere: release con semantic-release (master = estable, qa = rc, develop = dev).
+# Plantilla Konnectere: release con semantic-release (master = estable, qa = next, develop = beta).
 # Librería: publica a GitHub Packages con GITHUB_TOKEN (con reintento ante 409 en el primer release).
 # No referencia docker.yml ni deploy.yml (sólo existen en apps web/bff).
 name: Release

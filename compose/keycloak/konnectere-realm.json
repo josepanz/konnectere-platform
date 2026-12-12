@@ -49,7 +49,13 @@
               "crm:contacts.write",
               "crm:contacts.remove",
               "crm:deals.read",
-              "crm:deals.write"
+              "crm:deals.write",
+              "crm:companies.read",
+              "crm:companies.write",
+              "crm:activities.read",
+              "crm:activities.write",
+              "crm:pipelines.write",
+              "crm:import.write"
             ]
           }
         }
@@ -62,7 +68,9 @@
           "client": {
             "crm": [
               "crm:contacts.read",
-              "crm:deals.read"
+              "crm:deals.read",
+              "crm:companies.read",
+              "crm:activities.read"
             ]
           }
         }
@@ -112,6 +120,31 @@
         {
           "name": "admin:audit.read",
           "description": "Permiso admin:audit.read",
+          "clientRole": true
+        },
+        {
+          "name": "admin:permissions.read",
+          "description": "Permiso admin:permissions.read",
+          "clientRole": true
+        },
+        {
+          "name": "admin:permissions.write",
+          "description": "Permiso admin:permissions.write",
+          "clientRole": true
+        },
+        {
+          "name": "admin:settings.read",
+          "description": "Permiso admin:settings.read",
+          "clientRole": true
+        },
+        {
+          "name": "admin:settings.write",
+          "description": "Permiso admin:settings.write",
+          "clientRole": true
+        },
+        {
+          "name": "admin:system.read",
+          "description": "Permiso admin:system.read",
           "clientRole": true
         }
       ],
@@ -166,6 +199,36 @@
         {
           "name": "crm:deals.write",
           "description": "Permiso crm:deals.write",
+          "clientRole": true
+        },
+        {
+          "name": "crm:companies.read",
+          "description": "Permiso crm:companies.read",
+          "clientRole": true
+        },
+        {
+          "name": "crm:companies.write",
+          "description": "Permiso crm:companies.write",
+          "clientRole": true
+        },
+        {
+          "name": "crm:activities.read",
+          "description": "Permiso crm:activities.read",
+          "clientRole": true
+        },
+        {
+          "name": "crm:activities.write",
+          "description": "Permiso crm:activities.write",
+          "clientRole": true
+        },
+        {
+          "name": "crm:pipelines.write",
+          "description": "Permiso crm:pipelines.write",
+          "clientRole": true
+        },
+        {
+          "name": "crm:import.write",
+          "description": "Permiso crm:import.write",
           "clientRole": true
         }
       ]
@@ -246,10 +309,35 @@
       "publicClient": false,
       "secret": "dev-only-admin-client-secret-change-me",
       "standardFlowEnabled": false,
-      "serviceAccountsEnabled": true
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email",
+        "kc-admin-api"
+      ]
     }
   ],
   "users": [
+    {
+      "username": "service-account-konnectere-admin-bff",
+      "enabled": true,
+      "serviceAccountClientId": "konnectere-admin-bff",
+      "clientRoles": {
+        "realm-management": [
+          "view-users",
+          "manage-users",
+          "query-users",
+          "view-realm",
+          "view-clients",
+          "query-clients",
+          "view-events"
+        ]
+      }
+    },
     {
       "username": "demo.admin",
       "enabled": true,

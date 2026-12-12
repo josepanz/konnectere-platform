@@ -1,0 +1,67 @@
+# Plantilla Konnectere (SOLO el shell, sync-templates --shell): instala en el shell la versión de un MFE.
+# Lo dispara el MFE (repository_dispatch mfe-release) o se corre a mano. Crea mfe/<id>-web-<versión> desde la rama
+# destino (beta->develop, next->qa, latest->master), instala la versión exacta con el alias
+# @konnectere/<id>-web, abre (o actualiza) el PR y, en modo auto-merge, espera los checks y mergea con merge commit.
+# Si el MFE no está registrado falla: hay que usar `pnpm mfe:add` primero. Secret requerido: PACKAGES_TOKEN (scope repo).
+name: MFE bump
+
+on:
+  repository_dispatch:
+    types: [mfe-release]
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Paquete (@josepanz/konnectere-<id>-web)
+        type: string
+        required: true
+      version:
+        description: Versión exacta publicada
+        type: string
+        required: true
+      channel:
+        description: Canal
+        type: choice
+        options: [beta, next, latest]
+        default: beta
+      mode:
+        description: Modo
+        type: choice
+        options: [mr, auto-merge]
+        default: mr
+
+# Un bump por rama destino a la vez; los que llegan esperan (no se cancelan).
+concurrency:
+  group: mfe-bump-${{ (github.event.client_payload.channel || inputs.channel) == 'latest' && 'master' || ((github.event.client_payload.channel || inputs.channel) == 'next' && 'qa' || 'develop') }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+      MFE_PACKAGE: ${{ github.event.client_payload.package || inputs.package }}
+      MFE_VERSION: ${{ github.event.client_payload.version || inputs.version }}
+      MFE_CHANNEL: ${{ github.event.client_payload.channel || inputs.channel }}
+      MFE_MODE: ${{ github.event.client_payload.mode || inputs.mode }}
+    steps:
+      # La rama por defecto trae los scripts; bump.mjs hace el checkout de la rama destino por su cuenta.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.PACKAGES_TOKEN }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@josepanz'
+      - name: Instalar el MFE y abrir el PR
+        run: node scripts/mfe/bump.mjs
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}

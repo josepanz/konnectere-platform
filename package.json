@@ -11,14 +11,15 @@
   "scripts": {
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
+    "test": "pnpm test:scripts && pnpm -r test",
     "build": "pnpm -r build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "verify:forbidden": "node scripts/check-forbidden.mjs",
     "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm verify:forbidden",
     "release:dry": "semantic-release --dry-run --no-ci",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test:scripts": "vitest run --config vitest.config.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
@@ -33,7 +34,8 @@
     "husky": "9.1.7",
     "lint-staged": "17.7.0",
     "prettier": "3.10.2",
-    "semantic-release": "26.0.2"
+    "semantic-release": "26.0.2",
+    "vitest": "5.1.2"
   },
   "prettier": "@josepanz/konnectere-prettier-config",
   "lint-staged": {

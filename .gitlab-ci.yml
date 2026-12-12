@@ -29,7 +29,8 @@ cache:
 lint:
   extends: .setup
   stage: lint
-  script: [pnpm lint, pnpm typecheck, pnpm verify:forbidden]
+  script:
+    [pnpm lint, pnpm typecheck, pnpm verify:forbidden, 'pnpm audit --audit-level=high --prod=false']
 
 test:
   extends: .setup
