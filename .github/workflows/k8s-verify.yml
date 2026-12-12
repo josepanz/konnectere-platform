@@ -227,10 +227,18 @@ jobs:
             svc="$(case $s in auth*) echo konnectere-auth-bff;; admin*) echo konnectere-admin-bff;; crm*) echo konnectere-crm-bff;; content*) echo konnectere-content;; esac)"
             echo "== $svc /api/$s"; c "http://$svc/api/$s"; echo
           done
-          echo "== shell /"; c http://konnectere-shell/ | tee shell-index.html | head -c 400; echo
-          grep -qi '<html' shell-index.html || kubectl -n "$NS" exec smoke -- curl -fsS http://konnectere-shell/ | grep -qi '<html'
-          echo "== shell /config/env.js"; c http://konnectere-shell/config/env.js | tee env.js; grep -q 'window' env.js
-          echo "== shell /healthz"; c http://konnectere-shell/healthz; echo
+          # El shell sólo admite ingress desde el namespace del ingress controller: se simula con un pod en `ingress-nginx`.
+          kubectl create namespace ingress-nginx
+          kubectl -n ingress-nginx run ing --image=curlimages/curl:8.11.1 --restart=Never --command -- sleep 600
+          kubectl -n ingress-nginx wait --for=condition=Ready pod/ing --timeout=120s
+          ci() { kubectl -n ingress-nginx exec ing -- curl -fsS --max-time 10 "$@"; }
+          echo "== shell /"; ci "http://konnectere-shell.$NS.svc/" | tee shell-index.html | head -c 400; echo
+          grep -qi '<html' shell-index.html
+          echo "== shell /config/env.js"; ci "http://konnectere-shell.$NS.svc/config/env.js" | tee env.js; grep -q 'window' env.js
+          echo "== shell /healthz"; ci "http://konnectere-shell.$NS.svc/healthz"; echo
+          echo "== el shell NO acepta tráfico de pods del ecosistema (sólo del ingress)"
+          if kubectl -n "$NS" exec smoke -- curl -sS --max-time 6 "http://konnectere-shell/healthz" >/dev/null 2>&1; then
+            echo "::error::el shell aceptó tráfico fuera del ingress"; exit 1; else echo "OK: bloqueado"; fi
           # NetworkPolicy: un pod SIN el label del ecosistema (y de otro namespace) no debe llegar a ningún servicio.
           kubectl create namespace outsider
           kubectl -n outsider run probe --image=curlimages/curl:8.11.1 --restart=Never --command -- sleep 300
