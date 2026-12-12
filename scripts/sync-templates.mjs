@@ -162,7 +162,12 @@ export function sync({ target, kind, name, module, dryRun = false, mfe = false, 
       const rel = statSync(source).isDirectory() ? join(to, relative(source, file)) : to;
       const dest = join(target, rel);
       const relPosix = rel.split('\\').join('/');
-      if ((mode === 'create-only' || CREATE_ONLY_FILES.includes(relPosix)) && existsSync(dest)) {
+      // En el shell, k8s/ lleva overlays, components e ingress propios: sólo se crea si falta.
+      const shellK8s = shell && relPosix.startsWith('k8s/');
+      if (
+        (mode === 'create-only' || shellK8s || CREATE_ONLY_FILES.includes(relPosix)) &&
+        existsSync(dest)
+      ) {
         kept.push(relPosix);
         continue;
       }

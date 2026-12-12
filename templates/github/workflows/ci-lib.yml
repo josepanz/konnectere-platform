@@ -83,7 +83,8 @@ jobs:
             fi
           fi
       - name: Guardar tamaños de la rama (referencia para los PRs)
-        if: github.event_name == 'push' && hashFiles('bundle-size.json') != ''
+        # Sólo ramas largas: el nombre del artefacto no admite '/' (release/**, hotfix/**).
+        if: github.event_name == 'push' && contains(fromJSON('["master","qa","develop"]'), github.ref_name) && hashFiles('bundle-size.json') != ''
         uses: actions/upload-artifact@v4
         with:
           name: bundle-size-${{ github.ref_name }}

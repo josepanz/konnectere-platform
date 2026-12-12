@@ -27,21 +27,51 @@ function sh(cmd, args, opts = {}) {
 }
 const gh = (args, opts) => sh('gh', args, opts).stdout;
 
-/** Espera a que terminen los demás checks del commit y falla si alguno falló. */
+/**
+ * Evalúa el estado de los check-runs. `required` son los nombres que deben existir y haber terminado: evita mergear
+ * en la ventana en la que sólo `verify` apareció y jobs con `needs` (ej. `e2e`) todavía no.
+ * Devuelve 'failed' | 'pending' | 'ok'.
+ */
+export function evaluateChecks(runs, required = ['verify']) {
+  const failed = runs.filter(
+    (r) => r.status === 'completed' && !['success', 'neutral', 'skipped'].includes(r.conclusion),
+  );
+  if (failed.length > 0) return { state: 'failed', failed: failed.map((r) => r.name) };
+  const missing = required.filter((name) => !runs.some((r) => r.name === name));
+  const pending = runs.filter((r) => r.status !== 'completed');
+  if (runs.length === 0 || missing.length > 0 || pending.length > 0)
+    return { state: 'pending', missing, pending: pending.map((r) => r.name) };
+  return { state: 'ok' };
+}
+
+/** Checks requeridos: MFE_REQUIRED_CHECKS (coma) o `verify` + `e2e` si el workflow local define ese job. */
+export function requiredChecks(env = process.env, workflowText = '') {
+  if (env.MFE_REQUIRED_CHECKS)
+    return env.MFE_REQUIRED_CHECKS.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  return /^ {2}e2e:/m.test(workflowText) ? ['verify', 'e2e'] : ['verify'];
+}
+
+/** Espera a que terminen los checks requeridos del commit y falla si alguno falló. */
 async function waitForChecks(repo, sha, { timeoutMs = 25 * 60_000, pollMs = 30_000 } = {}) {
+  let workflow = '';
+  try {
+    workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
+  } catch {
+    // sin workflow local: sólo `verify`
+  }
+  const required = requiredChecks(process.env, workflow);
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const runs = JSON.parse(
       gh(['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100`]),
     ).check_runs;
-    const pending = runs.filter((r) => r.status !== 'completed');
-    const failed = runs.filter(
-      (r) => r.status === 'completed' && !['success', 'neutral', 'skipped'].includes(r.conclusion),
-    );
-    log(`checks: total=${runs.length} pendientes=${pending.length} fallidos=${failed.length}`);
-    if (failed.length > 0)
-      throw new Error(`checks fallidos (${failed.map((r) => r.name).join(', ')}): no se mergea`);
-    if (runs.length > 0 && pending.length === 0) return;
+    const result = evaluateChecks(runs, required);
+    log(`checks: total=${runs.length} requeridos=${required.join(',')} estado=${result.state}`);
+    if (result.state === 'failed')
+      throw new Error(`checks fallidos (${result.failed.join(', ')}): no se mergea`);
+    if (result.state === 'ok') return;
     if (Date.now() > deadline) throw new Error('se agotó la espera de los checks: no se mergea');
     await sleep(pollMs);
   }
