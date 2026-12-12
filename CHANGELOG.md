@@ -1,3 +1,9 @@
+## [1.2.1](https://github.com/josepanz/konnectere-platform/compare/v1.2.0...v1.2.1) (2026-12-12)
+
+### Bug Fixes
+
+* **compose:** clave de cifrado de dev de 32 bytes y migraciones en el servicio content ([7aecee9](https://github.com/josepanz/konnectere-platform/commit/7aecee97e764c50adf3b9ac4cc5c46947fbeae10))
+
 ## [1.2.1-dev.1](https://github.com/josepanz/konnectere-platform/compare/v1.2.0...v1.2.1-dev.1) (2026-12-12)
 
 ### Bug Fixes
