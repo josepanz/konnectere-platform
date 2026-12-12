@@ -1,11 +1,11 @@
-// Plantilla Konnectere (librerías): semantic-release. master = estable (latest), qa = rc, develop = dev.
+// Plantilla Konnectere (librerías): semantic-release. master = estable (latest), qa = next, develop = beta.
 // La publicación va por scripts/publish-with-retry.mjs (reintento ante el 409 de GitHub Packages en el
 // primer release de un paquete nuevo). Requiere el devDependency @semantic-release/exec.
 module.exports = {
   branches: [
     'master',
-    { name: 'qa', prerelease: 'rc', channel: 'rc' },
-    { name: 'develop', prerelease: 'dev', channel: 'dev' },
+    { name: 'qa', prerelease: 'next', channel: 'next' },
+    { name: 'develop', prerelease: 'beta', channel: 'beta' },
   ],
   plugins: [
     ['@semantic-release/commit-analyzer', { preset: 'conventionalcommits' }],

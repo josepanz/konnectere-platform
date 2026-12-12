@@ -1,0 +1,61 @@
+---
+status: aceptado
+date: 2026-12-12
+deciders: José Panza
+---
+
+# 0011. Propagación de MFEs al shell por palabras clave
+
+## Contexto
+
+El shell importa cada MFE como dependencia npm (alias `@konnectere/<id>-web`, ADR 0006). Cuando un MFE publica una
+versión nueva, alguien tiene que subirla en el shell. Hacerlo a mano se olvida; hacerlo siempre inunda de PRs.
+
+## Decisión
+
+La propagación es **opt-in por PR**, con palabras clave entre corchetes (sin distinguir mayúsculas) en el título, la
+descripción del PR mergeado que originó el commit o en cualquiera de sus commits:
+
+| Palabra                   | Efecto                                                    |
+| ------------------------- | --------------------------------------------------------- |
+| `[auto-merge]`            | PR en el shell que se mergea solo cuando pasan los checks |
+| `[mr]` o `[pr]`           | PR en el shell abierto para revisión                      |
+| `[skip]` o `[no-install]` | No hace nada; anula cualquier otra palabra                |
+| (ninguna)                 | No hace nada                                              |
+
+Reglas: si hay `[mr]` y `[auto-merge]` gana `[mr]` (el más conservador); en el canal `latest` (master) `[auto-merge]`
+se degrada a `[mr]`: producción siempre se revisa.
+
+Flujo:
+
+1. `mfe-notify.yml` (en cada MFE) corre al terminar el workflow Release y compara la versión de `package.json` antes y
+   después de semantic-release. Si subió y hay palabra clave, envía `repository_dispatch` (`event_type: mfe-release`,
+   payload `{package, version, channel, mode}`) al repo del shell con el secret `PACKAGES_TOKEN` (scope `repo`).
+2. `mfe-bump.yml` (en el shell, también `workflow_dispatch` manual) usa `concurrency: mfe-bump-<destino>` sin cancelar,
+   crea `mfe/<id>-web-<versión>` desde la rama destino, instala la versión exacta con el alias
+   `@konnectere/<id>-web@npm:@josepanz/konnectere-<id>-web@<versión>`, commitea `chore(mfe): <paquete> <versión>` y abre el PR
+   (si ya hay uno abierto del mismo paquete hacia el mismo destino, lo actualiza). En `auto-merge` consulta los checks con
+   `gh` y mergea con merge commit (el auto-merge nativo no existe en repos privados del plan Free).
+3. Si el MFE no está registrado en el shell el bump **no lo registra**: falla indicando que primero hay que usar `pnpm mfe:add`.
+
+Destino por canal: `beta`/develop -> `develop`, `next`/qa -> `qa`, `latest`/master -> `master`.
+
+Equivalente GitLab: `templates/gitlab/mfe-notify.yml` (dispara un pipeline del shell) y job `mfe-bump` con `resource_group`.
+Scripts en Node, testeados con vitest: `scripts/mfe/{lib,notify,bump,drift}.mjs`.
+
+## Por qué no se hace siempre
+
+Cada merge a `develop` produce una `-beta.N`: propagarlas todas generaría un PR por cada merge de cada MFE (ruido, minutos
+de CI y un historial ilegible en el shell). Con palabra clave, quien sabe que el cambio debe verse integrado lo pide.
+
+## Excepción al gitflow
+
+El gitflow (ADR 0007) manda que todo llegue a `qa` y `master` desde `develop` mediante `release/*`. Los PRs del bot de
+propagación van **directo** a `qa` y `master` (sólo cambian `package.json` y `pnpm-lock.yaml` del shell). Es la única
+excepción; cada PR queda linkeado al release del MFE y los que apuntan a `master` siempre se revisan a mano.
+
+## Reporte de atraso
+
+`mfe-drift-report.yml` (shell, apagado por defecto: `vars.MFE_DRIFT_REPORT == 'true'` a nivel de job) compara cada semana,
+por MFE registrado y rama larga, la versión instalada con la del dist-tag de su canal y mantiene un único issue con
+label `mfe-drift` que se cierra cuando no hay atraso.

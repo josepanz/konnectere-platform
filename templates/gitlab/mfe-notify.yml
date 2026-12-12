@@ -1,0 +1,31 @@
+# Plantilla Konnectere (GitLab, SOLO MFEs; sync-templates --mfe la copia a .gitlab/ci/mfe-notify.yml, que el
+# .gitlab-ci.yml incluye). Equivalente de workflows/mfe-notify.yml. Ver ADR 0011.
+# Variables de CI: MFE_BUMP_TOKEN (scope api), MFE_SHELL_PROJECT (ej. grupo/konnectere-shell), MFE_SHELL_REF (default develop).
+# Se mezcla con el job `release` del .gitlab-ci.yml: detecta versión nueva comparando package.json antes y después.
+release:
+  after_script:
+    - |
+      released=false; version=""
+      if [ "$CI_JOB_STATUS" = "success" ]; then
+        before="$(git show "$CI_COMMIT_SHA:package.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).version))')"
+        after="$(node -p 'require("./package.json").version')"
+        if [ "$after" != "$before" ]; then released=true; version="$after"; fi
+      fi
+      printf 'MFE_RELEASED=%s\nMFE_VERSION=%s\n' "$released" "$version" > mfe.env
+  artifacts:
+    reports:
+      dotenv: mfe.env
+
+mfe-notify:
+  stage: .post
+  image: node:24-alpine
+  interruptible: false
+  needs:
+    - job: release
+      artifacts: true
+      optional: true
+  before_script: []
+  script:
+    - node scripts/mfe/notify.mjs --provider gitlab
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^(master|qa|develop)$/ && $CI_PIPELINE_SOURCE != "merge_request_event"'

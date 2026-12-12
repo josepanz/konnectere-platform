@@ -1,0 +1,189 @@
+#!/usr/bin/env node
+// Corre en el shell (workflow mfe-bump.yml). Instala la versión exacta de un MFE ya registrado, abre (o actualiza)
+// el PR hacia la rama destino y, en modo auto-merge, espera los checks y mergea con merge commit.
+//
+// Entrada (variables de entorno, las pone el workflow desde client_payload o workflow_dispatch):
+//   MFE_PACKAGE  @josepanz/konnectere-<id>-web     MFE_VERSION  versión exacta
+//   MFE_CHANNEL  beta|next|latest                  MFE_MODE     mr|auto-merge
+//   GH_TOKEN     PACKAGES_TOKEN (scope repo); GITHUB_REPOSITORY del shell
+//   --dry-run    valida y muestra el plan sin tocar nada
+//   --provider gitlab  variante GitLab (job mfe-bump): MR por push options, auto-merge con merge_when_pipeline_succeeds;
+//                      usa CI_API_V4_URL, CI_PROJECT_ID, CI_PROJECT_PATH, CI_SERVER_HOST y MFE_BUMP_TOKEN
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { planBump, replaceDependency } from './lib.mjs';
+
+const log = (msg) => console.log(`[mfe-bump] ${msg}`);
+
+function sh(cmd, args, opts = {}) {
+  const res = spawnSync(cmd, args, { encoding: 'utf8', ...opts });
+  if (res.status !== 0 && !opts.allowFail) {
+    throw new Error(`${cmd} ${args.join(' ')}: ${(res.stderr || res.stdout || '').trim()}`);
+  }
+  return res;
+}
+const gh = (args, opts) => sh('gh', args, opts).stdout;
+
+/** Espera a que terminen los demás checks del commit y falla si alguno falló. */
+async function waitForChecks(repo, sha, { timeoutMs = 25 * 60_000, pollMs = 30_000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const runs = JSON.parse(
+      gh(['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100`]),
+    ).check_runs;
+    const pending = runs.filter((r) => r.status !== 'completed');
+    const failed = runs.filter(
+      (r) => r.status === 'completed' && !['success', 'neutral', 'skipped'].includes(r.conclusion),
+    );
+    log(`checks: total=${runs.length} pendientes=${pending.length} fallidos=${failed.length}`);
+    if (failed.length > 0)
+      throw new Error(`checks fallidos (${failed.map((r) => r.name).join(', ')}): no se mergea`);
+    if (runs.length > 0 && pending.length === 0) return;
+    if (Date.now() > deadline) throw new Error('se agotó la espera de los checks: no se mergea');
+    await sleep(pollMs);
+  }
+}
+
+async function main() {
+  const env = process.env;
+  const dryRun = process.argv.includes('--dry-run');
+  const plan = planBump({
+    package: env.MFE_PACKAGE,
+    version: env.MFE_VERSION,
+    channel: env.MFE_CHANNEL,
+    mode: env.MFE_MODE,
+  });
+  const repo = env.GITHUB_REPOSITORY;
+  log(`${env.MFE_PACKAGE}@${env.MFE_VERSION} -> ${plan.target}, modo ${plan.mode}.`);
+  if (dryRun) {
+    console.log(JSON.stringify(plan, null, 2));
+    return;
+  }
+
+  const gitlab =
+    process.argv.includes('--provider') &&
+    process.argv[process.argv.indexOf('--provider') + 1] === 'gitlab';
+  sh('git', ['config', 'user.name', 'konnectere-bot']);
+  sh('git', ['config', 'user.email', 'konnectere-bot@users.noreply.github.com']);
+  sh('git', ['fetch', '--quiet', 'origin', plan.target]);
+
+  // ¿Hay un PR abierto del mismo paquete hacia el mismo destino? Se reutiliza su rama.
+  let open;
+  if (gitlab) {
+    const url = `${env.CI_API_V4_URL}/projects/${env.CI_PROJECT_ID}/merge_requests?state=opened&target_branch=${plan.target}&per_page=100`;
+    const res = await fetch(url, { headers: { 'PRIVATE-TOKEN': env.MFE_BUMP_TOKEN ?? '' } });
+    if (!res.ok) throw new Error(`GitLab: no se pudieron listar los MRs (HTTP ${res.status})`);
+    const found = (await res.json()).find((mr) => mr.source_branch.startsWith(plan.branchPrefix));
+    if (found) open = { number: found.iid, headRefName: found.source_branch };
+    sh('git', [
+      'remote',
+      'set-url',
+      'origin',
+      `https://oauth2:${env.MFE_BUMP_TOKEN}@${env.CI_SERVER_HOST}/${env.CI_PROJECT_PATH}.git`,
+    ]);
+  } else {
+    open = JSON.parse(
+      gh([
+        'pr',
+        'list',
+        '--base',
+        plan.target,
+        '--state',
+        'open',
+        '--json',
+        'number,headRefName,url',
+        '--limit',
+        '100',
+      ]),
+    ).find((pr) => pr.headRefName.startsWith(plan.branchPrefix));
+  }
+  const branch = open?.headRefName ?? plan.branch;
+
+  sh('git', ['checkout', '--quiet', '-B', branch, `origin/${plan.target}`]);
+  const source = readFileSync('package.json', 'utf8');
+  const replaced = replaceDependency(source, plan.alias, plan.spec);
+  if (!replaced.found) {
+    throw new Error(
+      `${plan.alias} no está registrado en el shell: este mecanismo no registra MFEs nuevos. ` +
+        `Registralo primero con \`pnpm mfe:add ${plan.id.replace(/-web$/, '')}\` y volvé a correr el bump.`,
+    );
+  }
+  if (replaced.previous === plan.spec) {
+    log(`${plan.target} ya tiene ${plan.spec}: nada que hacer.`);
+    return;
+  }
+  log(`${plan.alias}: ${replaced.previous} -> ${plan.spec}`);
+  writeFileSync('package.json', replaced.text);
+  sh('pnpm', ['install', '--lockfile-only', '--ignore-scripts']);
+
+  const changed = sh('git', ['status', '--porcelain'])
+    .stdout.split('\n')
+    .filter(Boolean)
+    .map((l) => l.slice(3))
+    .sort();
+  if (changed.join(',') !== 'package.json,pnpm-lock.yaml') {
+    throw new Error(`el bump tocó archivos inesperados: ${changed.join(', ')}`);
+  }
+  sh('git', ['add', 'package.json', 'pnpm-lock.yaml']);
+  sh('git', ['commit', '--quiet', '--no-verify', '-m', plan.title]);
+  const pushOptions = gitlab
+    ? [
+        '-o',
+        'merge_request.create',
+        '-o',
+        `merge_request.target=${plan.target}`,
+        '-o',
+        `merge_request.title=${plan.title}`,
+        '-o',
+        `merge_request.description=Release: ${plan.releaseUrl} (ADR 0011)`,
+        '-o',
+        'merge_request.remove_source_branch',
+        ...(plan.mode === 'auto-merge' ? ['-o', 'merge_request.merge_when_pipeline_succeeds'] : []),
+      ]
+    : [];
+  sh('git', ['push', '--quiet', '--force', ...pushOptions, 'origin', `HEAD:refs/heads/${branch}`]);
+  const sha = sh('git', ['rev-parse', 'HEAD']).stdout.trim();
+  if (gitlab) return;
+
+  const body =
+    `Actualiza \`${plan.alias}\` a \`${env.MFE_VERSION}\` (\`${replaced.previous}\` antes).\n\n` +
+    `- Release: ${plan.releaseUrl}\n- Canal: \`${env.MFE_CHANNEL}\` -> rama \`${plan.target}\`\n- Modo: \`${plan.mode}\`\n\n` +
+    'PR generado por el mecanismo de propagación de MFEs (ADR 0011): se pidió con `[auto-merge]` o `[mr]` en el PR del MFE.';
+  let number = open?.number;
+  if (number) {
+    gh(['pr', 'edit', String(number), '--title', plan.title, '--body', body]);
+    log(`PR #${number} actualizado.`);
+  } else {
+    const url = gh([
+      'pr',
+      'create',
+      '--base',
+      plan.target,
+      '--head',
+      branch,
+      '--title',
+      plan.title,
+      '--body',
+      body,
+    ]).trim();
+    number = Number(url.split('/').pop());
+    log(`PR creado: ${url}`);
+  }
+  if (plan.mode !== 'auto-merge') {
+    log('queda abierto para revisión.');
+    return;
+  }
+  await waitForChecks(repo, sha);
+  gh(['pr', 'merge', String(number), '--merge']);
+  log(`PR #${number} mergeado con merge commit.`);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`[mfe-bump] ERROR: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  });
+}

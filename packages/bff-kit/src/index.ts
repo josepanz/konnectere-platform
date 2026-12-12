@@ -8,6 +8,7 @@ export * from './session.guard.js';
 export * from './permissions.guard.js';
 export * from './csrf.guard.js';
 export * from './request-id.middleware.js';
+export * from './service-version.middleware.js';
 export * from './problem-details.filter.js';
 export * from './current-session.decorator.js';
 export { PROBLEM_JSON } from './problem.js';

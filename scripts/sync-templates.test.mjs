@@ -1,0 +1,93 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parseArgs, planFor, sync } from './sync-templates.mjs';
+
+const dests = (kind, flags) => planFor(kind, flags).map(([, to]) => to);
+
+describe('planFor', () => {
+  it('todos los tipos reciben dependabot y su auto-merge', () => {
+    for (const kind of ['lib', 'web', 'bff']) {
+      expect(dests(kind)).toContain('.github/dependabot.yml');
+      expect(dests(kind)).toContain('.github/workflows/dependabot-auto-merge.yml');
+    }
+  });
+
+  it('lib usa la variante de dependabot sin docker', () => {
+    const lib = planFor('lib').find(([, to]) => to === '.github/dependabot.yml');
+    const web = planFor('web').find(([, to]) => to === '.github/dependabot.yml');
+    expect(lib?.[0]).toBe('github/dependabot.lib.yml');
+    expect(web?.[0]).toBe('github/dependabot.yml');
+  });
+
+  it('mfe-notify sólo con --mfe (lib/web)', () => {
+    expect(dests('web')).not.toContain('.github/workflows/mfe-notify.yml');
+    expect(dests('web', { mfe: true })).toContain('.github/workflows/mfe-notify.yml');
+    expect(dests('lib', { mfe: true })).toContain('scripts/mfe/notify.mjs');
+    expect(() => planFor('bff', { mfe: true })).toThrow(/--mfe/);
+  });
+
+  it('mfe-bump y drift sólo con --shell (web)', () => {
+    expect(dests('web')).not.toContain('.github/workflows/mfe-bump.yml');
+    const shell = dests('web', { shell: true });
+    expect(shell).toContain('.github/workflows/mfe-bump.yml');
+    expect(shell).toContain('.github/workflows/mfe-drift-report.yml');
+    expect(shell).toContain('scripts/mfe/bump.mjs');
+    expect(() => planFor('lib', { shell: true })).toThrow(/--shell/);
+    expect(() => planFor('web', { shell: true, mfe: true })).toThrow(/excluyentes/);
+  });
+
+  it('bundle sólo en lib y web', () => {
+    expect(dests('web')).toContain('scripts/check-bundle-size.mjs');
+    expect(dests('lib')).toContain('bundle-budget.json');
+    expect(dests('bff')).not.toContain('scripts/check-bundle-size.mjs');
+  });
+
+  it('rechaza un kind inválido', () => {
+    expect(() => planFor('x')).toThrow(/kind/);
+  });
+});
+
+describe('parseArgs', () => {
+  it('lee flags y destino', () => {
+    expect(parseArgs(['repo', '--kind', 'web', '--shell', '--dry-run'])).toMatchObject({
+      target: 'repo',
+      kind: 'web',
+      shell: true,
+      mfe: false,
+      dryRun: true,
+    });
+  });
+});
+
+describe('sync', () => {
+  it('copia las plantillas y respeta konnectere:keep y create-only', () => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    mkdirSync(join(target, '.github', 'workflows'), { recursive: true });
+    writeFileSync(
+      join(target, '.github', 'workflows', 'ci.yml'),
+      '# konnectere:keep\nname: propio\n',
+    );
+    writeFileSync(join(target, 'bundle-budget.json'), '{"entries":[]}\n');
+
+    const result = sync({ target, kind: 'web', name: 'konnectere-crm-web', mfe: true });
+
+    expect(result.kept).toContain('.github/workflows/ci.yml');
+    expect(result.kept).toContain('bundle-budget.json');
+    expect(readFileSync(join(target, '.github', 'workflows', 'ci.yml'), 'utf8')).toContain(
+      'propio',
+    );
+    expect(readFileSync(join(target, 'bundle-budget.json'), 'utf8')).toBe('{"entries":[]}\n');
+    expect(existsSync(join(target, '.github', 'workflows', 'mfe-notify.yml'))).toBe(true);
+    expect(existsSync(join(target, '.github', 'dependabot.yml'))).toBe(true);
+    expect(existsSync(join(target, 'scripts', 'mfe', 'bump.mjs'))).toBe(false);
+  });
+
+  it('--dry-run no escribe nada', () => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    const result = sync({ target, kind: 'lib', dryRun: true });
+    expect(result.written.length).toBeGreaterThan(0);
+    expect(existsSync(join(target, '.github'))).toBe(false);
+  });
+});

@@ -1,0 +1,48 @@
+# Plantilla Konnectere (SOLO MFEs, sync-templates --mfe): propaga al shell la versión recién publicada.
+# Corre cuando termina el workflow Release. Si el release subió la versión del package.json y el PR de origen pidió
+# la propagación con una palabra clave ([auto-merge], [mr]/[pr]; [skip]/[no-install] anula), envía
+# repository_dispatch (mfe-release) al shell. Sin palabra clave no hace nada. Ver ADR 0011.
+# Secret requerido: PACKAGES_TOKEN (PAT con scope repo). Variable opcional MFE_SHELL_REPO (default josepanz/konnectere-shell).
+name: MFE notify
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [master, qa, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+      MFE_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      MFE_SHA: ${{ github.event.workflow_run.head_sha }}
+      MFE_SHELL_REPO: ${{ vars.MFE_SHELL_REPO || 'josepanz/konnectere-shell' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Detectar versión nueva (package.json antes y después del release)
+        id: version
+        run: |
+          before="$(git show "$MFE_SHA:package.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).version))')"
+          after="$(node -p 'require("./package.json").version')"
+          echo "antes=$before después=$after"
+          if [ "$before" != "$after" ]; then echo "released=true" >> "$GITHUB_OUTPUT"; else echo "released=false" >> "$GITHUB_OUTPUT"; fi
+          echo "version=$after" >> "$GITHUB_OUTPUT"
+      - name: Notificar al shell
+        if: steps.version.outputs.released == 'true'
+        env:
+          MFE_RELEASED: ${{ steps.version.outputs.released }}
+          MFE_VERSION: ${{ steps.version.outputs.version }}
+        run: node scripts/mfe/notify.mjs
