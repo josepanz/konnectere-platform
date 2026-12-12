@@ -5,3 +5,4 @@ export * from './problem.js';
 export * from './http.js';
 export * from './registry.js';
 export * from './module.js';
+export * from './notifications.js';
