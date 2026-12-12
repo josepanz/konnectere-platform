@@ -1,6 +1,6 @@
 {
   "name": "@josepanz/konnectere-tsconfig",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "tsconfig base compartidos de Konnectere",
   "license": "MIT",
   "files": [
