@@ -34,8 +34,15 @@ pnpm install
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 
-Para consumir paquetes `@josepanz/konnectere-*` hace falta un token con `read:packages` en `~/.npmrc`:
-`//npm.pkg.github.com/:_authToken=<TOKEN>`.
+Para consumir paquetes `@josepanz/konnectere-*` hace falta un token con `read:packages`. El `.npmrc` del repo sólo
+declara el registry (`@josepanz:registry=https://npm.pkg.github.com`): pnpm 12 ignora `${NODE_AUTH_TOKEN}` en el
+`.npmrc` de proyecto, así que el token va por variable de entorno (nunca a disco):
+
+```bash
+env "npm_config_//npm.pkg.github.com/:_authToken=$(gh auth token)" pnpm install
+```
+
+Alternativa: `//npm.pkg.github.com/:_authToken=<TOKEN>` en `~/.npmrc` del usuario.
 
 ## Antes de abrir el PR
 

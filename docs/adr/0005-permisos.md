@@ -14,9 +14,9 @@ deciders: José Panza
 - `platform:admin` es superpermiso: `hasPermission()` y `PermissionsGuard` lo respetan.
 - La **fuente** de los permisos la resuelve `konnectere-auth-bff` por proveedor (`PERMISSIONS_SOURCE=claims|database|endpoint|merged`):
   - `claims`: se extraen de los claims del token del IdP con una ruta configurable (ej. Keycloak
-    `resource_access.*.roles`, Auth0 `permissions`, Entra ID `roles`). Se conservan sólo los valores con formato válido.
+    `resource_access.*.roles`, un claim `permissions` de otro IdP OIDC). Se conservan sólo los valores con formato válido.
   - `database`: tablas propias `role` / `permission` / `user_role` de auth-bff, por identidad (proveedor + subject) o
-    email. Necesaria para IdPs sin roles (Google) y para el proveedor local.
+    email. Necesaria para IdPs sin roles y para el proveedor local.
   - `endpoint`: tras el login (y en cada refresh o al expirar el cache) auth-bff llama a una URL HTTP configurable
     (servicio de autorización propio, userinfo del IdP, endpoint de scopes de una API) para no inflar el access token.
     Ver ADR 0009.
