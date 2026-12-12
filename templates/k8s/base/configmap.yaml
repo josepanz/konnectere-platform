@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app
+data:
+  LOG_LEVEL: info
+  # web: API_UPSTREAM (opcional, proxy /api/). bff: variables no sensibles (REDIS_URL va en un Secret).
+  API_UPSTREAM: ''

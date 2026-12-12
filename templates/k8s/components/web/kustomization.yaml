@@ -1,0 +1,13 @@
+# Componente para la variante web (nginx-unprivileged :8080). En el overlay: components: [../../components/web]
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - path: patch.yaml
+    target: { kind: Deployment, name: app }
+  - target: { kind: Deployment, name: app }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/ports
+        value:
+          - name: http
+            containerPort: 8080
