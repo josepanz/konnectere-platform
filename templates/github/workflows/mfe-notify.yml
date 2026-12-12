@@ -25,11 +25,11 @@ jobs:
       MFE_SHA: ${{ github.event.workflow_run.head_sha }}
       MFE_SHELL_REPO: ${{ vars.MFE_SHELL_REPO || 'josepanz/konnectere-shell' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_branch }}
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - name: Detectar versión nueva (package.json antes y después del release)
