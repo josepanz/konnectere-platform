@@ -25,7 +25,7 @@ Contexto de diseño: `konnectere-platform/docs/architecture.md` y `docs/adr/`.
    `@josepanz/konnectere-eslint-config`, que trae TS 6 side-by-side (ver ADR 0008). No inventar compatibilidad.
 6. **Gitflow**: ramas largas `master` (producción, nunca `main`), `qa`, `develop`. Ramas cortas `feature/*` y
    `bugfix/*` desde `develop`; `release/*` desde `develop` hacia `qa` y `master`; `hotfix/*` desde `master` con
-   back-merge a `qa` y `develop`. semantic-release: master = estable (`latest`), qa = `rc`, develop = `dev`.
+   back-merge a `qa` y `develop`. semantic-release: master = estable (`latest`), qa = `next` (prerelease), develop = `beta` (prerelease).
    Conventional Commits + commitlint + husky + lint-staged.
 7. **Scope npm**: se publica como `@josepanz/konnectere-<nombre>` en `https://npm.pkg.github.com` y se consume con
    alias `"@konnectere/<nombre>": "npm:@josepanz/konnectere-<nombre>@^1.0.0"` (ADR 0006). El código importa `@konnectere/*`.

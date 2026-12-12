@@ -166,7 +166,7 @@ que toque `.github/workflows`. Las plantillas (`sync-templates.mjs`) crean `.npm
 ## Flujo de trabajo
 
 Gitflow: `master` (producción), `qa`, `develop`; `feature/*`, `bugfix/*`, `release/*`, `hotfix/*`. Conventional Commits.
-semantic-release publica `latest` desde `master`, `rc` desde `qa` y `dev` desde `develop`. Detalle en
+semantic-release publica `latest` desde `master`, `next` desde `qa` y `beta` desde `develop`. Detalle en
 [CONTRIBUTING.md](./CONTRIBUTING.md) y [ADR 0007](./docs/adr/0007-gitflow-release.md).
 
 ## Licencia
