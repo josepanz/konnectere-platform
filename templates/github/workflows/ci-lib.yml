@@ -26,9 +26,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -85,7 +85,7 @@ jobs:
       - name: Guardar tamaños de la rama (referencia para los PRs)
         # Sólo ramas largas: el nombre del artefacto no admite '/' (release/**, hotfix/**).
         if: github.event_name == 'push' && contains(fromJSON('["master","qa","develop"]'), github.ref_name) && hashFiles('bundle-size.json') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bundle-size-${{ github.ref_name }}
           path: bundle-size.json
@@ -93,7 +93,7 @@ jobs:
       - name: Fallar si se excede el presupuesto
         if: steps.bundle.outcome == 'failure'
         run: exit 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage
