@@ -81,15 +81,14 @@ jobs:
           case "$CHANNEL" in master) tag=latest ;; qa) tag=next ;; *) tag=beta ;; esac
           : > versions.env
           for r in $REPOS; do
+            # Imágenes que el deploy.yml del repo va a pedir: la de la app y, si tiene el componente migrate, la -migrate.
+            images="$r"; [ ! -f "repos/$r/k8s/components/migrate/job-migrate.yaml" ] || images="$r $r-migrate"
             v="$(jq -r .version "repos/$r/package.json")"
-            if docker manifest inspect "ghcr.io/josepanz/$r:$v" >/dev/null 2>&1; then :; else
-              echo "La imagen $r:$v no existe en ghcr; se usa el tag de canal ${tag}."; v="$tag"
-            fi
-            docker manifest inspect "ghcr.io/josepanz/$r:$v" >/dev/null
+            ok=1; for i in $images; do docker manifest inspect "ghcr.io/josepanz/$i:$v" >/dev/null 2>&1 || ok=0; done
+            if [ "$ok" = 0 ]; then echo "Faltan imágenes de $r en la versión $v; se usa el tag de canal ${tag}."; v="$tag"; fi
+            for i in $images; do docker manifest inspect "ghcr.io/josepanz/$i:$v" >/dev/null || { echo "::error::falta $i:$v"; exit 1; }; done
             echo "$r=$v" | tee -a versions.env
           done
-          v="$(grep '^konnectere-content=' versions.env | cut -d= -f2)"
-          docker manifest inspect "ghcr.io/josepanz/konnectere-content-migrate:$v" >/dev/null || { echo "::error::falta la imagen -migrate $v"; exit 1; }
       - name: Infraestructura (Postgres, Redis, Keycloak con el realm del ecosistema)
         run: |
           kubectl create namespace infra
@@ -139,30 +138,36 @@ jobs:
             --from-literal=SERVICE_API_KEYS="crm-bff:$(sha dev-only-crm-to-content),admin-bff:$(sha dev-only-admin-to-content)" \
             --from-literal=CONTENT_ENCRYPTION_KEYS="k1:$(b64)" --from-literal=SMTP_USER=dev --from-literal=SMTP_PASS=dev \
             --from-literal=VAPID_PUBLIC_KEY="$VAPID_PUB" --from-literal=VAPID_PRIVATE_KEY="$VAPID_PRIV"
-      - name: Desplegar con el deploy.yml real de cada repo (content primero; el Job de migración dos veces)
+      - name: Desplegar con el deploy.yml real de cada repo (los que tienen Job de migración, dos veces)
         run: |
           set -euo pipefail
           ver() { grep "^$1=" versions.env | cut -d= -f2; }
           D="bash platform/scripts/k8s-verify/deploy-repo.sh"
-          # Primera pasada: crea el Job. Segunda: el deploy.yml lo borra, lo recrea y espera Complete (spec.template es inmutable).
-          $D repos/konnectere-content konnectere-content "$CHANNEL" "$(ver konnectere-content)"
-          kubectl -n "$NS" get job konnectere-content-migrate -o jsonpath='{.metadata.uid}' > first-job-uid
-          $D repos/konnectere-content konnectere-content "$CHANNEL" "$(ver konnectere-content)"
-          [ "$(cat first-job-uid)" != "$(kubectl -n "$NS" get job konnectere-content-migrate -o jsonpath='{.metadata.uid}')" ] \
-            || { echo "::error::el Job de migración no se recreó en el segundo deploy"; exit 1; }
-          kubectl -n "$NS" get job konnectere-content-migrate -o jsonpath='{.status.succeeded}' | grep -qx 1
-          for r in konnectere-auth-bff konnectere-admin-bff konnectere-crm-bff konnectere-shell; do
-            $D "repos/$r" "$r" "$CHANNEL" "$(ver $r)"
+          for r in konnectere-content konnectere-auth-bff konnectere-admin-bff konnectere-crm-bff konnectere-shell; do
+            if [ -f "repos/$r/k8s/components/migrate/job-migrate.yaml" ]; then
+              # Primera pasada: crea el Job. Segunda: el deploy.yml lo borra, lo recrea y espera Complete (spec.template es inmutable).
+              $D "repos/$r" "$r" "$CHANNEL" "$(ver $r)"
+              uid1="$(kubectl -n "$NS" get job "$r-migrate" -o jsonpath='{.metadata.uid}')"
+              $D "repos/$r" "$r" "$CHANNEL" "$(ver $r)"
+              uid2="$(kubectl -n "$NS" get job "$r-migrate" -o jsonpath='{.metadata.uid}')"
+              [ "$uid1" != "$uid2" ] || { echo "::error::el Job de migración de $r no se recreó en el segundo deploy"; exit 1; }
+              kubectl -n "$NS" get job "$r-migrate" -o jsonpath='{.status.succeeded}' | grep -qx 1
+              echo "$r" >> migrated.txt
+            else
+              $D "repos/$r" "$r" "$CHANNEL" "$(ver $r)"
+            fi
           done
-      - name: Migraciones de auth, admin y crm (Prisma, con la imagen desplegada)
+      - name: Migraciones de Prisma de los BFFs sin Job propio (con la imagen desplegada)
         run: |
           set -euo pipefail
+          touch migrated.txt
           for r in konnectere-auth-bff konnectere-admin-bff konnectere-crm-bff; do
+            if grep -qx "$r" migrated.txt; then echo "$r ya migra con su Job (deploy.yml)"; continue; fi
             image="$(kubectl -n "$NS" get deploy "$r" -o jsonpath='{.spec.template.spec.containers[0].image}')"
             kubectl -n "$NS" apply -f - <<EOF
           apiVersion: batch/v1
           kind: Job
-          metadata: { name: $r-migrate, labels: { app.kubernetes.io/component: migrate, app.kubernetes.io/part-of: konnectere } }
+          metadata: { name: $r-prisma, labels: { app.kubernetes.io/component: migrate, app.kubernetes.io/part-of: konnectere } }
           spec:
             backoffLimit: 1
             template:
@@ -180,13 +185,13 @@ jobs:
                     volumeMounts: [{ name: tmp, mountPath: /tmp }]
                 volumes: [{ name: tmp, emptyDir: {} }]
           EOF
-            kubectl -n "$NS" wait --for=condition=complete --timeout=240s "job/$r-migrate" || { kubectl -n "$NS" logs "job/$r-migrate" --tail=80; exit 1; }
+            kubectl -n "$NS" wait --for=condition=complete --timeout=240s "job/$r-prisma" || { kubectl -n "$NS" logs "job/$r-prisma" --tail=80; exit 1; }
           done
       - name: Estado final (rollouts y Jobs)
         run: |
           kubectl -n "$NS" get deploy,job,pod,svc,hpa,pdb,networkpolicy -o wide
           for d in $(kubectl -n "$NS" get deploy -o name); do kubectl -n "$NS" rollout status "$d" --timeout=60s; done
-          kubectl -n "$NS" wait --for=condition=complete --timeout=60s job/konnectere-content-migrate
+          for j in $(kubectl -n "$NS" get job -o name); do kubectl -n "$NS" wait --for=condition=complete --timeout=60s "$j"; done
       - name: Validar resource limits, probes y NetworkPolicy
         run: |
           bash platform/scripts/k8s-verify/assert-manifests.sh "$NS"
