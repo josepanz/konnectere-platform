@@ -60,6 +60,10 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+      # konnectere:if mfe
+      - name: Build remote (Module Federation)
+        run: pnpm build:remote
+      # konnectere:end
       # Presupuesto de bundle (opcional): se activa al agregar bundle-budget.json y scripts/check-bundle-size.mjs.
       - name: Presupuesto de bundle
         id: bundle

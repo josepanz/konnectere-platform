@@ -31,6 +31,11 @@ function parse(argv) {
   return opts;
 }
 
+function publishArgs(opts) {
+  const base = ['publish', '--no-git-checks', '--tag', opts.tag];
+  return opts.recursive ? ['-r', '--filter', './packages/*', ...base] : base;
+}
+
 async function main() {
   const opts = parse(process.argv.slice(2));
   if (!opts.tag) {
@@ -41,10 +46,9 @@ async function main() {
     console.log('package.json es private: no se publica.');
     return;
   }
-  const args = opts.recursive
-    ? ['-r', '--filter', './packages/*', 'publish', '--no-git-checks', '--tag', opts.tag]
-    : ['publish', '--no-git-checks', '--tag', opts.tag];
+  const args = publishArgs(opts);
   for (let attempt = 1; attempt <= opts.attempts; attempt += 1) {
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- herramienta de CLI de desarrollo/CI (pnpm): se resuelve por PATH a propósito (runner o equipo del dev), no se ejecuta entrada externa
     const result = spawnSync('pnpm', args, {
       encoding: 'utf8',
       shell: process.platform === 'win32',

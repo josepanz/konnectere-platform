@@ -9,6 +9,11 @@ import {
   targetForChannel,
 } from './lib.mjs';
 
+const CRM_WEB = '@josepanz/konnectere-crm-web';
+const CRM_ALIAS = '@konnectere/crm-web';
+const AUTO_MERGE = 'auto-merge';
+const TAG_AUTO_MERGE = '[auto-merge]';
+
 describe('parseKeywords', () => {
   it('detecta palabras clave sin distinguir mayúsculas', () => {
     expect(parseKeywords('feat: x [AUTO-MERGE]')).toEqual({
@@ -37,19 +42,19 @@ describe('decideMode', () => {
   });
   it('busca en título, descripción y todos los commits', () => {
     expect(decideMode(['titulo', 'desc', 'commit 1', 'commit 2 [mr]'], 'beta').mode).toBe('mr');
-    expect(decideMode(['titulo', 'desc [auto-merge]'], 'next').mode).toBe('auto-merge');
+    expect(decideMode(['titulo', 'desc [auto-merge]'], 'next').mode).toBe(AUTO_MERGE);
   });
   it('[skip] gana sobre todo lo demás', () => {
-    expect(decideMode(['[auto-merge]', '[mr]', 'fix [skip]'], 'beta').mode).toBe('skip');
+    expect(decideMode([TAG_AUTO_MERGE, '[mr]', 'fix [skip]'], 'beta').mode).toBe('skip');
     expect(decideMode(['[no-install] [auto-merge]'], 'next').mode).toBe('skip');
   });
   it('auto-merge se degrada a mr en latest', () => {
-    const d = decideMode(['[auto-merge]'], 'latest');
+    const d = decideMode([TAG_AUTO_MERGE], 'latest');
     expect(d.mode).toBe('mr');
     expect(d.degraded).toBe(true);
   });
   it('si hay mr y auto-merge gana mr', () => {
-    expect(decideMode(['[auto-merge]', '[mr]'], 'beta').mode).toBe('mr');
+    expect(decideMode([TAG_AUTO_MERGE, '[mr]'], 'beta').mode).toBe('mr');
   });
 });
 
@@ -68,7 +73,7 @@ describe('mapeo canal/rama', () => {
 describe('planNotify', () => {
   const base = {
     branch: 'develop',
-    pkg: '@josepanz/konnectere-crm-web',
+    pkg: CRM_WEB,
     version: '1.2.0-beta.1',
     released: true,
   };
@@ -76,10 +81,10 @@ describe('planNotify', () => {
     expect(planNotify({ ...base, texts: ['x [auto-merge]'] })).toMatchObject({
       action: 'dispatch',
       payload: {
-        package: '@josepanz/konnectere-crm-web',
+        package: CRM_WEB,
         version: '1.2.0-beta.1',
         channel: 'beta',
-        mode: 'auto-merge',
+        mode: AUTO_MERGE,
       },
     });
   });
@@ -89,7 +94,7 @@ describe('planNotify', () => {
     expect(planNotify({ ...base, branch: 'feature/a', texts: ['[mr]'] }).action).toBe('none');
   });
   it('en master degrada auto-merge', () => {
-    const p = planNotify({ ...base, branch: 'master', version: '1.2.0', texts: ['[auto-merge]'] });
+    const p = planNotify({ ...base, branch: 'master', version: '1.2.0', texts: [TAG_AUTO_MERGE] });
     expect(p.payload).toMatchObject({ channel: 'latest', mode: 'mr' });
   });
   it('MFE_MODE forzado manda sobre el texto', () => {
@@ -101,16 +106,16 @@ describe('planNotify', () => {
 describe('planBump', () => {
   it('calcula alias, destino y rama', () => {
     const plan = planBump({
-      package: '@josepanz/konnectere-crm-web',
+      package: CRM_WEB,
       version: '1.2.0-next.3',
       channel: 'next',
-      mode: 'auto-merge',
+      mode: AUTO_MERGE,
     });
     expect(plan).toMatchObject({
-      alias: '@konnectere/crm-web',
+      alias: CRM_ALIAS,
       spec: 'npm:@josepanz/konnectere-crm-web@1.2.0-next.3',
       target: 'qa',
-      mode: 'auto-merge',
+      mode: AUTO_MERGE,
       branch: 'mfe/crm-web-1.2.0-next.3',
       title: 'chore(mfe): @josepanz/konnectere-crm-web 1.2.0-next.3',
     });
@@ -118,10 +123,10 @@ describe('planBump', () => {
   it('master nunca auto-mergea', () => {
     expect(
       planBump({
-        package: '@josepanz/konnectere-crm-web',
+        package: CRM_WEB,
         version: '1.0.0',
         channel: 'latest',
-        mode: 'auto-merge',
+        mode: AUTO_MERGE,
       }).mode,
     ).toBe('mr');
   });
@@ -129,12 +134,8 @@ describe('planBump', () => {
     expect(() => planBump({ package: 'otro', version: '1.0.0', channel: 'beta' })).toThrow(
       /paquete/,
     );
-    expect(() =>
-      planBump({ package: '@josepanz/konnectere-crm-web', version: 'x', channel: 'beta' }),
-    ).toThrow(/versión/);
-    expect(() =>
-      planBump({ package: '@josepanz/konnectere-crm-web', version: '1.0.0', channel: 'rc' }),
-    ).toThrow(/canal/);
+    expect(() => planBump({ package: CRM_WEB, version: 'x', channel: 'beta' })).toThrow(/versión/);
+    expect(() => planBump({ package: CRM_WEB, version: '1.0.0', channel: 'rc' })).toThrow(/canal/);
   });
 });
 
@@ -142,11 +143,7 @@ describe('replaceDependency', () => {
   const src =
     '{\n  "dependencies": {\n    "@konnectere/crm-web": "npm:@josepanz/konnectere-crm-web@^1.0.0",\n    "react": "19.3.0"\n  }\n}\n';
   it('reemplaza sólo la línea del alias', () => {
-    const r = replaceDependency(
-      src,
-      '@konnectere/crm-web',
-      'npm:@josepanz/konnectere-crm-web@1.2.0',
-    );
+    const r = replaceDependency(src, CRM_ALIAS, 'npm:@josepanz/konnectere-crm-web@1.2.0');
     expect(r.found).toBe(true);
     expect(r.previous).toBe('npm:@josepanz/konnectere-crm-web@^1.0.0');
     expect(r.text).toContain('"@konnectere/crm-web": "npm:@josepanz/konnectere-crm-web@1.2.0"');

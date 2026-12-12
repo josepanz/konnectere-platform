@@ -144,12 +144,13 @@ function* walk(path) {
 
 /**
  * Resuelve bloques condicionales `<!-- konnectere:if mfe|shell --> ... <!-- konnectere:end -->` (Markdown) y
- * `# konnectere:if migrate` ... `# konnectere:end` (YAML): el bloque se conserva (sin los marcadores) sólo si la
+ * `# konnectere:if migrate|mfe|shell` ... `# konnectere:end` (YAML): el bloque se conserva (sin los marcadores) sólo si la
  * condición se cumple; si no, se elimina (en Markdown, junto con la línea en blanco que lo precede).
  */
 export function applyConditionals(content, flags) {
   const md = /\n?<!-- konnectere:if (mfe|shell) -->\n([\s\S]*?)<!-- konnectere:end -->\n?/g;
-  const yaml = /^[ \t]*# konnectere:if (migrate)\r?\n([\s\S]*?)^[ \t]*# konnectere:end\r?\n/gm;
+  const yaml =
+    /^[ \t]*# konnectere:if (migrate|mfe|shell)\r?\n([\s\S]*?)^[ \t]*# konnectere:end\r?\n/gm;
   return content
     .replace(md, (_m, cond, body) => (flags[cond] ? body.replace(/\n+$/, '\n') : ''))
     .replace(yaml, (_m, cond, body) => (flags[cond] ? body : ''));
