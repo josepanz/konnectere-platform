@@ -143,16 +143,16 @@ jobs:
         run: |
           set -euo pipefail
           ver() { grep "^$1=" versions.env | cut -d= -f2; }
-          D=platform/scripts/k8s-verify/deploy-repo.sh
+          D="bash platform/scripts/k8s-verify/deploy-repo.sh"
           # Primera pasada: crea el Job. Segunda: el deploy.yml lo borra, lo recrea y espera Complete (spec.template es inmutable).
-          "$D" repos/konnectere-content konnectere-content "$CHANNEL" "$(ver konnectere-content)"
+          $D repos/konnectere-content konnectere-content "$CHANNEL" "$(ver konnectere-content)"
           kubectl -n "$NS" get job konnectere-content-migrate -o jsonpath='{.metadata.uid}' > first-job-uid
-          "$D" repos/konnectere-content konnectere-content "$CHANNEL" "$(ver konnectere-content)"
+          $D repos/konnectere-content konnectere-content "$CHANNEL" "$(ver konnectere-content)"
           [ "$(cat first-job-uid)" != "$(kubectl -n "$NS" get job konnectere-content-migrate -o jsonpath='{.metadata.uid}')" ] \
             || { echo "::error::el Job de migración no se recreó en el segundo deploy"; exit 1; }
           kubectl -n "$NS" get job konnectere-content-migrate -o jsonpath='{.status.succeeded}' | grep -qx 1
           for r in konnectere-auth-bff konnectere-admin-bff konnectere-crm-bff konnectere-shell; do
-            "$D" "repos/$r" "$r" "$CHANNEL" "$(ver $r)"
+            $D "repos/$r" "$r" "$CHANNEL" "$(ver $r)"
           done
       - name: Migraciones de auth, admin y crm (Prisma, con la imagen desplegada)
         run: |
@@ -189,7 +189,7 @@ jobs:
           kubectl -n "$NS" wait --for=condition=complete --timeout=60s job/konnectere-content-migrate
       - name: Validar resource limits, probes y NetworkPolicy
         run: |
-          platform/scripts/k8s-verify/assert-manifests.sh "$NS"
+          bash platform/scripts/k8s-verify/assert-manifests.sh "$NS"
       - name: Smoke HTTP dentro del cluster (health, shell index y /config/env.js) y NetworkPolicy efectiva
         run: |
           set -euo pipefail

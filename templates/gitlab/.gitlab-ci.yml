@@ -18,6 +18,7 @@ variables:
   PNPM_HOME: /root/.local/share/pnpm
   NPM_CONFIG_STORE_DIR: .pnpm-store
   GIT_DEPTH: '0'
+  HUSKY: '0' # `prepare: husky` falla en la imagen alpine (sin git) y no aplica en CI
 
 # Sin pipelines duplicados: una rama con MR abierto sólo corre el pipeline del MR.
 workflow:
