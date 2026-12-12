@@ -1,3 +1,16 @@
+## [1.4.0](https://github.com/josepanz/konnectere-platform/compare/v1.3.4...v1.4.0) (2026-12-12)
+
+### Features
+
+* **templates:** migraciones como Job e imagen minima opt-in (ADR 0013) ([09368df](https://github.com/josepanz/konnectere-platform/commit/09368df6041346ee4bcf17ce9ebfd2a83aae0e15))
+
+### Bug Fixes
+
+* **templates:** image-smoke imprime el contenido de las imagenes ([279cce8](https://github.com/josepanz/konnectere-platform/commit/279cce88fe023a0e201899c9e07d5035375b8f17))
+* **templates:** image-smoke imprime tamanos y compara con la imagen beta ([a70cd22](https://github.com/josepanz/konnectere-platform/commit/a70cd221a2e637669a4d71f26fa926f7454f3166))
+* **templates:** image-smoke mide tambien sin comprimir y diagnostica contenido ([5aeb737](https://github.com/josepanz/konnectere-platform/commit/5aeb7377099691e853867f1cd7862840928df38e))
+* **templates:** image-smoke usa postgres 18 (uuidv7) ([f393564](https://github.com/josepanz/konnectere-platform/commit/f3935640557a098e347316052b02c29b09199620))
+
 ## [1.4.0-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.3.4...v1.4.0-next.1) (2026-12-12)
 
 ### Features
