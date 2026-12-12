@@ -273,6 +273,34 @@ jobs:
           kubectl -n "$NS" exec smoke -- curl -sS --max-time 6 "http://$ip:3000/api/crm/v1/health" || echo "pod IP directo: FALLA"
           kubectl -n "$NS" exec smoke -- nslookup konnectere-crm-bff || true
           kubectl -n kube-system logs ds/kindnet --tail=40 || true
+          try() { echo "--- $1"; kubectl -n "$NS" exec smoke -- curl -sS -o /dev/null -w '%{http_code}\n' --max-time 6 "http://$ip:3000/api/crm/v1/health" || echo FALLA; }
+          kubectl -n "$NS" get networkpolicy konnectere-crm-bff -o yaml > /tmp/np-crm.yaml
+          kubectl -n "$NS" delete networkpolicy konnectere-crm-bff; sleep 3; try "sin NetworkPolicy"
+          kubectl -n "$NS" apply -f - <<'EOF'
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata: { name: exp-ingress-only }
+          spec:
+            podSelector: { matchLabels: { app.kubernetes.io/name: konnectere-crm-bff } }
+            policyTypes: [Ingress]
+            ingress:
+              - from: [{ podSelector: { matchLabels: { app.kubernetes.io/part-of: konnectere } } }]
+                ports: [{ port: 3000 }]
+          EOF
+          sleep 4; try "solo Ingress (part-of, 3000)"
+          kubectl -n "$NS" delete networkpolicy exp-ingress-only
+          kubectl -n "$NS" apply -f - <<'EOF'
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata: { name: exp-ingress-all }
+          spec:
+            podSelector: { matchLabels: { app.kubernetes.io/name: konnectere-crm-bff } }
+            policyTypes: [Ingress]
+            ingress:
+              - from: [{ podSelector: {} }]
+          EOF
+          sleep 4; try "solo Ingress (cualquier pod del namespace)"
+          kubectl -n "$NS" delete networkpolicy exp-ingress-all
       - name: Diagnóstico
         if: failure()
         run: |
