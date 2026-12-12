@@ -54,6 +54,16 @@ Onboarding de repo: `scripts/enable-security-features.mjs <repo>`; propagación 
 marcador `konnectere:keep` no se sobrescribe. `.agents/rules/architecture.md` (reglas de dominio del repo) sólo se crea si falta y nunca se pisa. Los `.sh` deben quedar ejecutables en git
 (`git update-index --chmod=+x`), si no el release falla.
 
+## 3.1 Seguridad y calidad en CI (ADR 0014)
+
+- El job `security` de `ci.yml` (gitleaks, Trivy fs, jscpd; Trivy image en `docker.yml`) **falla ante hallazgos**: no se silencia con
+  `continue-on-error`. Una excepción va en `.gitleaks.toml` o `.trivyignore`, mínima y con el motivo en un comentario.
+- CodeQL, dependency-review, subida SARIF y SonarCloud son toggles por visibilidad (`SECURITY_CODEQL`, `SECURITY_DEPENDENCY_REVIEW`,
+  `SECURITY_SARIF_UPLOAD`, `SECURITY_SONAR`): corren si el repo es público o si la variable vale `true`. Detalle en el ADR 0014.
+- `pnpm lint` incluye SonarJS y límites de tamaño (`complexity` 15, `max-depth` 4, `max-params` 4, `max-lines-per-function` 80,
+  `max-lines` 400): se arreglan refactorizando; no se desactivan reglas para pasar.
+- Claves de desarrollo: sólo con prefijo `dev-only`/`DevOnly` o como hash sha256 documentado; nunca valores reales.
+
 ## 4. Definition of Done
 
 Un cambio está terminado sólo si, **corridos de verdad**:
@@ -61,7 +71,7 @@ Un cambio está terminado sólo si, **corridos de verdad**:
 1. `pnpm install` sin errores.
 2. `pnpm lint`, `pnpm typecheck`, `pnpm test` y `pnpm build` en verde.
 3. `node scripts/check-forbidden.mjs` sin coincidencias.
-4. `pnpm audit --audit-level=high --prod=false` en verde (override o `auditConfig.ignoreGhsas` justificado si no).
+4. `pnpm audit --audit-level=high --prod=false` y el job `security` del CI en verde (override o `auditConfig.ignoreGhsas` justificado si no).
    YAML de workflows válido (actionlint); `docker compose config` y `kubectl kustomize` válidos si el repo los incluye.
 5. Commits convencionales (español o inglés, pero consistentes en todo el repo), atómicos y **sin trailers**.
 6. README actualizado; ADR nuevo si se toma una decisión de arquitectura.
