@@ -28,7 +28,14 @@ on:
         default: develop
   pull_request:
     branches: [develop]
-    paths: ['compose/k8s/**', 'compose/keycloak/**', 'scripts/k8s-verify/**', 'templates/k8s/**', '.github/workflows/k8s-verify.yml']
+    paths:
+      [
+        'compose/k8s/**',
+        'compose/keycloak/**',
+        'scripts/k8s-verify/**',
+        'templates/k8s/**',
+        '.github/workflows/k8s-verify.yml',
+      ]
 
 concurrency:
   group: k8s-verify-${{ github.ref }}
@@ -124,7 +131,7 @@ jobs:
             --from-literal=AUTH_KEYCLOAK_ALLOW_INSECURE=true --from-literal=AUTH_KEYCLOAK_SCOPES='openid profile email' \
             --from-literal=AUTH_KEYCLOAK_PERMISSIONS_SOURCE=claims --from-literal=AUTH_KEYCLOAK_PERMISSIONS_CLAIM_PATH='resource_access.*.roles' \
             --from-literal=AUTH_KEYCLOAK_ROLES_CLAIM_PATH=realm_access.roles --from-literal=AUTH_KEYCLOAK_LINK_BY_EMAIL=false \
-            --from-literal=COOKIE_SECURE=false --from-literal=APP_BASE_URL=http://localhost:5173 \
+            --from-literal=APP_BASE_URL=http://localhost:5173 \
             --from-literal=PUBLIC_API_URL=http://localhost:3001 --from-literal=ALLOWED_RETURN_ORIGINS=http://localhost:5173
           kubectl -n "$NS" create secret generic konnectere-admin-bff-secrets \
             --from-literal=DATABASE_URL="$(pg konnectere_admin)" --from-literal=REDIS_URL="$redis" \
