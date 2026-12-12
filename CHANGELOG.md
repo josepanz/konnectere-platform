@@ -1,3 +1,9 @@
+## [1.3.3](https://github.com/josepanz/konnectere-platform/compare/v1.3.2...v1.3.3) (2026-12-12)
+
+### Bug Fixes
+
+* **ci:** actions a su último major y majors agrupados en un PR de Dependabot ([74d57de](https://github.com/josepanz/konnectere-platform/commit/74d57deeebb12462e25e9be3df4731cee6f1a5e3))
+
 ## [1.3.3-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.3.2...v1.3.3-next.1) (2026-12-12)
 
 ### Bug Fixes
