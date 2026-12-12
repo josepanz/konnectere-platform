@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Copia/actualiza las plantillas de Konnectere en un repo destino.
-// Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--dry-run]
+// Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--dry-run]
+//   --mfe    el repo es un MFE (kind lib|web): agrega mfe-notify.yml y scripts/mfe/notify.mjs (ADR 0011)
+//   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-drift-report.yml y scripts/mfe/*
 // Los archivos de destino que contengan el marcador `konnectere:keep` NO se sobrescriben.
 // Las entradas con tercer elemento `'create-only'` sólo se crean si no existen (ej. .npmrc, pnpm-workspace.yaml).
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -10,8 +12,8 @@ import { fileURLToPath } from 'node:url';
 const KEEP_MARKER = 'konnectere:keep';
 const templatesDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'templates');
 
-function parseArgs(argv) {
-  const args = { dryRun: false };
+export function parseArgs(argv) {
+  const args = { dryRun: false, mfe: false, shell: false };
   const rest = [];
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -19,6 +21,8 @@ function parseArgs(argv) {
     else if (arg === '--name') args.name = argv[++i];
     else if (arg === '--module') args.module = argv[++i];
     else if (arg === '--dry-run') args.dryRun = true;
+    else if (arg === '--mfe') args.mfe = true;
+    else if (arg === '--shell') args.shell = true;
     else rest.push(arg);
   }
   args.target = rest[0];
@@ -26,7 +30,7 @@ function parseArgs(argv) {
 }
 
 /** Devuelve [rutaPlantilla (relativa a templates/), rutaDestino (relativa al repo)] por tipo de repo. */
-export function planFor(kind) {
+export function planFor(kind, { mfe = false, shell = false } = {}) {
   const common = [
     ['docs/CONTRIBUTING.md', 'CONTRIBUTING.md'],
     ['docs/CODE_OF_CONDUCT.md', 'CODE_OF_CONDUCT.md'],
@@ -42,7 +46,29 @@ export function planFor(kind) {
     ['agents/AGENTS.md', 'AGENTS.md'],
     ['agents/.agents', '.agents'],
     ['repo/.npmrc', '.npmrc', 'create-only'],
+    ['github/workflows/dependabot-auto-merge.yml', '.github/workflows/dependabot-auto-merge.yml'],
   ];
+  const bundle = [
+    ['../scripts/check-bundle-size.mjs', 'scripts/check-bundle-size.mjs'],
+    ['repo/bundle-budget.json', 'bundle-budget.json', 'create-only'],
+  ];
+  const mfeFiles = [
+    ['github/workflows/mfe-notify.yml', '.github/workflows/mfe-notify.yml'],
+    ['gitlab/mfe-notify.yml', '.gitlab/ci/mfe-notify.yml'],
+    ['../scripts/mfe/notify.mjs', 'scripts/mfe/notify.mjs'],
+    ['../scripts/mfe/lib.mjs', 'scripts/mfe/lib.mjs'],
+  ];
+  const shellFiles = [
+    ['github/workflows/mfe-bump.yml', '.github/workflows/mfe-bump.yml'],
+    ['github/workflows/mfe-drift-report.yml', '.github/workflows/mfe-drift-report.yml'],
+    ['gitlab/mfe-bump.yml', '.gitlab/ci/mfe-bump.yml'],
+    ['../scripts/mfe/bump.mjs', 'scripts/mfe/bump.mjs'],
+    ['../scripts/mfe/drift.mjs', 'scripts/mfe/drift.mjs'],
+    ['../scripts/mfe/lib.mjs', 'scripts/mfe/lib.mjs'],
+  ];
+  if (mfe && kind === 'bff') throw new Error('--mfe sólo aplica a --kind lib|web');
+  if (shell && kind !== 'web') throw new Error('--shell sólo aplica a --kind web');
+  if (mfe && shell) throw new Error('--mfe y --shell son excluyentes');
   const app = [
     ['github/workflows/docker.yml', '.github/workflows/docker.yml'],
     ['github/workflows/deploy.yml', '.github/workflows/deploy.yml'],
@@ -60,6 +86,9 @@ export function planFor(kind) {
         ['release/release-lib.config.cjs', 'release.config.cjs'],
         ['../scripts/publish-with-retry.mjs', 'scripts/publish-with-retry.mjs'],
         ['repo/pnpm-workspace.lib.yaml', 'pnpm-workspace.yaml', 'create-only'],
+        ['github/dependabot.lib.yml', '.github/dependabot.yml'],
+        ...bundle,
+        ...(mfe ? mfeFiles : []),
         ...common,
       ];
     case 'web':
@@ -69,6 +98,10 @@ export function planFor(kind) {
         ['docker/nginx.conf', 'nginx.conf'],
         ['k8s/components', 'k8s/components'],
         ['repo/pnpm-workspace.web.yaml', 'pnpm-workspace.yaml', 'create-only'],
+        ['github/dependabot.yml', '.github/dependabot.yml'],
+        ...bundle,
+        ...(mfe ? mfeFiles : []),
+        ...(shell ? shellFiles : []),
         ...app,
         ...common,
       ];
@@ -77,6 +110,7 @@ export function planFor(kind) {
         ['github/workflows/ci-bff.yml', '.github/workflows/ci.yml'],
         ['docker/Dockerfile.bff', 'Dockerfile'],
         ['repo/pnpm-workspace.bff.yaml', 'pnpm-workspace.yaml', 'create-only'],
+        ['github/dependabot.yml', '.github/dependabot.yml'],
         ...app,
         ...common,
       ];
@@ -110,22 +144,15 @@ function personalize(content, relPath, { name, module }) {
   return out;
 }
 
-function main() {
-  const args = parseArgs(process.argv.slice(2));
-  if (!args.target || !args.kind) {
-    console.error(
-      'Uso: sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--dry-run]',
-    );
-    process.exit(2);
-  }
-  const target = resolve(args.target);
+/** Copia las plantillas al destino. Devuelve las rutas escritas y las conservadas (keep / create-only). */
+export function sync({ target, kind, name, module, dryRun = false, mfe = false, shell = false }) {
   if (!existsSync(target)) throw new Error(`No existe el destino: ${target}`);
-  const name = args.name ?? basename(target);
-  const module = args.module ?? /^konnectere-([a-z0-9]+)-(?:bff|web)$/.exec(name)?.[1];
+  const repoName = name ?? basename(target);
+  const moduleId = module ?? /^konnectere-([a-z0-9]+)-(?:bff|web)$/.exec(repoName)?.[1];
   const written = [];
   const kept = [];
 
-  for (const [from, to, mode] of planFor(args.kind)) {
+  for (const [from, to, mode] of planFor(kind, { mfe, shell })) {
     const source = join(templatesDir, from);
     const files = statSync(source).isDirectory() ? [...walk(source)] : [source];
     for (const file of files) {
@@ -140,14 +167,29 @@ function main() {
         kept.push(relPosix);
         continue;
       }
-      const content = personalize(readFileSync(file, 'utf8'), relPosix, { name, module });
-      if (!args.dryRun) {
+      const content = personalize(readFileSync(file, 'utf8'), relPosix, {
+        name: repoName,
+        module: moduleId,
+      });
+      if (!dryRun) {
         mkdirSync(dirname(dest), { recursive: true });
         writeFileSync(dest, content);
       }
       written.push(relPosix);
     }
   }
+  return { written, kept };
+}
+
+function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (!args.target || !args.kind) {
+    console.error(
+      'Uso: sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--dry-run]',
+    );
+    process.exit(2);
+  }
+  const { written, kept } = sync({ ...args, target: resolve(args.target) });
   console.log(
     `${args.dryRun ? '[dry-run] ' : ''}${written.length} archivo(s) escritos, ${kept.length} conservados (${KEEP_MARKER}).`,
   );
