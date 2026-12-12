@@ -1,0 +1,26 @@
+{
+  "name": "@josepanz/konnectere-commitlint-config",
+  "version": "0.0.0",
+  "description": "Configuración de commitlint compartida de Konnectere (conventional commits)",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js"
+  ],
+  "dependencies": {
+    "@commitlint/config-conventional": "21.3.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josepanz/konnectere-platform.git",
+    "directory": "packages/commitlint-config"
+  }
+}

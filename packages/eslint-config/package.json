@@ -1,0 +1,39 @@
+{
+  "name": "@josepanz/konnectere-eslint-config",
+  "version": "0.0.0",
+  "description": "ESLint flat config compartida de Konnectere (presets base, react, nest)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./base": "./base.js",
+    "./react": "./react.js",
+    "./nest": "./nest.js"
+  },
+  "files": [
+    "index.js",
+    "base.js",
+    "react.js",
+    "nest.js"
+  ],
+  "dependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "typescript-eslint": "8.75.0",
+    "typescript": "6.0.3"
+  },
+  "peerDependencies": {
+    "eslint": "^10.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josepanz/konnectere-platform.git",
+    "directory": "packages/eslint-config"
+  }
+}

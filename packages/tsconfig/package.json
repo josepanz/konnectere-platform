@@ -1,0 +1,21 @@
+{
+  "name": "@josepanz/konnectere-tsconfig",
+  "version": "0.0.0",
+  "description": "tsconfig base compartidos de Konnectere",
+  "license": "MIT",
+  "files": [
+    "base.json",
+    "react-lib.json",
+    "react-app.json",
+    "nest.json"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josepanz/konnectere-platform.git",
+    "directory": "packages/tsconfig"
+  }
+}
