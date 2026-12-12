@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Habilita por API en cada repo: vulnerability alerts, automated security fixes, Actions, y deja el repo en
-// "sólo merge commit" con borrado de rama al mergear.
+// "sólo merge commit" con borrado de rama al mergear. En repos PÚBLICOS activa además secret scanning nativo y push
+// protection (gratis sólo ahí, ADR 0014); en privados no los toca. Idempotente: sólo escribe lo que falta.
 // Uso: node scripts/enable-security-features.mjs <repo...|--all> [--dry-run]
 //   <repo> = nombre (owner josepanz) u owner/repo. Requiere `gh` autenticado con permisos de admin del repo.
 import { spawnSync } from 'node:child_process';
@@ -50,6 +51,30 @@ export function planFor(fullName) {
   ];
 }
 
+/**
+ * Secret scanning y push protection sólo en repos públicos (en privados requieren GitHub Advanced Security).
+ * `info` es la respuesta de `GET repos/<repo>`. Devuelve [] si el repo es privado o ya está todo activo.
+ */
+export function secretScanningPlan(fullName, info) {
+  if (info.private !== false) return [];
+  const current = info.security_and_analysis ?? {};
+  const pending = {};
+  if (current.secret_scanning?.status !== 'enabled') pending.secret_scanning = 'enabled';
+  if (current.secret_scanning_push_protection?.status !== 'enabled')
+    pending.secret_scanning_push_protection = 'enabled';
+  if (Object.keys(pending).length === 0) return [];
+  const body = Object.fromEntries(
+    Object.entries(pending).map(([key, status]) => [key, { status }]),
+  );
+  return [
+    {
+      label: `secret scanning + push protection (${Object.keys(pending).join(', ')})`,
+      args: ['api', '-X', 'PATCH', `repos/${fullName}`, '--input', '-'],
+      input: JSON.stringify({ security_and_analysis: body }),
+    },
+  ];
+}
+
 function main() {
   const argv = process.argv.slice(2);
   const dryRun = argv.includes('--dry-run');
@@ -65,12 +90,19 @@ function main() {
   let failures = 0;
   for (const repo of repos) {
     console.log(`== ${repo}`);
-    for (const step of planFor(repo)) {
+    const steps = planFor(repo);
+    const info = spawnSync('gh', ['api', `repos/${repo}`], { encoding: 'utf8' });
+    if (info.status === 0) steps.push(...secretScanningPlan(repo, JSON.parse(info.stdout)));
+    else {
+      failures += 1;
+      console.log(`  ERROR: visibilidad: ${(info.stderr || info.stdout).trim().split('\n')[0]}`);
+    }
+    for (const step of steps) {
       if (dryRun) {
         console.log(`  [dry-run] gh ${step.args.join(' ')}`);
         continue;
       }
-      const res = spawnSync('gh', step.args, { encoding: 'utf8' });
+      const res = spawnSync('gh', step.args, { encoding: 'utf8', input: step.input });
       if (res.status === 0) console.log(`  ok: ${step.label}`);
       else {
         failures += 1;
