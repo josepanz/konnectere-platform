@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Copia/actualiza las plantillas de Konnectere en un repo destino.
-// Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--dry-run]
+// Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--migrate] [--dry-run]
 //   --mfe    el repo es un MFE (kind lib|web): agrega mfe-notify.yml y scripts/mfe/notify.mjs (ADR 0011)
 //   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-drift-report.yml y scripts/mfe/*
 // docs/CONTRIBUTING.md usa bloques `<!-- konnectere:if mfe|shell -->...<!-- konnectere:end -->` según --mfe/--shell.
+// --migrate (o detección automática) activa los bloques `# konnectere:if migrate` de las plantillas y el componente k8s
+// `migrate` (Job de migraciones de Prisma, ADR 0013). Se detecta si el Dockerfile destino tiene el target `migrate`
+// o si existe un `job-migrate.yaml` bajo k8s/.
 // Los archivos de destino que contengan el marcador `konnectere:keep` NO se sobrescriben.
 // `.agents/rules/architecture.md` es de dominio: sólo se crea si no existe (CREATE_ONLY_FILES).
 // Las entradas con tercer elemento `'create-only'` sólo se crean si no existen (ej. .npmrc, pnpm-workspace.yaml).
@@ -27,6 +30,7 @@ export function parseArgs(argv) {
     else if (arg === '--dry-run') args.dryRun = true;
     else if (arg === '--mfe') args.mfe = true;
     else if (arg === '--shell') args.shell = true;
+    else if (arg === '--migrate') args.migrate = true;
     else rest.push(arg);
   }
   args.target = rest[0];
@@ -34,7 +38,7 @@ export function parseArgs(argv) {
 }
 
 /** Devuelve [rutaPlantilla (relativa a templates/), rutaDestino (relativa al repo)] por tipo de repo. */
-export function planFor(kind, { mfe = false, shell = false } = {}) {
+export function planFor(kind, { mfe = false, shell = false, migrate = false } = {}) {
   const common = [
     ['docs/CONTRIBUTING.md', 'CONTRIBUTING.md'],
     ['docs/CODE_OF_CONDUCT.md', 'CODE_OF_CONDUCT.md'],
@@ -79,6 +83,7 @@ export function planFor(kind, { mfe = false, shell = false } = {}) {
     ['docker/.dockerignore', '.dockerignore'],
     ['k8s/base', 'k8s/base'],
     ['k8s/overlays', 'k8s/overlays'],
+    ...(migrate && kind === 'bff' ? [['k8s/migrate', 'k8s/components/migrate']] : []),
     ['release/release.config.cjs', 'release.config.cjs'],
     ['github/workflows/release-app.yml', '.github/workflows/release.yml'],
   ];
@@ -132,40 +137,72 @@ function* walk(path) {
 }
 
 /**
- * Resuelve bloques condicionales `<!-- konnectere:if mfe|shell --> ... <!-- konnectere:end -->`: el bloque se conserva
- * (sin los marcadores) sólo si la condición se cumple; si no, se elimina junto con la línea en blanco que lo precede.
+ * Resuelve bloques condicionales `<!-- konnectere:if mfe|shell --> ... <!-- konnectere:end -->` (Markdown) y
+ * `# konnectere:if migrate` ... `# konnectere:end` (YAML): el bloque se conserva (sin los marcadores) sólo si la
+ * condición se cumple; si no, se elimina (en Markdown, junto con la línea en blanco que lo precede).
  */
 export function applyConditionals(content, flags) {
-  const re = /\n?<!-- konnectere:if (mfe|shell) -->\n([\s\S]*?)<!-- konnectere:end -->\n?/g;
-  return content.replace(re, (_m, cond, body) => (flags[cond] ? body.replace(/\n+$/, '\n') : ''));
+  const md = /\n?<!-- konnectere:if (mfe|shell) -->\n([\s\S]*?)<!-- konnectere:end -->\n?/g;
+  const yaml = /^[ \t]*# konnectere:if (migrate)\r?\n([\s\S]*?)^[ \t]*# konnectere:end\r?\n/gm;
+  return content
+    .replace(md, (_m, cond, body) => (flags[cond] ? body.replace(/\n+$/, '\n') : ''))
+    .replace(yaml, (_m, cond, body) => (flags[cond] ? body : ''));
 }
 
-function personalize(content, relPath, { name, module, mfe = false, shell = false }) {
-  let out = applyConditionals(content, { mfe, shell });
+/** El destino adopta las migraciones como Job si su Dockerfile tiene el target `migrate` o existe un job-migrate.yaml. */
+export function detectMigrate(target) {
+  const dockerfile = join(target, 'Dockerfile');
+  if (
+    existsSync(dockerfile) &&
+    /^FROM\s.+\sAS\s+migrate\s*$/im.test(readFileSync(dockerfile, 'utf8'))
+  )
+    return true;
+  const k8s = join(target, 'k8s');
+  return existsSync(k8s) && [...walk(k8s)].some((f) => basename(f) === 'job-migrate.yaml');
+}
+
+function personalize(
+  content,
+  relPath,
+  { name, module, mfe = false, shell = false, migrate = false },
+) {
+  let out = applyConditionals(content, { mfe, shell, migrate });
   if (name) out = out.replaceAll('{{REPO_NAME}}', name);
   if (relPath.startsWith('k8s')) {
     if (name) {
       out = out
         .replace(/(?<=name: )app(?=[-\s},]|$)/gm, name)
-        .replace(/(?<=image: )app$/gm, name)
+        .replace(/(?<=image: )app(-migrate)?$/gm, (_m, suffix) => `${name}${suffix ?? ''}`)
         .replace(/ghcr\.io\/josepanz\/app\b/g, `ghcr.io/josepanz/${name}`);
     }
     if (module) out = out.replaceAll('/api/mod/', `/api/${module}/`);
   }
+  if (module && relPath.startsWith('.github/workflows/'))
+    out = out.replaceAll('/api/mod/', `/api/${module}/`);
   if (module && relPath === 'Dockerfile')
     out = out.replace('ARG MODULE_ID=mod', `ARG MODULE_ID=${module}`);
   return out;
 }
 
 /** Copia las plantillas al destino. Devuelve las rutas escritas y las conservadas (keep / create-only). */
-export function sync({ target, kind, name, module, dryRun = false, mfe = false, shell = false }) {
+export function sync({
+  target,
+  kind,
+  name,
+  module,
+  dryRun = false,
+  mfe = false,
+  shell = false,
+  migrate,
+}) {
   if (!existsSync(target)) throw new Error(`No existe el destino: ${target}`);
   const repoName = name ?? basename(target);
   const moduleId = module ?? /^konnectere-([a-z0-9]+)-(?:bff|web)$/.exec(repoName)?.[1];
   const written = [];
   const kept = [];
+  const withMigrate = kind === 'bff' && (migrate ?? detectMigrate(target));
 
-  for (const [from, to, mode] of planFor(kind, { mfe, shell })) {
+  for (const [from, to, mode] of planFor(kind, { mfe, shell, migrate: withMigrate })) {
     const source = join(templatesDir, from);
     const files = statSync(source).isDirectory() ? [...walk(source)] : [source];
     for (const file of files) {
@@ -190,6 +227,7 @@ export function sync({ target, kind, name, module, dryRun = false, mfe = false, 
         module: moduleId,
         mfe,
         shell,
+        migrate: withMigrate,
       });
       if (!dryRun) {
         mkdirSync(dirname(dest), { recursive: true });
@@ -205,7 +243,7 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.target || !args.kind) {
     console.error(
-      'Uso: sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--dry-run]',
+      'Uso: sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--migrate] [--dry-run]',
     );
     process.exit(2);
   }
