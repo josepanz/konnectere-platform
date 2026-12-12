@@ -2,7 +2,7 @@
 // Copia/actualiza las plantillas de Konnectere en un repo destino.
 // Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--migrate] [--dry-run]
 //   --mfe    el repo es un MFE (kind lib|web): agrega mfe-notify.yml y scripts/mfe/notify.mjs (ADR 0011)
-//   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-drift-report.yml y scripts/mfe/*
+//   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-drift-report.yml, platform-verify.yml y scripts/mfe/*
 // docs/CONTRIBUTING.md usa bloques `<!-- konnectere:if mfe|shell -->...<!-- konnectere:end -->` según --mfe/--shell.
 // --migrate (o detección automática) activa los bloques `# konnectere:if migrate` de las plantillas y el componente k8s
 // `migrate` (Job de migraciones de Prisma, ADR 0013). Se detecta si el Dockerfile destino tiene el target `migrate`
