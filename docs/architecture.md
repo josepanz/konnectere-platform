@@ -18,7 +18,7 @@ flowchart LR
   Shell -. "import build-time (npm)<br/>o Module Federation opcional" .-> Mfes["auth-web · admin-web · crm-web · content-web<br/>(MFEs, contrato KonnectereModule)"]
   Mfes -. "usa" .-> UI["konnectere-ui<br/>(design system)"]
 
-  AuthBff -->|"OIDC (code + PKCE) o login local"| Idp[("Proveedores de identidad<br/>(Keycloak u otros IdP OIDC… / usuarios propios)")]
+  AuthBff -->|"OIDC (code + PKCE) o login local"| Idp[("Proveedores de identidad<br/>(Keycloak, Auth0, Google, Entra ID… / usuarios propios)")]
   AuthBff -->|"estrategia redis: escribe knx:sess:sid"| Redis[("Redis")]
   AdminBff -->|"lee sesión (redis) o descifra cookie (jwt)"| Redis
   CrmBff -->|"lee sesión (redis) o descifra cookie (jwt)"| Redis
