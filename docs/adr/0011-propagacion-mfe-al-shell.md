@@ -31,7 +31,7 @@ Flujo:
 1. `mfe-notify.yml` (en cada MFE) corre al terminar el workflow Release y compara la versión de `package.json` antes y
    después de semantic-release. Si subió y hay palabra clave, envía `repository_dispatch` (`event_type: mfe-release`,
    payload `{package, version, channel, mode}`) al repo del shell con el secret `PACKAGES_TOKEN` (scope `repo`).
-2. `mfe-bump.yml` (en el shell, también `workflow_dispatch` manual) usa `concurrency: mfe-bump-<destino>` sin cancelar,
+2. `mfe-bump.yml` (en el shell, también `workflow_dispatch` manual) usa `concurrency: mfe-bump-<destino>-<paquete>` sin cancelar (ver "Concurrencia"),
    crea `mfe/<id>-web-<versión>` desde la rama destino, instala la versión exacta con el alias
    `@konnectere/<id>-web@npm:@josepanz/konnectere-<id>-web@<versión>`, commitea `chore(mfe): <paquete> <versión>` y abre el PR
    (si ya hay uno abierto del mismo paquete hacia el mismo destino, lo actualiza). En `auto-merge` consulta los checks con
@@ -42,6 +42,20 @@ Destino por canal: `beta`/develop -> `develop`, `next`/qa -> `qa`, `latest`/mast
 
 Equivalente GitLab: `templates/gitlab/mfe-notify.yml` (dispara un pipeline del shell) y job `mfe-bump` con `resource_group`.
 Scripts en Node, testeados con vitest: `scripts/mfe/{lib,notify,bump,drift}.mjs`.
+
+## Concurrencia
+
+GitHub Actions conserva **un solo run pendiente por grupo** y cancela los demás pendientes aunque `cancel-in-progress` sea
+`false`. Con el grupo `mfe-bump-<destino>` tres dispatches casi simultáneos dejaban uno cancelado y se perdía un bump
+(ocurrió con admin-web). El grupo incluye ahora el paquete: `mfe-bump-<destino>-<paquete>`; sólo se serializan los bumps
+del mismo paquete y destino, y esos sí son reemplazables entre sí.
+
+Como bumps de paquetes distintos corren en paralelo y editan los mismos `package.json` y lock del destino, el primero
+en mergear deja desactualizados a los otros. `bump.mjs` siempre arma la rama con `checkout -B` desde el destino actual
+(equivale a un rebase y un force push), pero eso sólo ocurría al arrancar; si el destino se movía mientras esperaba los
+checks, `gh pr merge` fallaba por conflicto. Ahora `mergeWithRetry` detecta ese fallo (y sólo ése), rehace la rama sobre
+el destino vigente, espera los checks del nuevo commit y reintenta (hasta 3 intentos). Si tras el rebase el destino ya
+tiene la versión, termina sin error.
 
 ## Por qué no se hace siempre
 

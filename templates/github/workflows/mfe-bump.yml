@@ -29,9 +29,11 @@ on:
         options: [mr, auto-merge]
         default: mr
 
-# Un bump por rama destino a la vez; los que llegan esperan (no se cancelan).
+# Un bump por rama destino Y paquete a la vez; los que llegan esperan (no se cancelan). El grupo incluye el paquete porque
+# GitHub conserva un único run pendiente por grupo y cancela el resto: con sólo la rama destino se perdían bumps. Bumps de
+# paquetes distintos corren en paralelo; bump.mjs rehace la rama sobre el destino y reintenta si el merge choca.
 concurrency:
-  group: mfe-bump-${{ (github.event.client_payload.channel || inputs.channel) == 'latest' && 'master' || ((github.event.client_payload.channel || inputs.channel) == 'next' && 'qa' || 'develop') }}
+  group: mfe-bump-${{ (github.event.client_payload.channel || inputs.channel) == 'latest' && 'master' || ((github.event.client_payload.channel || inputs.channel) == 'next' && 'qa' || 'develop') }}-${{ github.event.client_payload.package || inputs.package }}
   cancel-in-progress: false
 
 permissions:
