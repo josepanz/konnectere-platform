@@ -7,5 +7,5 @@
 - Rutas de API: `/api/<modulo>/v1/...`. Errores en `application/problem+json` (RFC 9457). Correlación con `X-Request-Id`.
 - Auth: OIDC; la sesión vive en Redis tras la cookie httpOnly `knx_sid`. El token nunca llega al browser.
   CSRF double-submit: cookie `knx_csrf` + header `X-CSRF-Token` en métodos no seguros.
-- Permisos: client roles de Keycloak con formato `<modulo>:<recurso>.<accion>`; `platform:admin` es superpermiso.
+- Permisos con formato `<modulo>:<recurso>.<accion>` (claims del IdP y/o base de datos, ver ADR 0005); `platform:admin` es superpermiso.
 - Dependencias entre capas: UI (`@konnectere/ui`) <- MFE <- shell. Un MFE nunca importa de otro MFE.

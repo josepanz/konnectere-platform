@@ -24,7 +24,8 @@
   },
   "dependencies": {
     "@josepanz/konnectere-contracts": "workspace:*",
-    "ioredis": "6.1.1"
+    "ioredis": "6.1.1",
+    "jose": "^6.3.1"
   },
   "peerDependencies": {
     "@nestjs/common": "^12.6.0",

@@ -132,8 +132,8 @@ para ello en repos privados de usuario). Alternativa: secret `PACKAGES_TOKEN` (P
    });
    ```
 
-3. **BFF y registro**: en el BFF, `SessionModule.forRoot({ redisUrl })`, `SessionGuard`, `@RequirePermissions('crm:contacts.read')`,
-   `ProblemDetailsFilter` y `RequestIdMiddleware` de `@konnectere/bff-kit`; definir los client roles en Keycloak y
+3. **BFF y registro**: en el BFF, `SessionModule.forRoot(sessionOptionsFromEnv())` (estrategia `redis` o `jwt`), `SessionGuard`, `@RequirePermissions('crm:contacts.read')`,
+   `ProblemDetailsFilter` y `RequestIdMiddleware` de `@konnectere/bff-kit`; definir los permisos en el proveedor de identidad (o en la base de auth-bff) y
    agregar el módulo al shell (dependencia npm, o una entrada en el `RemoteRegistry` para Module Federation).
 
 ## Flujo de trabajo

@@ -2,6 +2,7 @@ export * from './constants.js';
 export * from './types.js';
 export * from './cookies.js';
 export * from './session.store.js';
+export * from './jwt-session.store.js';
 export * from './session.module.js';
 export * from './session.guard.js';
 export * from './permissions.guard.js';
