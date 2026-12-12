@@ -66,7 +66,7 @@ docker compose -f compose/docker-compose.yml up -d     # profiles: infra | idp |
 - Usuarios demo (sólo desarrollo): `demo.admin` / `DevOnly-Admin-1234` (rol `platform-admin`) y
   `demo.viewer` / `DevOnly-Viewer-1234` (rol `crm-viewer`).
 - Cliente confidencial `konnectere-auth-bff`, secret `dev-only-client-secret-change-me`.
-- Postgres crea una base por BFF (`konnectere_auth`, `konnectere_admin`, `konnectere_crm`, `konnectere_content`; el init sólo corre con un volumen nuevo: en uno existente, `CREATE DATABASE konnectere_content`). Redis en `:6379`. Mailpit: SMTP `:1025`, UI y API `:8025`. Profile opcional `content` levanta `konnectere-content` (`:3004`).
+- Postgres crea una base por BFF (`konnectere_auth`, `konnectere_admin`, `konnectere_crm`, `konnectere_content`; el init sólo corre con un volumen nuevo: en uno existente, `CREATE DATABASE konnectere_content`). Redis en `:6379`. Mailpit: SMTP `:1025`, UI y API `:8025`. Profile opcional `content` (combinar con `infra`: `--profile infra --profile content`) levanta `konnectere-content` (`:3004`).
 
 ## Consumir los paquetes
 

@@ -1,6 +1,6 @@
 # Ecosistema Konnectere para desarrollo local. Todo es DEV-ONLY.
 # Uso:  cp .env.example .env && docker compose up -d
-# Profiles: infra (postgres, redis) | idp (keycloak) | mail (mailpit) | content (konnectere-content, opcional) | all (infra+idp+mail)
+# Profiles: infra (postgres, redis) | idp (keycloak) | mail (mailpit) | content (konnectere-content, opcional; combinar con infra o all) | all (infra+idp+mail)
 name: konnectere
 
 services:
