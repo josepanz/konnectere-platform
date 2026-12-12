@@ -91,6 +91,7 @@ function main() {
   for (const repo of repos) {
     console.log(`== ${repo}`);
     const steps = planFor(repo);
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- herramienta de CLI de desarrollo/CI (gh): se resuelve por PATH a propósito (runner o equipo del dev), no se ejecuta entrada externa
     const info = spawnSync('gh', ['api', `repos/${repo}`], { encoding: 'utf8' });
     if (info.status === 0) steps.push(...secretScanningPlan(repo, JSON.parse(info.stdout)));
     else {
@@ -102,6 +103,7 @@ function main() {
         console.log(`  [dry-run] gh ${step.args.join(' ')}`);
         continue;
       }
+      // eslint-disable-next-line sonarjs/no-os-command-from-path -- herramienta de CLI de desarrollo/CI (gh): se resuelve por PATH a propósito (runner o equipo del dev), no se ejecuta entrada externa
       const res = spawnSync('gh', step.args, { encoding: 'utf8', input: step.input });
       if (res.status === 0) console.log(`  ok: ${step.label}`);
       else {

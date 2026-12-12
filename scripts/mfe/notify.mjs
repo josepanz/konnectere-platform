@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { planNotify } from './lib.mjs';
 
 function gh(args) {
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- herramienta de CLI de desarrollo/CI (gh): se resuelve por PATH a propósito (runner o equipo del dev), no se ejecuta entrada externa
   const res = spawnSync('gh', args, { encoding: 'utf8' });
   if (res.status !== 0)
     throw new Error(`gh ${args.slice(0, 2).join(' ')}: ${(res.stderr || res.stdout).trim()}`);

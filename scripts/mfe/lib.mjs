@@ -7,6 +7,7 @@ export const TARGET_BY_CHANNEL = { beta: 'develop', next: 'qa', latest: 'master'
 /** dist-tag de npm de cada rama larga (para el reporte de atraso). */
 export const CHANNELS = ['beta', 'next', 'latest'];
 
+const AUTO_MERGE = 'auto-merge';
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const PACKAGE = /^@josepanz\/konnectere-([a-z0-9]+(?:-[a-z0-9]+)*-web)$/;
 
@@ -41,9 +42,9 @@ export function decideMode(texts, channel) {
   if (any('skip')) return { mode: 'skip', reason: '[skip]/[no-install] encontrado' };
   let mode;
   if (any('mr')) mode = 'mr';
-  else if (any('autoMerge')) mode = 'auto-merge';
+  else if (any('autoMerge')) mode = AUTO_MERGE;
   if (!mode) return { mode: 'none', reason: 'sin palabra clave' };
-  if (mode === 'auto-merge' && channel === 'latest') {
+  if (mode === AUTO_MERGE && channel === 'latest') {
     return { mode: 'mr', reason: 'auto-merge degradado a mr en latest (master)', degraded: true };
   }
   return { mode, reason: `[${mode}] encontrado` };
@@ -80,7 +81,7 @@ export function planBump({ package: pkg, version, channel, mode }) {
   const target = targetForChannel(channel);
   if (!target) throw new Error(`canal inválido: '${channel}' (beta|next|latest)`);
   const normalized = String(mode ?? 'mr').toLowerCase();
-  if (!['mr', 'auto-merge'].includes(normalized))
+  if (!['mr', AUTO_MERGE].includes(normalized))
     throw new Error(`modo inválido: '${mode}' (mr|auto-merge)`);
   const id = match[1];
   return {
@@ -89,7 +90,7 @@ export function planBump({ package: pkg, version, channel, mode }) {
     spec: `npm:${pkg}@${version}`,
     target,
     // Producción siempre se revisa a mano.
-    mode: target === 'master' && normalized === 'auto-merge' ? 'mr' : normalized,
+    mode: target === 'master' && normalized === AUTO_MERGE ? 'mr' : normalized,
     branch: `mfe/${id}-${version}`,
     branchPrefix: `mfe/${id}-`,
     title: `chore(mfe): ${pkg} ${version}`,

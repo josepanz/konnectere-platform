@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { compareSemver, computeDrift, registeredMfes, renderIssueBody } from './drift.mjs';
 
+const BETA = '1.2.0-beta.1';
+const STABLE = '1.2.0';
+
 describe('compareSemver', () => {
   it('ordena versiones y prerrelease', () => {
-    expect(compareSemver('1.2.0', '1.10.0')).toBeLessThan(0);
+    expect(compareSemver(STABLE, '1.10.0')).toBeLessThan(0);
     expect(compareSemver('1.2.0-beta.2', '1.2.0-beta.10')).toBeLessThan(0);
-    expect(compareSemver('1.2.0-beta.1', '1.2.0')).toBeLessThan(0);
-    expect(compareSemver('1.2.0', '1.2.0')).toBe(0);
+    expect(compareSemver(BETA, STABLE)).toBeLessThan(0);
+    expect(compareSemver(STABLE, STABLE)).toBe(0);
     expect(compareSemver('2.0.0', '1.9.9')).toBeGreaterThan(0);
   });
 });
@@ -24,7 +27,7 @@ describe('registeredMfes', () => {
       {
         alias: '@konnectere/crm-web',
         pkg: '@josepanz/konnectere-crm-web',
-        installed: '1.2.0-beta.1',
+        installed: BETA,
         spec: 'npm:@josepanz/konnectere-crm-web@1.2.0-beta.1',
       },
     ]);
@@ -35,9 +38,9 @@ describe('computeDrift', () => {
   const row = { pkg: '@josepanz/konnectere-crm-web', alias: '@konnectere/crm-web' };
   it('marca atraso sólo si la instalada es menor que el dist-tag', () => {
     const drift = computeDrift([
-      { ...row, branch: 'develop', installed: '1.2.0-beta.1', tagVersion: '1.2.0-beta.3' },
+      { ...row, branch: 'develop', installed: BETA, tagVersion: '1.2.0-beta.3' },
       { ...row, branch: 'qa', installed: '1.2.0-next.5', tagVersion: '1.2.0-next.5' },
-      { ...row, branch: 'master', installed: '1.3.0', tagVersion: '1.2.0' },
+      { ...row, branch: 'master', installed: '1.3.0', tagVersion: STABLE },
       { ...row, branch: 'master', installed: '1.0.0', tagVersion: undefined },
     ]);
     expect(drift).toHaveLength(1);
