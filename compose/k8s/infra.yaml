@@ -1,0 +1,115 @@
+# Infraestructura DEV-ONLY para verificar los manifiestos k8s reales en kind (workflow k8s-verify.yml).
+# Equivale al compose (profiles infra + idp): Postgres con una base por BFF, Redis y Keycloak con el realm del ecosistema.
+# Antes de aplicar: kubectl -n infra create configmap postgres-init --from-file=compose/postgres/init-databases.sh
+#                   kubectl -n infra create configmap keycloak-realm --from-file=compose/keycloak/konnectere-realm.json
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: infra
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: postgres, namespace: infra }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18.7-alpine
+          env:
+            - { name: POSTGRES_USER, value: konnectere }
+            - { name: POSTGRES_PASSWORD, value: dev-only-postgres-password }
+            - { name: POSTGRES_BFF_DATABASES, value: 'konnectere_auth,konnectere_admin,konnectere_crm,konnectere_content' }
+          ports: [{ containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: [sh, -c, 'pg_isready -U konnectere'] }
+            periodSeconds: 3
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 768Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d }
+      volumes:
+        - { name: data, emptyDir: {} }
+        - name: init
+          configMap: { name: postgres-init, defaultMode: 0555 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres, namespace: infra }
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: redis, namespace: infra }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: redis } }
+  template:
+    metadata: { labels: { app: redis } }
+    spec:
+      containers:
+        - name: redis
+          image: redis:8.6-alpine
+          ports: [{ containerPort: 6379 }]
+          readinessProbe:
+            exec: { command: [redis-cli, ping] }
+            periodSeconds: 3
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: redis, namespace: infra }
+spec:
+  selector: { app: redis }
+  ports: [{ port: 6379 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: keycloak, namespace: infra }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: keycloak } }
+  template:
+    metadata: { labels: { app: keycloak } }
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.8.2
+          args: [start-dev, --import-realm]
+          env:
+            - { name: KC_BOOTSTRAP_ADMIN_USERNAME, value: admin }
+            - { name: KC_BOOTSTRAP_ADMIN_PASSWORD, value: dev-only-keycloak-admin }
+            - { name: KC_HTTP_PORT, value: '8080' }
+            - { name: KC_HEALTH_ENABLED, value: 'true' }
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: mgmt, containerPort: 9000 }
+          readinessProbe:
+            httpGet: { path: /health/ready, port: mgmt }
+            periodSeconds: 5
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 250m, memory: 768Mi }
+            limits: { memory: 1536Mi }
+          volumeMounts:
+            - { name: realm, mountPath: /opt/keycloak/data/import }
+      volumes:
+        - name: realm
+          configMap: { name: keycloak-realm }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: keycloak, namespace: infra }
+spec:
+  selector: { app: keycloak }
+  ports:
+    - { name: http, port: 8080 }
