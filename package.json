@@ -9,7 +9,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "lint": "pnpm -r lint",
+    "lint": "pnpm -r lint && pnpm lint:scripts",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm test:scripts && pnpm -r test",
     "build": "pnpm -r build",
@@ -19,11 +19,13 @@
     "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm verify:forbidden",
     "release:dry": "semantic-release --dry-run --no-ci",
     "prepare": "husky",
-    "test:scripts": "vitest run --config vitest.config.mjs"
+    "test:scripts": "vitest run --config vitest.config.mjs",
+    "lint:scripts": "eslint scripts"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@josepanz/konnectere-commitlint-config": "workspace:*",
+    "@josepanz/konnectere-eslint-config": "workspace:*",
     "@josepanz/konnectere-prettier-config": "workspace:*",
     "@semantic-release/changelog": "^7.0.0",
     "@semantic-release/exec": "^7.1.0",
@@ -31,6 +33,7 @@
     "@semantic-release/github": "^12.0.11",
     "@semantic-release/gitlab": "^13.3.5",
     "conventional-changelog-conventionalcommits": "^10.4.1",
+    "eslint": "10.17.0",
     "husky": "9.1.7",
     "lint-staged": "17.7.0",
     "prettier": "3.10.2",

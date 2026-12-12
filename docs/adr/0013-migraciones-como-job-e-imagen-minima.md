@@ -47,6 +47,13 @@ en el summary el tamaño de las imágenes frente al baseline.
 reescrito el nombre a `ghcr.io/...:0.0.0`, así que el override no encontraba nada y se desplegaba el tag `0.0.0`. Ahora se
 fija por el nombre completo `ghcr.io/<repo>`.
 
+## Plantilla única
+
+`templates/docker/Dockerfile.bff` es la técnica de imagen mínima de este ADR para todos los BFFs (rootfs aplanado sin
+npm/corepack/yarn, `apk upgrade`, targets `runtime` y `migrate`); los bloques `migrate` se activan igual que el resto
+(`--migrate` o detección). `ARG WITH_FCM` es genérico: sin dependencias opcionales no tiene efecto. Los repos ya no
+necesitan `konnectere:keep` en su Dockerfile.
+
 ## Consecuencias
 
 El runtime ya no puede migrar: quien lo ejecute fuera de k8s/compose debe correr la imagen `-migrate` antes. Los BFFs sin
