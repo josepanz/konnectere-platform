@@ -334,7 +334,9 @@
           "view-realm",
           "view-clients",
           "query-clients",
-          "view-events"
+          "view-events",
+          "manage-realm",
+          "manage-clients"
         ]
       }
     },

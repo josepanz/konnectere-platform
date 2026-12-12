@@ -84,6 +84,21 @@ describe('sync', () => {
     expect(existsSync(join(target, 'scripts', 'mfe', 'bump.mjs'))).toBe(false);
   });
 
+  it('no pisa .agents/rules/architecture.md existente y lo crea si falta', () => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    const file = join(target, '.agents', 'rules', 'architecture.md');
+    mkdirSync(join(target, '.agents', 'rules'), { recursive: true });
+    writeFileSync(file, '# reglas de dominio propias\n');
+    const result = sync({ target, kind: 'bff', name: 'konnectere-crm-bff' });
+    expect(result.kept).toContain('.agents/rules/architecture.md');
+    expect(readFileSync(file, 'utf8')).toBe('# reglas de dominio propias\n');
+    expect(existsSync(join(target, '.agents', 'rules', 'security.md'))).toBe(true);
+
+    const fresh = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    sync({ target: fresh, kind: 'bff', name: 'konnectere-crm-bff' });
+    expect(existsSync(join(fresh, '.agents', 'rules', 'architecture.md'))).toBe(true);
+  });
+
   it('--dry-run no escribe nada', () => {
     const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
     const result = sync({ target, kind: 'lib', dryRun: true });
