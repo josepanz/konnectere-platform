@@ -1,3 +1,10 @@
+## [1.1.0](https://github.com/josepanz/konnectere-platform/compare/v1.0.0...v1.1.0) (2026-12-12)
+
+### Features
+
+* **bff-kit:** estrategias de sesión redis|jwt con SessionStore de lectura y escritura ([1625ee9](https://github.com/josepanz/konnectere-platform/commit/1625ee9079a8ebfa17800c221767084d9a9a5af1))
+* **contracts:** Session incluye provider y authMethod ([b1bd5b8](https://github.com/josepanz/konnectere-platform/commit/b1bd5b81d71bf3b5071fd7c5efab452cfc48ff3e))
+
 ## 1.0.0-dev.1 (2026-12-12)
 
 ### Features
