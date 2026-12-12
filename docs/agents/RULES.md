@@ -41,7 +41,9 @@ Contexto de diseño: `konnectere-platform/docs/architecture.md` y `docs/adr/`.
   (Secure, SameSite=Lax). El token **nunca** llega al browser. Los demás BFFs usan `@konnectere/bff-kit`
   (`SessionModule`, `SessionGuard`, `PermissionsGuard`, `CsrfGuard`...). CSRF: cookie `knx_csrf` + header
   `X-CSRF-Token` en métodos no seguros.
-- Permisos = client roles de Keycloak `<modulo>:<recurso>.<accion>`; superpermiso `platform:admin`.
+- Permisos `<modulo>:<recurso>.<accion>`; superpermiso `platform:admin`. La fuente (claims del IdP, base de datos o
+  ambas) es configurable por proveedor en `konnectere-auth-bff` (ADR 0005, 0009); Keycloak es sólo el ejemplo de dev.
+- Sesión por estrategia `SESSION_STRATEGY=redis|jwt` (ADR 0004); `auth-bff` es agnóstico de proveedor (ADR 0009).
 - Un MFE nunca importa de otro MFE; la UI sale de `@konnectere/ui`.
 
 ## 3. Estructura de un repo
