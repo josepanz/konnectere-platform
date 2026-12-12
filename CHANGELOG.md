@@ -1,4 +1,4 @@
-## [1.1.0-dev.1](https://github.com/josepanz/konnectere-platform/compare/v1.0.0...v1.1.0-dev.1) (2026-12-12)
+## [1.1.0](https://github.com/josepanz/konnectere-platform/compare/v1.0.0...v1.1.0) (2026-12-12)
 
 ### Features
 
