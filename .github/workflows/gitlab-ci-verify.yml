@@ -74,7 +74,14 @@ jobs:
         run: |
           code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${NODE_AUTH_TOKEN}" 'https://npm.pkg.github.com/@josepanz%2Fkonnectere-ui')"
           echo "GitHub Packages (@josepanz/konnectere-ui): HTTP ${code}"
-          [ -z "${PACKAGES_TOKEN_SET:-}" ] || true
+          for t in PACKAGES_TOKEN GITHUB_TOKEN; do
+            case $t in PACKAGES_TOKEN) v="${{ secrets.PACKAGES_TOKEN }}";; *) v="${{ secrets.GITHUB_TOKEN }}";; esac
+            [ -n "$v" ] || { echo "$t vacío"; continue; }
+            for pkg in konnectere-ui konnectere-contracts konnectere-bff-kit; do
+              echo "$t $pkg: $(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $v" "https://npm.pkg.github.com/@josepanz%2F$pkg")"
+            done
+            echo "$t /user: $(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $v" https://api.github.com/user)"
+          done
       - name: Listar y renderizar (--list / --preview)
         working-directory: target
         run: |
