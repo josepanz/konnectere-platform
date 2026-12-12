@@ -36,6 +36,75 @@ function gh(args, input) {
   return { status: res.status, out: `${res.stdout ?? ''}${res.stderr ?? ''}` };
 }
 
+const PLAN_MSG =
+  'El plan actual no permite rulesets en este repo (HTTP 403: requiere GitHub Pro/Team o repo público). No se aplicó nada.';
+
+const firstLine = (out) => out.trim().split('\n')[0];
+
+/** Rulesets existentes del repo por nombre -> id. Devuelve { existing } o { skip, failed } si no se pudo listar. */
+function listExisting(repo) {
+  const list = gh(['api', `repos/${repo}/rulesets`, '--paginate']);
+  if (list.status === 0)
+    return { existing: new Map(JSON.parse(list.out).map((r) => [r.name, r.id])) };
+  if (classifyError(list.out) === 'plan') {
+    console.log(`  ${PLAN_MSG}`);
+    return { skip: true, failed: 0 };
+  }
+  console.log(`  ERROR listando rulesets: ${firstLine(list.out)}`);
+  return { skip: true, failed: 1 };
+}
+
+function printDryRun(repo, ruleset, id) {
+  const { method, path } = requestFor(repo, id);
+  console.log(
+    `  [dry-run] ${method} ${path}  (${ruleset.name}, ${ruleset.conditions.ref_name.include.join(',')})`,
+  );
+}
+
+const requestFor = (repo, id) => ({
+  method: id ? 'PUT' : 'POST',
+  path: id ? `repos/${repo}/rulesets/${id}` : `repos/${repo}/rulesets`,
+});
+
+/** Crea o actualiza un ruleset. Devuelve 'ok' | 'failed' | 'plan' (el plan no los permite: se corta el repo). */
+function applyRuleset(repo, ruleset, id) {
+  const { method, path } = requestFor(repo, id);
+  const res = gh(['api', '-X', method, path, '--input', '-'], JSON.stringify(ruleset));
+  if (res.status === 0) {
+    console.log(`  ok: ${ruleset.name} (${id ? 'actualizado' : 'creado'})`);
+    return 'ok';
+  }
+  if (classifyError(res.out) === 'plan') {
+    console.log('  El plan actual no permite rulesets en este repo (HTTP 403). No se aplicó nada.');
+    return 'plan';
+  }
+  console.log(`  ERROR ${ruleset.name}: ${firstLine(res.out)}`);
+  return 'failed';
+}
+
+/** Aplica todos los rulesets a un repo. Devuelve la cantidad de fallos. */
+function processRepo(repo, rulesets, dryRun) {
+  console.log(`== ${repo}`);
+  let existing = new Map();
+  if (!dryRun) {
+    const listed = listExisting(repo);
+    if (listed.skip) return listed.failed;
+    existing = listed.existing;
+  }
+  let failures = 0;
+  for (const ruleset of rulesets) {
+    const id = existing.get(ruleset.name);
+    if (dryRun) {
+      printDryRun(repo, ruleset, id);
+      continue;
+    }
+    const result = applyRuleset(repo, ruleset, id);
+    if (result === 'plan') break;
+    if (result === 'failed') failures += 1;
+  }
+  return failures;
+}
+
 function main() {
   const argv = process.argv.slice(2);
   const dryRun = argv.includes('--dry-run');
@@ -48,48 +117,7 @@ function main() {
     process.exit(2);
   }
   const rulesets = loadRulesets();
-  let failures = 0;
-  for (const repo of repos) {
-    console.log(`== ${repo}`);
-    let existing = new Map();
-    if (!dryRun) {
-      const list = gh(['api', `repos/${repo}/rulesets`, '--paginate']);
-      if (list.status !== 0) {
-        if (classifyError(list.out) === 'plan') {
-          console.log(
-            '  El plan actual no permite rulesets en este repo (HTTP 403: requiere GitHub Pro/Team o repo público). No se aplicó nada.',
-          );
-          continue;
-        }
-        failures += 1;
-        console.log(`  ERROR listando rulesets: ${list.out.trim().split('\n')[0]}`);
-        continue;
-      }
-      existing = new Map(JSON.parse(list.out).map((r) => [r.name, r.id]));
-    }
-    for (const ruleset of rulesets) {
-      const id = existing.get(ruleset.name);
-      const method = id ? 'PUT' : 'POST';
-      const path = id ? `repos/${repo}/rulesets/${id}` : `repos/${repo}/rulesets`;
-      if (dryRun) {
-        console.log(
-          `  [dry-run] ${method} ${path}  (${ruleset.name}, ${ruleset.conditions.ref_name.include.join(',')})`,
-        );
-        continue;
-      }
-      const res = gh(['api', '-X', method, path, '--input', '-'], JSON.stringify(ruleset));
-      if (res.status === 0) console.log(`  ok: ${ruleset.name} (${id ? 'actualizado' : 'creado'})`);
-      else if (classifyError(res.out) === 'plan') {
-        console.log(
-          '  El plan actual no permite rulesets en este repo (HTTP 403). No se aplicó nada.',
-        );
-        break;
-      } else {
-        failures += 1;
-        console.log(`  ERROR ${ruleset.name}: ${res.out.trim().split('\n')[0]}`);
-      }
-    }
-  }
+  const failures = repos.reduce((sum, repo) => sum + processRepo(repo, rulesets, dryRun), 0);
   if (failures > 0) process.exit(1);
 }
 

@@ -227,6 +227,26 @@ describe('migrate (opt-in, ADR 0013)', () => {
     expect(applyConditionals(input, { migrate: true })).toBe('a\n  b\nc\n');
     expect(applyConditionals(input, { migrate: false })).toBe('a\nc\n');
   });
+
+  it('applyConditionals resuelve bloques Markdown (con la línea en blanco previa)', () => {
+    const input = 'a\n\n<!-- konnectere:if mfe -->\nb\n\n<!-- konnectere:end -->\nc\n';
+    expect(applyConditionals(input, { mfe: true })).toBe('a\nb\nc\n');
+    expect(applyConditionals(input, { mfe: false })).toBe('a\nc\n');
+  });
+
+  it('applyConditionals deja intactos los bloques sin cerrar o con condición desconocida', () => {
+    const open = 'a\n<!-- konnectere:if mfe -->\nb\n';
+    const unknown = 'a\n<!-- konnectere:if otra -->\nb\n<!-- konnectere:end -->\n';
+    expect(applyConditionals(open, { mfe: false })).toBe(open);
+    expect(applyConditionals(unknown, {})).toBe(unknown);
+  });
+
+  it('applyConditionals resuelve varios bloques YAML con condiciones distintas', () => {
+    const input =
+      '# konnectere:if mfe\nx\n# konnectere:end\n# konnectere:if migrate\ny\n# konnectere:end\nz\n';
+    expect(applyConditionals(input, { mfe: true, migrate: false })).toBe('x\nz\n');
+    expect(applyConditionals(input, { mfe: false, migrate: true })).toBe('y\nz\n');
+  });
 });
 
 describe('módulo del BFF (health /api/<modulo>/v1)', () => {
