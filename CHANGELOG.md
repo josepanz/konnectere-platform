@@ -1,3 +1,17 @@
+## [1.5.0-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.4.1...v1.5.0-next.1) (2026-12-12)
+
+### Features
+
+* **eslint-config:** SonarJS y límites de complejidad y tamaño (SOLID, KISS, DRY) ([a2cba61](https://github.com/josepanz/konnectere-platform/commit/a2cba61e5b3572d9ba2f1cde496772bfda7ff1f5))
+* **templates:** job security en CI con gitleaks, Trivy, jscpd y toggles por visibilidad ([77ba4fd](https://github.com/josepanz/konnectere-platform/commit/77ba4fdafe85eb90a2b0c87301a959c7d4718f17))
+
+### Bug Fixes
+
+* **contracts:** evitar regex de tiempo superlineal al unir URL base y ruta ([9e37e1d](https://github.com/josepanz/konnectere-platform/commit/9e37e1dd774d09556ce6cea32cebec8d36b3cf87))
+* **templates:** el patch web declara su securityContext (hallazgo KSV-0014 de Trivy) ([19249ed](https://github.com/josepanz/konnectere-platform/commit/19249edfc065b2f577b26503eeb5fdfe27baaf81))
+* **templates:** el sync respeta el módulo del BFF y falla si no puede inferirlo ([596e52b](https://github.com/josepanz/konnectere-platform/commit/596e52b5dc5f331d97f49245fcf9a1d050622b37))
+* **templates:** fija la versión de Trivy y limita la severidad del SARIF ([fde5adc](https://github.com/josepanz/konnectere-platform/commit/fde5adcb0c1310e5c60f71a41bbf494c63bcd022))
+
 ## [1.5.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.4.1...v1.5.0-beta.1) (2026-12-12)
 
 ### Features
