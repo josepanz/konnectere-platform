@@ -16,7 +16,25 @@
         "composite": true,
         "composites": {
           "client": {
-            "platform": ["platform:admin"]
+            "platform": [
+              "platform:admin"
+            ]
+          }
+        }
+      },
+      {
+        "name": "content-manager",
+        "description": "Gestiona plantillas, mensajes y notificaciones del servicio de contenido",
+        "composite": true,
+        "composites": {
+          "client": {
+            "content": [
+              "content:templates.read",
+              "content:templates.write",
+              "content:messages.read",
+              "content:messages.read-content",
+              "content:notifications.send"
+            ]
           }
         }
       },
@@ -42,7 +60,10 @@
         "composite": true,
         "composites": {
           "client": {
-            "crm": ["crm:contacts.read", "crm:deals.read"]
+            "crm": [
+              "crm:contacts.read",
+              "crm:deals.read"
+            ]
           }
         }
       }
@@ -91,6 +112,33 @@
         {
           "name": "admin:audit.read",
           "description": "Permiso admin:audit.read",
+          "clientRole": true
+        }
+      ],
+      "content": [
+        {
+          "name": "content:templates.read",
+          "description": "Permiso content:templates.read",
+          "clientRole": true
+        },
+        {
+          "name": "content:templates.write",
+          "description": "Permiso content:templates.write",
+          "clientRole": true
+        },
+        {
+          "name": "content:messages.read",
+          "description": "Permiso content:messages.read",
+          "clientRole": true
+        },
+        {
+          "name": "content:messages.read-content",
+          "description": "Permiso content:messages.read-content",
+          "clientRole": true
+        },
+        {
+          "name": "content:notifications.send",
+          "description": "Permiso content:notifications.send",
           "clientRole": true
         }
       ],
@@ -149,6 +197,14 @@
       "publicClient": false
     },
     {
+      "clientId": "content",
+      "name": "Permisos del módulo content",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false
+    },
+    {
       "clientId": "crm",
       "name": "Permisos del módulo crm",
       "enabled": true,
@@ -169,8 +225,14 @@
       "serviceAccountsEnabled": false,
       "fullScopeAllowed": true,
       "rootUrl": "http://localhost:3001",
-      "redirectUris": ["http://localhost:5173/*", "http://localhost:3001/*"],
-      "webOrigins": ["http://localhost:5173", "http://localhost:3001"],
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "http://localhost:3001/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173",
+        "http://localhost:3001"
+      ],
       "attributes": {
         "post.logout.redirect.uris": "http://localhost:5173/*",
         "pkce.code.challenge.method": "S256"
@@ -194,7 +256,7 @@
       "email": "demo.admin@example.test",
       "emailVerified": true,
       "firstName": "Demo",
-      "lastName": "Admin (DEV)",
+      "lastName": "Admin",
       "credentials": [
         {
           "type": "password",
@@ -202,7 +264,9 @@
           "temporary": false
         }
       ],
-      "realmRoles": ["platform-admin"]
+      "realmRoles": [
+        "platform-admin"
+      ]
     },
     {
       "username": "demo.viewer",
@@ -210,7 +274,7 @@
       "email": "demo.viewer@example.test",
       "emailVerified": true,
       "firstName": "Demo",
-      "lastName": "Viewer (DEV)",
+      "lastName": "Viewer",
       "credentials": [
         {
           "type": "password",
@@ -218,7 +282,9 @@
           "temporary": false
         }
       ],
-      "realmRoles": ["crm-viewer"]
+      "realmRoles": [
+        "crm-viewer"
+      ]
     }
   ]
 }
