@@ -143,6 +143,9 @@ jobs:
           set -euo pipefail
           ver() { grep "^$1=" versions.env | cut -d= -f2; }
           D="bash platform/scripts/k8s-verify/deploy-repo.sh"
+          # Trazas de pods y eventos durante todo el deploy (los pods de un Job fallido desaparecen); se vuelcan en Diagnóstico.
+          (kubectl -n "$NS" get pods -w -o wide >/tmp/pods-watch.log 2>&1 &)
+          (kubectl -n "$NS" get events -w >/tmp/events-watch.log 2>&1 &)
           for r in konnectere-content konnectere-auth-bff konnectere-admin-bff konnectere-crm-bff konnectere-shell; do
             if [ -f "repos/$r/k8s/components/migrate/job-migrate.yaml" ]; then
               # Primera pasada: crea el Job. Segunda: el deploy.yml lo borra, lo recrea y espera Complete (spec.template es inmutable).
@@ -253,6 +256,8 @@ jobs:
       - name: Diagnóstico
         if: failure()
         run: |
+          echo '--- pods (watch) ---'; cat /tmp/pods-watch.log || true
+          echo '--- eventos (watch) ---'; cat /tmp/events-watch.log || true
           kubectl get pods -A -o wide || true
           kubectl -n "${NS:-default}" describe pods | tail -150 || true
           for p in $(kubectl -n "${NS:-default}" get pod -o name); do echo "=== $p"; kubectl -n "$NS" logs "$p" --all-containers --tail=60 || true; done
