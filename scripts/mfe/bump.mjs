@@ -16,6 +16,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { planBump, replaceDependency } from './lib.mjs';
 
+const PACKAGE_JSON = 'package.json';
 const log = (msg) => console.log(`[mfe-bump] ${msg}`);
 
 function sh(cmd, args, opts = {}) {
@@ -119,7 +120,7 @@ async function waitForChecks(repo, sha, { timeoutMs = 25 * 60_000, pollMs = 30_0
 function prepareBranch({ plan, branch, pushOptions }) {
   sh('git', ['fetch', '--quiet', 'origin', plan.target]);
   sh('git', ['checkout', '--quiet', '-B', branch, `origin/${plan.target}`]);
-  const source = readFileSync('package.json', 'utf8');
+  const source = readFileSync(PACKAGE_JSON, 'utf8');
   const replaced = replaceDependency(source, plan.alias, plan.spec);
   if (!replaced.found) {
     throw new Error(
@@ -132,7 +133,7 @@ function prepareBranch({ plan, branch, pushOptions }) {
     return null;
   }
   log(`${plan.alias}: ${replaced.previous} -> ${plan.spec}`);
-  writeFileSync('package.json', replaced.text);
+  writeFileSync(PACKAGE_JSON, replaced.text);
   sh('pnpm', ['install', '--lockfile-only', '--ignore-scripts']);
 
   const changed = sh('git', ['status', '--porcelain'])
@@ -143,7 +144,7 @@ function prepareBranch({ plan, branch, pushOptions }) {
   if (changed.join(',') !== 'package.json,pnpm-lock.yaml') {
     throw new Error(`el bump tocó archivos inesperados: ${changed.join(', ')}`);
   }
-  sh('git', ['add', 'package.json', 'pnpm-lock.yaml']);
+  sh('git', ['add', PACKAGE_JSON, 'pnpm-lock.yaml']);
   sh('git', ['commit', '--quiet', '--no-verify', '-m', plan.title]);
   sh('git', ['push', '--quiet', '--force', ...pushOptions, 'origin', `HEAD:refs/heads/${branch}`]);
   return { sha: sh('git', ['rev-parse', 'HEAD']).stdout.trim(), previous: replaced.previous };

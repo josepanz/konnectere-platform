@@ -327,3 +327,54 @@ describe('seguridad en CI (ADR 0014)', () => {
     );
   });
 });
+
+describe('endurecimiento de plantillas', () => {
+  const synced = (opts) => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    sync({ target, name: 'konnectere-x', module: 'x', ...opts });
+    return (file) => readFileSync(join(target, file), 'utf8');
+  };
+
+  it('el Dockerfile del BFF no lleva npm, corepack ni yarn en el runtime y aplica apk upgrade', () => {
+    const runtime = synced({ kind: 'bff' })('Dockerfile').split('AS runtime')[1];
+    expect(runtime).toContain('apk upgrade --no-cache');
+    expect(runtime).toMatch(/rm -rf \/usr\/local\/lib\/node_modules .*\/usr\/local\/bin\/npm/);
+    expect(runtime).toContain('/usr/local/bin/corepack');
+    expect(runtime).toContain('/usr/local/bin/yarn');
+  });
+
+  it('el Dockerfile web aplica apk upgrade como root y vuelve a USER 101', () => {
+    const runtime = synced({ kind: 'web' })('Dockerfile').split('AS runtime')[1];
+    expect(runtime.indexOf('USER root')).toBeLessThan(runtime.indexOf('apk upgrade --no-cache'));
+    expect(runtime.trimEnd().split('\n').includes('USER 101')).toBe(true);
+    expect(runtime.lastIndexOf('USER 101')).toBeGreaterThan(runtime.indexOf('apk upgrade'));
+  });
+
+  it('GitLab: build:remote y dist-remote sólo con --mfe; check de tamaño siempre', () => {
+    const mfe = synced({ kind: 'lib', mfe: true })('.gitlab-ci.yml');
+    const plain = synced({ kind: 'lib' })('.gitlab-ci.yml');
+    expect(mfe).toContain('- pnpm build:remote');
+    expect(mfe).toContain('- dist-remote/');
+    expect(plain).not.toContain('build:remote');
+    expect(plain).not.toContain('dist-remote');
+    for (const text of [mfe, plain]) {
+      expect(text).toContain('node scripts/check-bundle-size.mjs');
+      expect(text).not.toContain('konnectere:');
+    }
+  });
+
+  it('GitHub: build remoto en el CI sólo con --mfe (lib y web)', () => {
+    for (const kind of ['lib', 'web']) {
+      expect(synced({ kind, mfe: true })('.github/workflows/ci.yml')).toContain(
+        'pnpm build:remote',
+      );
+      expect(synced({ kind })('.github/workflows/ci.yml')).not.toContain('build:remote');
+    }
+  });
+
+  it('GitLab sin migrate: TARGET_ARGS queda vacío y el build no recibe --target', () => {
+    const text = synced({ kind: 'bff', migrate: false })('.gitlab-ci.yml');
+    expect(text).toContain('TARGET_ARGS=""');
+    expect(text).not.toContain('--target');
+  });
+});

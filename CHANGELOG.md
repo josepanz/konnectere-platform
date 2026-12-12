@@ -1,3 +1,9 @@
+## [1.5.1-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.5.0...v1.5.1-beta.1) (2026-12-12)
+
+### Bug Fixes
+
+* **templates:** endurece imágenes (sin npm, apk upgrade), scripts y CI de GitLab para MFE ([89eb455](https://github.com/josepanz/konnectere-platform/commit/89eb455c42f9eac16c5651f565f2bf37edbe6f40))
+
 ## [1.5.0](https://github.com/josepanz/konnectere-platform/compare/v1.4.1...v1.5.0) (2026-12-12)
 
 ### Features

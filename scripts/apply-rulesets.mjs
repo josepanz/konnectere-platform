@@ -31,6 +31,7 @@ export function classifyError(output) {
 }
 
 function gh(args, input) {
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- herramienta de CLI de desarrollo/CI (gh): se resuelve por PATH a propósito (runner o equipo del dev), no se ejecuta entrada externa
   const res = spawnSync('gh', args, { encoding: 'utf8', input });
   return { status: res.status, out: `${res.stdout ?? ''}${res.stderr ?? ''}` };
 }
