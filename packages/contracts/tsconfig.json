@@ -1,0 +1,5 @@
+{
+  "extends": "@josepanz/konnectere-tsconfig/base.json",
+  "compilerOptions": { "lib": ["ES2023", "DOM"], "rootDir": ".", "noEmit": true, "types": [] },
+  "include": ["src", "vitest.config.ts", "eslint.config.js"]
+}

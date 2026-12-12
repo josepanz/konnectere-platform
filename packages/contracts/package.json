@@ -1,0 +1,50 @@
+{
+  "name": "@josepanz/konnectere-contracts",
+  "version": "0.0.0",
+  "description": "Contrato KonnectereModule, tipos de sesión/permisos, cliente HTTP y errores RFC 9457",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --coverage",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "react-router": "^8.5.0"
+  },
+  "devDependencies": {
+    "@josepanz/konnectere-eslint-config": "workspace:*",
+    "@josepanz/konnectere-tsconfig": "workspace:*",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "react-router": "8.5.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josepanz/konnectere-platform.git",
+    "directory": "packages/contracts"
+  }
+}
