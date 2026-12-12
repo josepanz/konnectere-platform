@@ -196,7 +196,7 @@ function personalize(
   if (relPath.startsWith('k8s')) {
     if (name) {
       out = out
-        .replace(/(?<=name: )app(?=[-\s},]|$)/gm, name)
+        .replace(/(?<=[nN]ame: )app(?=[-\s},]|$)/gm, name)
         .replace(/(?<=image: )app(-migrate)?$/gm, (_m, suffix) => `${name}${suffix ?? ''}`)
         .replace(/ghcr\.io\/josepanz\/app\b/g, `ghcr.io/josepanz/${name}`);
     }

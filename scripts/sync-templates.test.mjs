@@ -15,7 +15,8 @@ const dests = (kind, flags) => planFor(kind, flags).map(([, to]) => to);
 
 describe('planFor', () => {
   it('todos los tipos reciben .gitlab/ci/extensions.yml (el glob del include no puede quedar vacío)', () => {
-    for (const kind of ['lib', 'web', 'bff']) expect(dests(kind)).toContain('.gitlab/ci/extensions.yml');
+    for (const kind of ['lib', 'web', 'bff'])
+      expect(dests(kind)).toContain('.gitlab/ci/extensions.yml');
   });
 
   it('todos los tipos reciben dependabot y su auto-merge', () => {
@@ -93,6 +94,16 @@ describe('sync', () => {
     expect(existsSync(join(target, '.github', 'workflows', 'mfe-notify.yml'))).toBe(true);
     expect(existsSync(join(target, '.github', 'dependabot.yml'))).toBe(true);
     expect(existsSync(join(target, 'scripts', 'mfe', 'bump.mjs'))).toBe(false);
+  });
+
+  it('k8s: el Deployment y el Job de migración usan el ServiceAccount del repo (no `app`)', () => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    sync({ target, kind: 'bff', name: 'konnectere-crm-bff', migrate: true });
+    for (const f of ['k8s/base/deployment.yaml', 'k8s/components/migrate/job-migrate.yaml']) {
+      const text = readFileSync(join(target, f), 'utf8');
+      expect(text).toContain('serviceAccountName: konnectere-crm-bff');
+      expect(text).not.toMatch(/serviceAccountName: app\b/);
+    }
   });
 
   it('no pisa .agents/rules/architecture.md existente y lo crea si falta', () => {
