@@ -82,6 +82,15 @@ jobs:
       - uses: helm/kind-action@v1.15.2
         with:
           cluster_name: konnectere
+          config: platform/compose/k8s/kind-config.yaml
+          wait: 0s
+      - name: Calico (CNI con NetworkPolicy)
+        run: |
+          kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.33.1/manifests/calico.yaml
+          kubectl -n kube-system rollout status daemonset/calico-node --timeout=240s
+          kubectl -n kube-system rollout status deployment/calico-kube-controllers --timeout=240s
+          kubectl wait --for=condition=Ready nodes --all --timeout=240s
+          kubectl -n kube-system rollout status deployment/coredns --timeout=240s
       - name: Versión de cada imagen y comprobación en ghcr
         run: |
           echo "$PACKAGES_TOKEN" | docker login ghcr.io -u josepanz --password-stdin
@@ -272,7 +281,7 @@ jobs:
           echo "crm pod ip=$ip"
           kubectl -n "$NS" exec smoke -- curl -sS --max-time 6 "http://$ip:3000/api/crm/v1/health" || echo "pod IP directo: FALLA"
           kubectl -n "$NS" exec smoke -- nslookup konnectere-crm-bff || true
-          kubectl -n kube-system logs ds/kindnet --tail=40 || true
+          kubectl -n kube-system logs ds/calico-node --tail=30 || true
           try() { echo "--- $1"; kubectl -n "$NS" exec smoke -- curl -sS -o /dev/null -w '%{http_code}\n' --max-time 6 "http://$ip:3000/api/crm/v1/health" || echo FALLA; }
           kubectl -n "$NS" get networkpolicy konnectere-crm-bff -o yaml > /tmp/np-crm.yaml
           kubectl -n "$NS" delete networkpolicy konnectere-crm-bff; sleep 3; try "sin NetworkPolicy"
