@@ -65,9 +65,11 @@ jobs:
           fi
           cp ../rendered/.gitlab-ci.yml .gitlab-ci.yml
           mkdir -p .gitlab/ci
-          cp -n ../rendered/.gitlab/ci/*.yml .gitlab/ci/ || true
           for f in ../rendered/.gitlab/ci/*.yml; do cp "$f" ".gitlab/ci/$(basename "$f")"; done
           git status --short
+          # gitlab-ci-local expande el glob del include sólo con archivos versionados: se confirma localmente (no se publica).
+          git add -A
+          git -c user.name=verify -c user.email=verify@example.invalid commit -qm 'chore: plantilla de GitLab a verificar'
       - name: Listar y renderizar (--list / --preview)
         working-directory: target
         run: |
