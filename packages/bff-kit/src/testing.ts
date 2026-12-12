@@ -16,6 +16,8 @@ export function contextFor(
 export const baseSession = {
   sid: 'sid-aaaaaaaaaaaaaaaa',
   userId: 'u1',
+  provider: 'test',
+  authMethod: 'oidc',
   username: 'demo',
   roles: [],
   permissions: ['crm:contacts.read'],

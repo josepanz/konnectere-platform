@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CsrfGuard } from './csrf.guard.js';
 import { PERMISSIONS_KEY, PermissionsGuard, RequirePermissions } from './permissions.guard.js';
 import { SessionGuard } from './session.guard.js';
-import { type RedisLike, SessionStore } from './session.store.js';
+import { type RedisLike, RedisSessionStore } from './session.store.js';
 import { baseSession, contextFor } from './testing.js';
 import type { RequestLike } from './types.js';
 
@@ -14,7 +14,7 @@ function makeSessionGuard(stored: unknown, reflector = new Reflector()) {
   const redis: RedisLike = {
     get: vi.fn().mockResolvedValue(stored === null ? null : JSON.stringify(stored)),
   };
-  const store = new SessionStore(redis, {});
+  const store = new RedisSessionStore(redis, {});
   return { guard: new SessionGuard(store, reflector, {}), redis };
 }
 
