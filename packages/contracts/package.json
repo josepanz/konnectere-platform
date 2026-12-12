@@ -1,6 +1,6 @@
 {
   "name": "@josepanz/konnectere-contracts",
-  "version": "1.5.1-beta.1",
+  "version": "1.5.1-next.1",
   "description": "Contrato KonnectereModule, tipos de sesión/permisos, cliente HTTP y errores RFC 9457",
   "license": "MIT",
   "type": "module",
