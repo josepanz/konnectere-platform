@@ -8,8 +8,9 @@ deciders: José Panza
 
 ## Contexto y problema
 
-La organización `konnectere` de GitHub pertenece a otra persona. GitHub Packages exige que el scope npm sea
-igual al owner del repositorio.
+Los paquetes son **privados** y viven en GitHub Packages del usuario (no se publican en npm público). GitHub Packages
+exige que el scope npm sea igual al owner del repositorio (`josepanz`), pero el código debe importar un nombre propio
+de la plataforma (`@konnectere/*`) sin acoplarse a ese scope.
 
 ## Decisión
 
@@ -30,5 +31,6 @@ igual al owner del repositorio.
 
 ## Consecuencias
 
-- El código no depende del scope real; migrar a otra org sólo cambia los alias.
+- El código no depende del scope real de publicación; migrar a otra cuenta u org sólo cambia los alias.
+- Konnectere **no es una librería npm pública**: sin token con `read:packages` no se puede instalar.
 - Los paquetes son privados: todo consumo requiere token.

@@ -17,8 +17,8 @@ propio BFF NestJS. Este repo es la base común del ecosistema.
 
 ## Mapa del ecosistema
 
-| Repo                                                                 | Rol                                                                                      |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Repo                                                                     | Rol                                                                                      |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
 | [konnectere-platform](https://github.com/josepanz/konnectere-platform)   | Contratos, configs compartidas, plantillas, compose, ADRs, reglas de agentes (este repo) |
 | [konnectere-ui](https://github.com/josepanz/konnectere-ui)               | Design system (Tailwind 4, Radix, Storybook)                                             |
 | [konnectere-shell](https://github.com/josepanz/konnectere-shell)         | Host React que compone los MFEs                                                          |
@@ -33,17 +33,17 @@ Arquitectura completa: [ARCHITECTURE.md](./ARCHITECTURE.md) · decisiones: [docs
 
 ## Contenido de este repo
 
-| Ruta                                                     | Contenido                                                                                                                                 |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/contracts`                                     | `@josepanz/konnectere-contracts`: `KonnectereModule`, `defineModule`, permisos, `HttpClient`, `EventBus`, registro de remotes, problem+json   |
+| Ruta                                                     | Contenido                                                                                                                                   |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/contracts`                                     | `@josepanz/konnectere-contracts`: `KonnectereModule`, `defineModule`, permisos, `HttpClient`, `EventBus`, registro de remotes, problem+json |
 | `packages/bff-kit`                                       | `@josepanz/konnectere-bff-kit`: `SessionModule`, `SessionGuard`, `@RequirePermissions`, `CsrfGuard`, `X-Request-Id`, `ProblemDetailsFilter` |
-| `packages/eslint-config`                                 | Presets flat `base`, `react`, `nest`                                                                                                      |
-| `packages/tsconfig`                                      | `base.json`, `react-lib.json`, `react-app.json`, `nest.json`                                                                              |
-| `packages/prettier-config`, `packages/commitlint-config` | Formato y conventional commits                                                                                                            |
-| `templates/`                                             | Workflows GitHub, `.gitlab-ci.yml`, Dockerfiles, nginx, k8s (kustomize), docs, reglas de agentes                                          |
-| `scripts/sync-templates.mjs`                             | Copia las plantillas en otro repo                                                                                                         |
+| `packages/eslint-config`                                 | Presets flat `base`, `react`, `nest`                                                                                                        |
+| `packages/tsconfig`                                      | `base.json`, `react-lib.json`, `react-app.json`, `nest.json`                                                                                |
+| `packages/prettier-config`, `packages/commitlint-config` | Formato y conventional commits                                                                                                              |
+| `templates/`                                             | Workflows GitHub, `.gitlab-ci.yml`, Dockerfiles, nginx, k8s (kustomize), docs, reglas de agentes                                            |
+| `scripts/sync-templates.mjs`                             | Copia las plantillas en otro repo                                                                                                           |
 | `compose/`                                               | Postgres 18, Redis 8, Keycloak con realm `konnectere`, Mailpit                                                                              |
-| `docs/agents/RULES.md`                                   | Reglas canónicas para quien implemente los demás repos                                                                                    |
+| `docs/agents/RULES.md`                                   | Reglas canónicas para quien implemente los demás repos                                                                                      |
 
 ## Quick start
 
@@ -68,8 +68,8 @@ docker compose -f compose/docker-compose.yml up -d     # profiles: infra | idp |
 
 ## Consumir los paquetes
 
-Los paquetes se publican en GitHub Packages con scope `@josepanz` (la org `konnectere` de GitHub no es propia, y GitHub
-exige scope = owner). Se consumen con un **alias pnpm** para que el código importe `@konnectere/*` ([ADR 0006](./docs/adr/0006-scope-npm-alias.md)).
+Los paquetes son **privados** (GitHub Packages del usuario; **no es una librería npm pública**). Se publican con scope
+`@josepanz` porque GitHub exige scope = owner. Se consumen con un **alias pnpm** para que el código importe `@konnectere/*` ([ADR 0006](./docs/adr/0006-scope-npm-alias.md)).
 
 `.npmrc` del repo consumidor:
 

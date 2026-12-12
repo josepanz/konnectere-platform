@@ -7,7 +7,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { hasPermission, type Permission, type PermissionMode } from '@josepanz/konnectere-contracts';
+import {
+  hasPermission,
+  type Permission,
+  type PermissionMode,
+} from '@josepanz/konnectere-contracts';
 import type { RequestLike } from './types.js';
 
 export const PERMISSIONS_KEY = 'konnectere:permissions';
