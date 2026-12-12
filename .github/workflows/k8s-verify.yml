@@ -262,6 +262,17 @@ jobs:
           auth="$(curl -sS -b $jar -o /tmp/admin.json -w '%{http_code}' http://localhost:3002/api/admin/v1/settings)"
           echo "admin /settings sin sesión: $anon, con sesión: $auth"; cat /tmp/admin.json; echo
           [ "$anon" = 401 ] && [ "$auth" = 200 ]
+      - name: Diagnóstico de red (sólo si falla)
+        if: failure()
+        continue-on-error: true
+        run: |
+          kubectl -n "$NS" get pod -o wide --show-labels || true
+          kubectl -n "$NS" get networkpolicy -o yaml | head -150 || true
+          ip="$(kubectl -n "$NS" get pod -l app.kubernetes.io/name=konnectere-crm-bff -o jsonpath='{.items[0].status.podIP}')"
+          echo "crm pod ip=$ip"
+          kubectl -n "$NS" exec smoke -- curl -sS --max-time 6 "http://$ip:3000/api/crm/v1/health" || echo "pod IP directo: FALLA"
+          kubectl -n "$NS" exec smoke -- nslookup konnectere-crm-bff || true
+          kubectl -n kube-system logs ds/kindnet --tail=40 || true
       - name: Diagnóstico
         if: failure()
         run: |
