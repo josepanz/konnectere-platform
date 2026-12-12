@@ -118,3 +118,33 @@ describe('sync', () => {
     expect(existsSync(join(target, '.github'))).toBe(false);
   });
 });
+
+describe('CONTRIBUTING condicional', () => {
+  const contributing = (opts) => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    sync({ target, name: 'konnectere-x', ...opts });
+    return readFileSync(join(target, 'CONTRIBUTING.md'), 'utf8');
+  };
+
+  it('--mfe incluye la sección de propagación de un MFE', () => {
+    const text = contributing({ kind: 'lib', mfe: true });
+    expect(text).toContain('## Propagación de un MFE al shell');
+    expect(text).not.toContain('## Propagación de MFEs al shell');
+    expect(text).not.toContain('konnectere:');
+  });
+
+  it('el shell recibe una sección corta propia', () => {
+    const text = contributing({ kind: 'web', shell: true });
+    expect(text).toContain('## Propagación de MFEs al shell');
+    expect(text).toContain('pnpm mfe:add');
+    expect(text).not.toContain('## Propagación de un MFE al shell');
+    expect(text).not.toContain('konnectere:');
+  });
+
+  it('sin --mfe ni --shell no hay sección de propagación', () => {
+    const text = contributing({ kind: 'bff' });
+    expect(text).not.toContain('Propagación');
+    expect(text).not.toContain('konnectere:');
+    expect(text.endsWith('plantilla).\n')).toBe(true);
+  });
+});

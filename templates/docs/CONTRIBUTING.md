@@ -64,8 +64,23 @@ El paso de publicación reintenta con backoff exponencial (`scripts/publish-with
 - Sin secretos ni credenciales en el código.
 - Descripción del PR completa (usar la plantilla).
 
+<!-- konnectere:if mfe -->
+
 ## Propagación de un MFE al shell
 
 Si el repo es un MFE, escribí `[auto-merge]` o `[mr]` (o `[pr]`) en el título, la descripción del PR o un commit para que la
 versión que publique el merge se instale en el shell; `[skip]` o `[no-install]` lo anula. Sin palabra clave no se toca el
 shell. En producción (`master`) `[auto-merge]` pasa a `[mr]`. Los canales son `beta` (develop), `next` (qa) y `latest` (master).
+
+<!-- konnectere:end -->
+<!-- konnectere:if shell -->
+
+## Propagación de MFEs al shell
+
+El shell **recibe** los bumps de los MFEs: el workflow `mfe-bump` instala la versión publicada (alias `@konnectere/<id>-web`)
+y abre un PR hacia la rama del canal (`develop` = `beta`, `qa` = `next`, `master` = `latest`). Lo piden los MFEs con las
+palabras clave `[auto-merge]` o `[mr]`/`[pr]` en su PR, descripción o commit; `[skip]` o `[no-install]` lo anula. No uses esas
+palabras en commits del shell. Alta, baja y listado de MFEs a mano: `pnpm mfe:add`, `pnpm mfe:remove`, `pnpm mfe:list`
+y `pnpm mfe:sync-channel`.
+
+<!-- konnectere:end -->
