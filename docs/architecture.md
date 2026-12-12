@@ -13,8 +13,9 @@ flowchart LR
   Ingress -->|"/api/auth/v1"| AuthBff["auth-bff"]
   Ingress -->|"/api/admin/v1"| AdminBff["admin-bff"]
   Ingress -->|"/api/crm/v1"| CrmBff["crm-bff"]
+  Ingress -->|"/api/content/v1 (SSE)"| ContentSvc["content<br/>(centro de notificaciones + API M2M)"]
 
-  Shell -. "import build-time (npm)<br/>o Module Federation opcional" .-> Mfes["auth-web · admin-web · crm-web<br/>(MFEs, contrato KonnectereModule)"]
+  Shell -. "import build-time (npm)<br/>o Module Federation opcional" .-> Mfes["auth-web · admin-web · crm-web · content-web<br/>(MFEs, contrato KonnectereModule)"]
   Mfes -. "usa" .-> UI["konnectere-ui<br/>(design system)"]
 
   AuthBff -->|"OIDC (code + PKCE) o login local"| Idp[("Proveedores de identidad<br/>(Keycloak, Auth0, Google, Entra ID… / usuarios propios)")]
@@ -22,6 +23,11 @@ flowchart LR
   AdminBff -->|"lee sesión (redis) o descifra cookie (jwt)"| Redis
   CrmBff -->|"lee sesión (redis) o descifra cookie (jwt)"| Redis
   AdminBff -->|"Admin API del IdP (si aplica)"| Idp
+  ContentSvc -->|"lee sesión"| Redis
+  ContentSvc --> PgContent[("Postgres<br/>konnectere_content")]
+  CrmBff -. "M2M /internal (X-Api-Key)" .-> ContentSvc
+  AdminBff -. "M2M /internal (X-Api-Key)" .-> ContentSvc
+  ContentSvc --> Channels[("SMTP · SMS HTTP · Web Push/FCM")]
   AuthBff --> PgAuth[("Postgres<br/>konnectere_auth")]
   AdminBff --> PgAdmin[("Postgres<br/>konnectere_admin")]
   CrmBff --> PgCrm[("Postgres<br/>konnectere_crm")]
@@ -39,15 +45,29 @@ flowchart LR
 4. En métodos no seguros el front envía `X-CSRF-Token`; `CsrfGuard` lo compara con la cookie.
 5. `@RequirePermissions('crm:contacts.read')` autoriza; `platform:admin` concede todo.
 
+## Servicio de contenido
+
+`konnectere-content` envía email, SMS y push por providers configurables y aloja el centro de notificaciones del shell
+(SSE con fan-out por Redis). Es a la vez BFF del shell (sesión + CSRF) y API M2M interna para los demás servicios
+(`X-Api-Key`, idempotencia, ledger). Ver [ADR 0010](./adr/0010-servicio-de-contenido-y-notificaciones.md).
+
+## Mapa de repos (11)
+
+`konnectere-platform`, `konnectere-ui`, `konnectere-shell`, `konnectere-auth-web`, `konnectere-auth-bff`,
+`konnectere-admin-web`, `konnectere-admin-bff`, `konnectere-crm-web`, `konnectere-crm-bff`, `konnectere-content`,
+`konnectere-content-web`.
+
 ## Contratos transversales
 
-| Aspecto      | Contrato                                                     |
-| ------------ | ------------------------------------------------------------ |
-| Rutas de API | `/api/<modulo>/v1/...`                                       |
-| Errores      | `application/problem+json` (RFC 9457)                        |
-| Correlación  | header `X-Request-Id`                                        |
-| Permisos     | `<modulo>:<recurso>.<accion>`, superpermiso `platform:admin` |
-| Sesión       | cookie `knx_sid` + Redis; CSRF `knx_csrf` / `X-CSRF-Token`   |
+| Aspecto        | Contrato                                                                       |
+| -------------- | ------------------------------------------------------------------------------ |
+| Rutas de API   | `/api/<modulo>/v1/...`                                                         |
+| Errores        | `application/problem+json` (RFC 9457)                                          |
+| Correlación    | header `X-Request-Id`                                                          |
+| Permisos       | `<modulo>:<recurso>.<accion>`, superpermiso `platform:admin`                   |
+| Sesión         | cookie `knx_sid` + Redis; CSRF `knx_csrf` / `X-CSRF-Token`                     |
+| Notificaciones | `Notification`, `NOTIFICATION_ROUTES` y eventos `notifications:*` en contracts |
+| M2M            | `X-Api-Key` (hash SHA-256 en `SERVICE_API_KEYS`), `ServiceAuthGuard`           |
 
 ## Piezas de este repo
 
