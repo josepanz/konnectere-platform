@@ -25,6 +25,11 @@ borran ni se republican. Desde esta revisión semantic-release numera `-next.N` 
 
 - semantic-release 26 requiere Node >= 26.13: el job de release usa Node 26; el runtime de las apps sigue en Node 24.
 
+### Revisión 2026-12-12: ramas largas no se borran al mergear
+
+`scripts/enable-security-features.mjs` fija `delete_branch_on_merge=false`. Con `true`, el PR de promoción `qa` -> `master`
+borraba la rama larga `qa`. Las ramas cortas (`feature/*`, `bugfix/*`, `fix/*`) se borran a mano o con `gh pr merge --delete-branch`.
+
 ### Publicación multi-paquete en este repo
 
 Opciones: changesets, `multi-semantic-release`, o semantic-release de raíz con versión única.
