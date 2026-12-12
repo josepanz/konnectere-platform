@@ -1,0 +1,7 @@
+# pnpm 12: scripts de build permitidos y excepción de edad mínima para los paquetes propios.
+allowBuilds:
+  '@parcel/watcher': true
+  '@swc/core': true
+  esbuild: true
+minimumReleaseAgeExclude:
+  - '@josepanz/*'

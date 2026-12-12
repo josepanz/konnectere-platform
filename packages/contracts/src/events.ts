@@ -1,3 +1,5 @@
+import type { Notification } from './notifications.js';
+
 /**
  * Mapa de eventos del bus. Extensible por module augmentation:
  *
@@ -9,6 +11,8 @@ export interface KonnectereEvents {
   'session:expired': undefined;
   'session:changed': { authenticated: boolean };
   navigate: { to: string };
+  'notifications:unread-count': { count: number };
+  'notifications:received': Notification;
 }
 
 export type EventHandler<K extends keyof KonnectereEvents> = (payload: KonnectereEvents[K]) => void;

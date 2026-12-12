@@ -12,6 +12,7 @@ export interface Session {
   username: string;
   email?: string;
   displayName?: string;
+  avatarUrl?: string;
   roles: string[];
   permissions: Permission[];
   /** Epoch en milisegundos en que expira la sesión. */

@@ -68,7 +68,9 @@ jobs:
           provenance: mode=max
           secrets: |
             npm_token=${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      # No disponible en repos privados de cuentas de usuario: no debe romper la publicación de la imagen.
       - uses: actions/attest-build-provenance@v2
+        continue-on-error: true
         with:
           subject-name: ghcr.io/${{ github.repository }}
           subject-digest: ${{ steps.build.outputs.digest }}

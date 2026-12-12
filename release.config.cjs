@@ -16,7 +16,7 @@ module.exports = {
       '@semantic-release/exec',
       {
         prepareCmd: 'node scripts/set-version.mjs ${nextRelease.version}',
-        publishCmd: `pnpm -r --filter "./packages/*" publish --no-git-checks --tag ${channelFor}`,
+        publishCmd: `node scripts/publish-with-retry.mjs ${channelFor} --recursive`,
       },
     ],
     [
