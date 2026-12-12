@@ -15,6 +15,12 @@ spec:
           resources:
             requests: { cpu: 50m, memory: 64Mi }
             limits: { cpu: 250m, memory: 128Mi }
+          # Repite el contexto de la base: el patch se escanea (Trivy) por separado y debe ser seguro por sí solo.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           startupProbe:
             httpGet: { path: /healthz, port: http }
           livenessProbe:

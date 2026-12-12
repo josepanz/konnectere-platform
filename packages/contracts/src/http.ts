@@ -40,8 +40,17 @@ function readCsrfCookie(): string | undefined {
   return entry ? decodeURIComponent(entry.slice(prefix.length)) : undefined;
 }
 
+/** Sin regex: `/\/+$/` es de tiempo superlineal ante muchas barras seguidas. */
+function trimSlashes(value: string, side: 'start' | 'end'): string {
+  let start = 0;
+  let end = value.length;
+  if (side === 'start') while (start < end && value[start] === '/') start += 1;
+  else while (end > start && value[end - 1] === '/') end -= 1;
+  return value.slice(start, end);
+}
+
 function buildUrl(base: string, path: string, query: RequestOptions['query']): string {
-  const joined = `${base.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
+  const joined = `${trimSlashes(base, 'end')}/${trimSlashes(path, 'start')}`;
   if (!query) return joined;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {

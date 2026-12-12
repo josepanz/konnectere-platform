@@ -55,6 +55,12 @@ export function planFor(kind, { mfe = false, shell = false, migrate = false } = 
     ['agents/.agents', '.agents'],
     ['repo/.npmrc', '.npmrc', 'create-only'],
     ['github/workflows/dependabot-auto-merge.yml', '.github/workflows/dependabot-auto-merge.yml'],
+    // Seguridad en CI (ADR 0014): el workflow se sobrescribe; la configuración es del repo y sólo se crea si falta.
+    ['github/workflows/security.yml', '.github/workflows/security.yml'],
+    ['repo/.gitleaks.toml', '.gitleaks.toml', 'create-only'],
+    ['repo/.trivyignore', '.trivyignore', 'create-only'],
+    ['repo/.jscpd.json', '.jscpd.json', 'create-only'],
+    ['repo/sonar-project.properties', 'sonar-project.properties', 'create-only'],
   ];
   const bundle = [
     ['../scripts/check-bundle-size.mjs', 'scripts/check-bundle-size.mjs'],
@@ -149,6 +155,21 @@ export function applyConditionals(content, flags) {
     .replace(yaml, (_m, cond, body) => (flags[cond] ? body : ''));
 }
 
+/**
+ * Id del módulo (`/api/<modulo>/v1`) del repo destino. Orden: `--module` explícito, `ARG MODULE_ID` del Dockerfile
+ * ya existente en el destino (si no es el valor de la plantilla), y por último el nombre del repo
+ * (`konnectere-<modulo>`, con sufijo `-bff`/`-web` opcional, ej. `konnectere-content`).
+ */
+export function resolveModule(target, repoName, explicit) {
+  if (explicit) return explicit;
+  const dockerfile = join(target, 'Dockerfile');
+  if (existsSync(dockerfile)) {
+    const declared = /^ARG MODULE_ID=([a-z0-9]+)\s*$/m.exec(readFileSync(dockerfile, 'utf8'))?.[1];
+    if (declared && declared !== 'mod') return declared;
+  }
+  return /^konnectere-([a-z0-9]+)(?:-(?:bff|web))?$/.exec(repoName)?.[1];
+}
+
 /** El destino adopta las migraciones como Job si su Dockerfile tiene el target `migrate` o existe un job-migrate.yaml. */
 export function detectMigrate(target) {
   const dockerfile = join(target, 'Dockerfile');
@@ -197,7 +218,11 @@ export function sync({
 }) {
   if (!existsSync(target)) throw new Error(`No existe el destino: ${target}`);
   const repoName = name ?? basename(target);
-  const moduleId = module ?? /^konnectere-([a-z0-9]+)-(?:bff|web)$/.exec(repoName)?.[1];
+  const moduleId = resolveModule(target, repoName, module);
+  if (kind === 'bff' && !moduleId)
+    throw new Error(
+      `No se pudo inferir el módulo de "${repoName}": pasar --module <id> (la plantilla usa /api/mod/ como marcador)`,
+    );
   const written = [];
   const kept = [];
   const withMigrate = kind === 'bff' && (migrate ?? detectMigrate(target));

@@ -2,7 +2,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyConditionals, detectMigrate, parseArgs, planFor, sync } from './sync-templates.mjs';
+import {
+  applyConditionals,
+  detectMigrate,
+  parseArgs,
+  planFor,
+  resolveModule,
+  sync,
+} from './sync-templates.mjs';
 
 const dests = (kind, flags) => planFor(kind, flags).map(([, to]) => to);
 
@@ -219,5 +226,104 @@ describe('migrate (opt-in, ADR 0013)', () => {
     const input = 'a\n  # konnectere:if migrate\n  b\n  # konnectere:end\nc\n';
     expect(applyConditionals(input, { migrate: true })).toBe('a\n  b\nc\n');
     expect(applyConditionals(input, { migrate: false })).toBe('a\nc\n');
+  });
+});
+
+describe('módulo del BFF (health /api/<modulo>/v1)', () => {
+  const mk = (setup) => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-mod-'));
+    setup?.(target);
+    return target;
+  };
+  const read = (target, rel) => readFileSync(join(target, rel), 'utf8');
+
+  it('resolveModule: --module gana, luego el Dockerfile existente, luego el nombre del repo', () => {
+    const withDockerfile = mk((t) =>
+      writeFileSync(join(t, 'Dockerfile'), 'ARG MODULE_ID=billing\n'),
+    );
+    expect(resolveModule(withDockerfile, 'konnectere-content', 'forzado')).toBe('forzado');
+    expect(resolveModule(withDockerfile, 'konnectere-content')).toBe('billing');
+    expect(resolveModule(mk(), 'konnectere-content')).toBe('content');
+    expect(resolveModule(mk(), 'konnectere-crm-bff')).toBe('crm');
+    expect(resolveModule(mk(), 'otro-nombre')).toBeUndefined();
+    const plantilla = mk((t) => writeFileSync(join(t, 'Dockerfile'), 'ARG MODULE_ID=mod\n'));
+    expect(resolveModule(plantilla, 'konnectere-content')).toBe('content');
+  });
+
+  it('un repo sin sufijo (konnectere-content) conserva su health real en CI y k8s', () => {
+    const target = mk();
+    sync({ target, kind: 'bff', name: 'konnectere-content', migrate: true });
+    for (const rel of ['.github/workflows/ci.yml', 'k8s/base/deployment.yaml']) {
+      expect(read(target, rel)).toContain('/api/content/v1/health');
+      expect(read(target, rel)).not.toContain('/api/mod/');
+    }
+    expect(read(target, 'Dockerfile')).toContain('ARG MODULE_ID=content');
+  });
+
+  it('--module explícito se respeta aunque el nombre no encaje', () => {
+    const target = mk();
+    sync({ target, kind: 'bff', name: 'servicio-x', module: 'comms' });
+    expect(read(target, 'k8s/base/deployment.yaml')).toContain('/api/comms/v1/health');
+  });
+
+  it('un segundo sync no vuelve a /api/mod/ aunque el nombre no sirva para inferir', () => {
+    const target = mk();
+    sync({ target, kind: 'bff', name: 'servicio-x', module: 'comms' });
+    sync({ target, kind: 'bff', name: 'servicio-x' });
+    expect(read(target, 'Dockerfile')).toContain('ARG MODULE_ID=comms');
+    expect(read(target, 'k8s/base/deployment.yaml')).toContain('/api/comms/v1/health');
+  });
+
+  it('falla en vez de dejar el marcador /api/mod/ si no se puede inferir', () => {
+    expect(() => sync({ target: mk(), kind: 'bff', name: 'servicio-x' })).toThrow(/--module/);
+  });
+});
+
+describe('seguridad en CI (ADR 0014)', () => {
+  it('todos los tipos reciben security.yml y la configuración se crea sólo si falta', () => {
+    for (const kind of ['lib', 'web', 'bff']) {
+      const plan = planFor(kind);
+      expect(plan).toContainEqual([
+        'github/workflows/security.yml',
+        '.github/workflows/security.yml',
+      ]);
+      for (const file of [
+        '.gitleaks.toml',
+        '.trivyignore',
+        '.jscpd.json',
+        'sonar-project.properties',
+      ])
+        expect(plan).toContainEqual([`repo/${file}`, file, 'create-only']);
+    }
+  });
+
+  it('cada plantilla de CI invoca el job security reutilizable', () => {
+    for (const kind of ['lib', 'web', 'bff']) {
+      const ci = readFileSync(
+        join(import.meta.dirname, '..', 'templates', 'github', 'workflows', `ci-${kind}.yml`),
+        'utf8',
+      );
+      expect(ci).toMatch(/\n {2}security:\n {4}uses: \.\/\.github\/workflows\/security\.yml/);
+    }
+  });
+
+  it('el workflow propio de platform es idéntico a la plantilla', () => {
+    const root = join(import.meta.dirname, '..');
+    expect(readFileSync(join(root, '.github/workflows/security.yml'), 'utf8')).toBe(
+      readFileSync(join(root, 'templates/github/workflows/security.yml'), 'utf8'),
+    );
+  });
+
+  it('los toggles usan la visibilidad del repo o la variable, y SonarCloud exige su variable', () => {
+    const wf = readFileSync(
+      join(import.meta.dirname, '..', 'templates', 'github', 'workflows', 'security.yml'),
+      'utf8',
+    );
+    for (const v of ['SECURITY_CODEQL', 'SECURITY_DEPENDENCY_REVIEW', 'SECURITY_SARIF_UPLOAD'])
+      expect(wf).toContain(`vars.${v} == 'true'`);
+    expect(wf).toContain("vars.SECURITY_SONAR == 'true'");
+    expect(wf.match(/github\.event\.repository\.private == false/g)?.length).toBeGreaterThanOrEqual(
+      3,
+    );
   });
 });
