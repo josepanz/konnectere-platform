@@ -18,7 +18,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "pnpm --filter @josepanz/konnectere-contracts build && tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run --coverage"
   },

@@ -16,6 +16,11 @@ const ENCODED = [
 const terms = ENCODED.map((value) => Buffer.from(value, 'base64').toString('utf8'));
 const pattern = new RegExp(terms.join('|'), 'i');
 
+if (process.argv.includes('--list')) {
+  console.log(terms.join('\n'));
+  process.exit(0);
+}
+
 const root = process.argv[2] ?? '.';
 const files = execFileSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', '-z'], {
   encoding: 'utf8',

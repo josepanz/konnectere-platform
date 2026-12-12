@@ -38,6 +38,7 @@ export function planFor(kind) {
     ['docs/.gitlab', '.gitlab'],
     ['gitlab/.gitlab-ci.yml', '.gitlab-ci.yml'],
     ['release/release.config.cjs', 'release.config.cjs'],
+    ['../scripts/check-forbidden.mjs', 'scripts/check-forbidden.mjs'],
     ['agents/AGENTS.md', 'AGENTS.md'],
     ['agents/.agents', '.agents'],
     ['github/workflows/release.yml', '.github/workflows/release.yml'],
