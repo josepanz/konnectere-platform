@@ -1,12 +1,12 @@
 // semantic-release de raíz con versionado en lockstep para los paquetes de packages/* (ver ADR 0007).
-// master = estable (latest), qa = prerelease rc, develop = prerelease dev.
+// master = estable (latest), qa = prerelease next, develop = prerelease beta.
 const channelFor = '${nextRelease.channel || "latest"}';
 
 module.exports = {
   branches: [
     'master',
-    { name: 'qa', prerelease: 'rc', channel: 'rc' },
-    { name: 'develop', prerelease: 'dev', channel: 'dev' },
+    { name: 'qa', prerelease: 'next', channel: 'next' },
+    { name: 'develop', prerelease: 'beta', channel: 'beta' },
   ],
   plugins: [
     ['@semantic-release/commit-analyzer', { preset: 'conventionalcommits' }],

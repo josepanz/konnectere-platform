@@ -3,7 +3,8 @@ name: CI
 
 on:
   push:
-    branches: [master, qa, develop, 'feature/**', 'bugfix/**', 'release/**', 'hotfix/**']
+    branches: [master, qa, develop, 'release/**', 'hotfix/**']
+    paths-ignore: ['**/*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', 'LICENSE', 'CODEOWNERS']
   pull_request:
     branches: [master, qa, develop]
 
@@ -26,6 +27,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Auditoría de dependencias
+        run: pnpm audit --audit-level=high --prod=false
       - name: Lint
         run: pnpm lint
       - name: Typecheck

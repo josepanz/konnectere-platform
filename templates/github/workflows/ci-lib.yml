@@ -1,9 +1,13 @@
 # Plantilla Konnectere: CI para librerías (paquetes npm). Copiada por scripts/sync-templates.mjs.
+# Minutos de Actions (plan Free): PRs y ramas largas únicamente (sin duplicar push+PR), docs-only no corre en push,
+# se cancela la corrida anterior de la misma ref y el cache de pnpm viene de setup-node.
 name: CI
 
 on:
   push:
-    branches: [master, qa, develop, 'feature/**', 'bugfix/**', 'release/**', 'hotfix/**']
+    branches: [master, qa, develop, 'release/**', 'hotfix/**']
+    paths-ignore: ['**/*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', 'LICENSE', 'CODEOWNERS']
+  # Sin paths-ignore a propósito: un check requerido que no corre deja el PR bloqueado.
   pull_request:
     branches: [master, qa, develop]
 
@@ -14,6 +18,8 @@ concurrency:
 permissions:
   contents: read
   packages: read
+  pull-requests: write
+  actions: read
 
 jobs:
   verify:
@@ -32,6 +38,10 @@ jobs:
         run: pnpm install --frozen-lockfile
         env:
           NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      # Falla ante vulnerabilidades altas o críticas (incluye devDependencies). Un advisory sin fix se
+      # ignora de forma justificada: ver SECURITY.md (auditConfig.ignoreGhsas).
+      - name: Auditoría de dependencias
+        run: pnpm audit --audit-level=high --prod=false
       - name: Lint
         run: pnpm lint
       - name: Typecheck
@@ -40,6 +50,48 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+      # Presupuesto de bundle (opcional): se activa al agregar bundle-budget.json y scripts/check-bundle-size.mjs.
+      - name: Presupuesto de bundle
+        id: bundle
+        if: hashFiles('bundle-budget.json') != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base_args=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            run_id="$(gh run list --workflow CI --branch "${{ github.base_ref }}" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty' || true)"
+            if [ -n "$run_id" ] && gh run download "$run_id" -n "bundle-size-${{ github.base_ref }}" -D .bundle-base 2>/dev/null; then
+              base_args="--base .bundle-base/bundle-size.json"
+            fi
+          fi
+          # shellcheck disable=SC2086
+          node scripts/check-bundle-size.mjs --out bundle-size.json --markdown-out bundle-report.md $base_args
+      - name: Publicar reporte de bundle
+        if: always() && hashFiles('bundle-report.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat bundle-report.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            marker='<!-- konnectere-bundle-size -->'
+            id="$(gh api "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments" --paginate --jq "[.[] | select(.body | contains(\"$marker\"))][0].id // empty" || true)"
+            if [ -n "$id" ]; then
+              gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -F body=@bundle-report.md >/dev/null || true
+            else
+              gh api -X POST "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments" -F body=@bundle-report.md >/dev/null || true
+            fi
+          fi
+      - name: Guardar tamaños de la rama (referencia para los PRs)
+        if: github.event_name == 'push' && hashFiles('bundle-size.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-size-${{ github.ref_name }}
+          path: bundle-size.json
+          retention-days: 30
+      - name: Fallar si se excede el presupuesto
+        if: steps.bundle.outcome == 'failure'
+        run: exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

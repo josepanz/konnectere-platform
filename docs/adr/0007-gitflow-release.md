@@ -11,8 +11,18 @@ deciders: José Panza
 - Ramas largas: `master` (producción, **no** `main`), `qa`, `develop`.
 - `feature/*` y `bugfix/*`: desde `develop` hacia `develop`. `release/*`: desde `develop` hacia `qa` y luego `master`.
   `hotfix/*`: desde `master` hacia `master` con back-merge a `qa` y `develop`.
-- semantic-release con Conventional Commits: `master` = estable (dist-tag `latest`), `qa` = prerelease `rc`,
-  `develop` = prerelease `dev`. commitlint + husky + lint-staged validan en local.
+- semantic-release con Conventional Commits: `master` = estable (dist-tag `latest`), `qa` = prerelease `next`
+  (canal `next`), `develop` = prerelease `beta` (canal `beta`). commitlint + husky + lint-staged validan en local.
+- Imágenes Docker con la misma convención: `develop` publica `beta` + versión, `qa` publica `next` + versión y
+  `master` publica `latest` + versión. No se publican tags por nombre de rama.
+
+### Revisión 2026-12-12: canales `next` y `beta`
+
+Los canales originales eran `rc` (qa) y `dev` (develop). Se renombran a `next` y `beta`, que son los dist-tags
+habituales del ecosistema npm y los que consume el mecanismo de propagación de MFEs al shell (ADR 0011).
+Las versiones ya publicadas con `-rc.N` y `-dev.N` (y los dist-tags `rc` y `dev`) **quedan como histórico**: no se
+borran ni se republican. Desde esta revisión semantic-release numera `-next.N` y `-beta.N`.
+
 - semantic-release 26 requiere Node >= 26.13: el job de release usa Node 26; el runtime de las apps sigue en Node 24.
 
 ### Publicación multi-paquete en este repo

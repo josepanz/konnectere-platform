@@ -9,6 +9,11 @@ const perms = {
     'admin:roles.read',
     'admin:roles.write',
     'admin:audit.read',
+    'admin:permissions.read',
+    'admin:permissions.write',
+    'admin:settings.read',
+    'admin:settings.write',
+    'admin:system.read',
   ],
   content: [
     'content:templates.read',
@@ -23,8 +28,24 @@ const perms = {
     'crm:contacts.remove',
     'crm:deals.read',
     'crm:deals.write',
+    'crm:companies.read',
+    'crm:companies.write',
+    'crm:activities.read',
+    'crm:activities.write',
+    'crm:pipelines.write',
+    'crm:import.write',
   ],
 };
+// Roles de realm-management que necesita la service account del admin-bff para usar la Admin API.
+const adminApiRoles = [
+  'view-users',
+  'manage-users',
+  'query-users',
+  'view-realm',
+  'view-clients',
+  'query-clients',
+  'view-events',
+];
 const resourceClient = (clientId) => ({
   clientId,
   name: `Permisos del módulo ${clientId}`,
@@ -73,7 +94,7 @@ const realm = {
         name: 'crm-viewer',
         description: 'Sólo lectura en CRM',
         composite: true,
-        composites: { client: { crm: ['crm:contacts.read', 'crm:deals.read'] } },
+        composites: { client: { crm: perms.crm.filter((name) => name.endsWith('.read')) } },
       },
     ],
     client: clientRoles,
@@ -109,9 +130,28 @@ const realm = {
       secret: 'dev-only-admin-client-secret-change-me',
       standardFlowEnabled: false,
       serviceAccountsEnabled: true,
+      // Keycloak >= 26.8 exige en el token de la Admin API la audiencia `<url del realm>/admin/realms/<realm>`,
+      // que agrega el client scope `kc-admin-api`. Los clientes importados no lo reciben por defecto: sin él
+      // `GET /admin/realms/konnectere/...` responde 401 con un token client_credentials válido.
+      // Ojo: la audiencia lleva el host con el que se pidió el token; la llamada a la Admin API debe usar el mismo.
+      defaultClientScopes: [
+        'web-origins',
+        'acr',
+        'profile',
+        'roles',
+        'basic',
+        'email',
+        'kc-admin-api',
+      ],
     },
   ],
   users: [
+    {
+      username: 'service-account-konnectere-admin-bff',
+      enabled: true,
+      serviceAccountClientId: 'konnectere-admin-bff',
+      clientRoles: { 'realm-management': adminApiRoles },
+    },
     {
       username: 'demo.admin',
       enabled: true,
