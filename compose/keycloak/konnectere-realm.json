@@ -1,0 +1,224 @@
+{
+  "realm": "konnectere",
+  "enabled": true,
+  "displayName": "Konnectere (DEV)",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "resetPasswordAllowed": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "roles": {
+    "realm": [
+      {
+        "name": "platform-admin",
+        "description": "Superadministrador de la plataforma",
+        "composite": true,
+        "composites": {
+          "client": {
+            "platform": ["platform:admin"]
+          }
+        }
+      },
+      {
+        "name": "crm-manager",
+        "description": "Gestiona contactos y oportunidades",
+        "composite": true,
+        "composites": {
+          "client": {
+            "crm": [
+              "crm:contacts.read",
+              "crm:contacts.write",
+              "crm:contacts.remove",
+              "crm:deals.read",
+              "crm:deals.write"
+            ]
+          }
+        }
+      },
+      {
+        "name": "crm-viewer",
+        "description": "Sólo lectura en CRM",
+        "composite": true,
+        "composites": {
+          "client": {
+            "crm": ["crm:contacts.read", "crm:deals.read"]
+          }
+        }
+      }
+    ],
+    "client": {
+      "platform": [
+        {
+          "name": "platform:admin",
+          "description": "Permiso platform:admin",
+          "clientRole": true
+        }
+      ],
+      "auth": [
+        {
+          "name": "auth:sessions.read",
+          "description": "Permiso auth:sessions.read",
+          "clientRole": true
+        },
+        {
+          "name": "auth:sessions.revoke",
+          "description": "Permiso auth:sessions.revoke",
+          "clientRole": true
+        }
+      ],
+      "admin": [
+        {
+          "name": "admin:users.read",
+          "description": "Permiso admin:users.read",
+          "clientRole": true
+        },
+        {
+          "name": "admin:users.write",
+          "description": "Permiso admin:users.write",
+          "clientRole": true
+        },
+        {
+          "name": "admin:roles.read",
+          "description": "Permiso admin:roles.read",
+          "clientRole": true
+        },
+        {
+          "name": "admin:roles.write",
+          "description": "Permiso admin:roles.write",
+          "clientRole": true
+        },
+        {
+          "name": "admin:audit.read",
+          "description": "Permiso admin:audit.read",
+          "clientRole": true
+        }
+      ],
+      "crm": [
+        {
+          "name": "crm:contacts.read",
+          "description": "Permiso crm:contacts.read",
+          "clientRole": true
+        },
+        {
+          "name": "crm:contacts.write",
+          "description": "Permiso crm:contacts.write",
+          "clientRole": true
+        },
+        {
+          "name": "crm:contacts.remove",
+          "description": "Permiso crm:contacts.remove",
+          "clientRole": true
+        },
+        {
+          "name": "crm:deals.read",
+          "description": "Permiso crm:deals.read",
+          "clientRole": true
+        },
+        {
+          "name": "crm:deals.write",
+          "description": "Permiso crm:deals.write",
+          "clientRole": true
+        }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "platform",
+      "name": "Permisos del módulo platform",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false
+    },
+    {
+      "clientId": "auth",
+      "name": "Permisos del módulo auth",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false
+    },
+    {
+      "clientId": "admin",
+      "name": "Permisos del módulo admin",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false
+    },
+    {
+      "clientId": "crm",
+      "name": "Permisos del módulo crm",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false
+    },
+    {
+      "clientId": "konnectere-auth-bff",
+      "name": "Konnectere Auth BFF",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "dev-only-client-secret-change-me",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "rootUrl": "http://localhost:3001",
+      "redirectUris": ["http://localhost:5173/*", "http://localhost:3001/*"],
+      "webOrigins": ["http://localhost:5173", "http://localhost:3001"],
+      "attributes": {
+        "post.logout.redirect.uris": "http://localhost:5173/*",
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "konnectere-admin-bff",
+      "name": "Konnectere Admin BFF (Admin API)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "dev-only-admin-client-secret-change-me",
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "demo.admin",
+      "enabled": true,
+      "email": "demo.admin@example.test",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Admin (DEV)",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-Admin-1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["platform-admin"]
+    },
+    {
+      "username": "demo.viewer",
+      "enabled": true,
+      "email": "demo.viewer@example.test",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Viewer (DEV)",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "DevOnly-Viewer-1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["crm-viewer"]
+    }
+  ]
+}

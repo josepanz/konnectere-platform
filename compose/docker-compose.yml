@@ -1,0 +1,64 @@
+# Ecosistema Konnectere para desarrollo local. Todo es DEV-ONLY.
+# Uso:  cp .env.example .env && docker compose up -d
+# Profiles: infra (postgres, redis) | idp (keycloak) | mail (mailpit) | all (todo)
+name: konnectere
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    profiles: [infra, all]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-konnectere}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only-postgres-password}
+      POSTGRES_BFF_DATABASES: ${POSTGRES_BFF_DATABASES:-konnectere_auth,konnectere_admin,konnectere_crm}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8.6-alpine
+    profiles: [infra, all]
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    profiles: [idp, all]
+    command: ['start-dev', '--import-realm']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-dev-only-keycloak-admin}
+      KC_HTTP_PORT: 8080
+      KC_HEALTH_ENABLED: 'true'
+    ports:
+      - '${KEYCLOAK_PORT:-8081}:8080'
+    volumes:
+      - ./keycloak/konnectere-realm.json:/opt/keycloak/data/import/konnectere-realm.json:ro
+      - keycloak-data:/opt/keycloak/data/h2
+
+  mailpit:
+    image: axllent/mailpit:v1.35
+    profiles: [mail, all]
+    ports:
+      - '${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '${MAILPIT_UI_PORT:-8025}:8025'
+
+volumes:
+  postgres-data:
+  redis-data:
+  keycloak-data:
