@@ -44,7 +44,7 @@ export function planFor(fullName) {
         '-F',
         'allow_rebase_merge=false',
         '-F',
-        'delete_branch_on_merge=true',
+        'delete_branch_on_merge=false',
       ],
     },
   ];

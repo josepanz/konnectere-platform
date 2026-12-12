@@ -1,6 +1,6 @@
 {
   "name": "@josepanz/konnectere-bff-kit",
-  "version": "1.3.0",
+  "version": "1.3.1-beta.2",
   "description": "Kit NestJS para BFFs de Konnectere: sesión en Redis, guards, CSRF, X-Request-Id y problem+json",
   "license": "MIT",
   "type": "module",

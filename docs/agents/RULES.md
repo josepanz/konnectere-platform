@@ -51,7 +51,7 @@ Contexto de diseño: `konnectere-platform/docs/architecture.md` y `docs/adr/`.
 Sincronizar plantillas con `node konnectere-platform/scripts/sync-templates.mjs <repo> --kind web|lib|bff`
 (workflows de GitHub, `.gitlab-ci.yml`, Dockerfile/nginx, k8s, docs, `AGENTS.md` y `.agents/`; `--mfe` en MFEs y `--shell` en el shell).
 Onboarding de repo: `scripts/enable-security-features.mjs <repo>`; propagación de MFEs: ADR 0011. Un archivo con el
-marcador `konnectere:keep` no se sobrescribe. Los `.sh` deben quedar ejecutables en git
+marcador `konnectere:keep` no se sobrescribe. `.agents/rules/architecture.md` (reglas de dominio del repo) sólo se crea si falta y nunca se pisa. Los `.sh` deben quedar ejecutables en git
 (`git update-index --chmod=+x`), si no el release falla.
 
 ## 4. Definition of Done

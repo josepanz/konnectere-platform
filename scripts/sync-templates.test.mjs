@@ -84,6 +84,33 @@ describe('sync', () => {
     expect(existsSync(join(target, 'scripts', 'mfe', 'bump.mjs'))).toBe(false);
   });
 
+  it('no pisa .agents/rules/architecture.md existente y lo crea si falta', () => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    const file = join(target, '.agents', 'rules', 'architecture.md');
+    mkdirSync(join(target, '.agents', 'rules'), { recursive: true });
+    writeFileSync(file, '# reglas de dominio propias\n');
+    const result = sync({ target, kind: 'bff', name: 'konnectere-crm-bff' });
+    expect(result.kept).toContain('.agents/rules/architecture.md');
+    expect(readFileSync(file, 'utf8')).toBe('# reglas de dominio propias\n');
+    expect(existsSync(join(target, '.agents', 'rules', 'security.md'))).toBe(true);
+
+    const fresh = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    sync({ target: fresh, kind: 'bff', name: 'konnectere-crm-bff' });
+    expect(existsSync(join(fresh, '.agents', 'rules', 'architecture.md'))).toBe(true);
+  });
+
+  it('con --shell no pisa los k8s existentes', () => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    mkdirSync(join(target, 'k8s', 'base'), { recursive: true });
+    writeFileSync(join(target, 'k8s', 'base', 'configmap.yaml'), 'propio: true\n');
+    const result = sync({ target, kind: 'web', name: 'konnectere-shell', shell: true });
+    expect(result.kept).toContain('k8s/base/configmap.yaml');
+    expect(readFileSync(join(target, 'k8s', 'base', 'configmap.yaml'), 'utf8')).toBe(
+      'propio: true\n',
+    );
+    expect(existsSync(join(target, 'k8s', 'base', 'deployment.yaml'))).toBe(true);
+  });
+
   it('--dry-run no escribe nada', () => {
     const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
     const result = sync({ target, kind: 'lib', dryRun: true });

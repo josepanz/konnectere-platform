@@ -45,6 +45,8 @@ const adminApiRoles = [
   'view-clients',
   'query-clients',
   'view-events',
+  'manage-realm',
+  'manage-clients',
 ];
 const resourceClient = (clientId) => ({
   clientId,

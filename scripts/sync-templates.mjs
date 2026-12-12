@@ -4,12 +4,15 @@
 //   --mfe    el repo es un MFE (kind lib|web): agrega mfe-notify.yml y scripts/mfe/notify.mjs (ADR 0011)
 //   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-drift-report.yml y scripts/mfe/*
 // Los archivos de destino que contengan el marcador `konnectere:keep` NO se sobrescriben.
+// `.agents/rules/architecture.md` es de dominio: sólo se crea si no existe (CREATE_ONLY_FILES).
 // Las entradas con tercer elemento `'create-only'` sólo se crean si no existen (ej. .npmrc, pnpm-workspace.yaml).
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const KEEP_MARKER = 'konnectere:keep';
+// Archivos con reglas de dominio propias de cada repo: se crean si faltan, nunca se sobrescriben.
+export const CREATE_ONLY_FILES = ['.agents/rules/architecture.md'];
 const templatesDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'templates');
 
 export function parseArgs(argv) {
@@ -159,7 +162,12 @@ export function sync({ target, kind, name, module, dryRun = false, mfe = false, 
       const rel = statSync(source).isDirectory() ? join(to, relative(source, file)) : to;
       const dest = join(target, rel);
       const relPosix = rel.split('\\').join('/');
-      if (mode === 'create-only' && existsSync(dest)) {
+      // En el shell, k8s/ lleva overlays, components e ingress propios: sólo se crea si falta.
+      const shellK8s = shell && relPosix.startsWith('k8s/');
+      if (
+        (mode === 'create-only' || shellK8s || CREATE_ONLY_FILES.includes(relPosix)) &&
+        existsSync(dest)
+      ) {
         kept.push(relPosix);
         continue;
       }
