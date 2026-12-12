@@ -103,7 +103,7 @@ jobs:
           git status --short
           # gitlab-ci-local expande el glob del include sólo con archivos versionados: se confirma localmente (no se publica).
           git add -A
-          git -c user.name=verify -c user.email=verify@example.invalid commit -qm 'chore: plantilla de GitLab a verificar'
+          git diff --cached --quiet || git -c user.name=verify -c user.email=verify@example.invalid commit -qm 'chore: plantilla de GitLab a verificar'
       - name: Comprobar acceso a GitHub Packages
         run: |
           code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${NODE_AUTH_TOKEN}" 'https://npm.pkg.github.com/@josepanz%2Fkonnectere-ui')"
