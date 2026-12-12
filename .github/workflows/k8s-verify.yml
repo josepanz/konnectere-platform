@@ -122,11 +122,11 @@ jobs:
           redis=redis://redis.infra.svc:6379
           b64() { head -c 32 /dev/urandom | base64 -w0; }
           sha() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
-          # NODE_ENV=development SÓLO en auth-bff: en production rechaza un issuer http:// y el Keycloak de dev del realm no tiene TLS.
+          # NODE_ENV=test SÓLO en auth-bff: en production rechaza un issuer http:// (el Keycloak de dev no tiene TLS) y en development usa pino-pretty (no está en la imagen).
           kubectl -n "$NS" create secret generic konnectere-auth-bff-secrets \
             --from-literal=DATABASE_URL="$(pg konnectere_auth)" --from-literal=REDIS_URL="$redis" \
             --from-literal=LOGIN_STATE_SECRET="$(b64)" --from-literal=SERVICE_API_KEYS="admin-bff:$(sha dev-only-admin-bff-service-key)" \
-            --from-literal=NODE_ENV=development \
+            --from-literal=NODE_ENV=test \
             --from-literal=AUTH_PROVIDERS=keycloak --from-literal=AUTH_KEYCLOAK_TYPE=oidc --from-literal=AUTH_KEYCLOAK_DISPLAY_NAME=Keycloak \
             --from-literal=AUTH_KEYCLOAK_ISSUER=http://keycloak.infra.svc:8080/realms/konnectere \
             --from-literal=AUTH_KEYCLOAK_CLIENT_ID=konnectere-auth-bff --from-literal=AUTH_KEYCLOAK_CLIENT_SECRET=dev-only-client-secret-change-me \
