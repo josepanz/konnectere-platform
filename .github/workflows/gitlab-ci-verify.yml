@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 env:
-  GCL_VERSION: 4.78.0
+  GITLAB_CI_LOCAL_VERSION: 4.78.0
 
 jobs:
   verify:
@@ -53,7 +53,7 @@ jobs:
         with:
           node-version: 24
       - name: Instalar gitlab-ci-local
-        run: npm install -g gitlab-ci-local@${GCL_VERSION}
+        run: npm install -g gitlab-ci-local@${GITLAB_CI_LOCAL_VERSION}
       - name: Renderizar la plantilla en el repo destino
         run: |
           # Se renderiza en un directorio vacío y se copia SÓLO la parte de GitLab: el repo destino queda como está.
@@ -80,17 +80,13 @@ jobs:
           for job in release trivy:image deploy:develop deploy:qa deploy:production; do
             grep -q "^${job}:" ../preview.yml || { echo "::error::falta el job ${job} en el preview"; exit 1; }
           done
-      - name: Variables para los jobs
-        run: |
-          # CI_COMMIT_BRANCH ya sale del checkout (rama develop). Las variables entran por la línea de comandos.
-          echo "GCL_FLAGS=--variable NODE_AUTH_TOKEN=${NODE_AUTH_TOKEN}" >> "$GITHUB_ENV"
       - name: Jobs de seguridad (gitleaks, trivy:fs, jscpd)
         working-directory: target
         run: |
           rc=0
           for job in gitleaks trivy:fs jscpd; do
             echo "::group::${job}"
-            gitlab-ci-local ${GCL_FLAGS} "$job" || { echo "::error::falló ${job}"; rc=1; }
+            gitlab-ci-local --variable "NODE_AUTH_TOKEN=${NODE_AUTH_TOKEN}" "$job" || { echo "::error::falló ${job}"; rc=1; }
             echo "::endgroup::"
           done
           exit $rc
@@ -100,7 +96,7 @@ jobs:
           rc=0
           for job in lint audit test build; do
             echo "::group::${job}"
-            gitlab-ci-local ${GCL_FLAGS} "$job" || { echo "::error::falló ${job}"; rc=1; }
+            gitlab-ci-local --variable "NODE_AUTH_TOKEN=${NODE_AUTH_TOKEN}" "$job" || { echo "::error::falló ${job}"; rc=1; }
             echo "::endgroup::"
           done
           exit $rc
