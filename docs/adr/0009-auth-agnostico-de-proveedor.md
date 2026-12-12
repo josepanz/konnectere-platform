@@ -15,7 +15,7 @@ usuarios propios, sin que el resto de los BFFs ni los MFEs conozcan el proveedor
 
 - `konnectere-auth-bff` define proveedores como estrategias (patrón provider/registry) habilitables por configuración
   (`AUTH_PROVIDERS`), con varias instancias simultáneas:
-  - **`oidc` genérico**: cualquier issuer con discovery (Keycloak, otros IdP OIDC, ...) con Authorization
+  - **`oidc` genérico**: cualquier issuer con discovery (Keycloak, Auth0, Google, Entra ID, ...) con Authorization
     Code + PKCE, mapeo de claims configurable (sujeto, email, nombre, avatar, ruta de roles/permisos).
   - **`local`**: usuarios propios en Postgres (argon2id, política de contraseña, bloqueo por intentos, reset por token
     de un uso).
