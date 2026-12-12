@@ -1,0 +1,10 @@
+# pnpm 12: scripts de build permitidos y excepción de edad mínima para los paquetes propios.
+allowBuilds:
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  '@swc/core': true
+  argon2: true
+  esbuild: true
+  prisma: true
+minimumReleaseAgeExclude:
+  - '@josepanz/*'
