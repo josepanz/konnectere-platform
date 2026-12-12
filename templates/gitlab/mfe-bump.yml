@@ -1,0 +1,18 @@
+# Plantilla Konnectere (GitLab, SOLO el shell; sync-templates --shell la copia a .gitlab/ci/mfe-bump.yml).
+# Equivalente de workflows/mfe-bump.yml: lo dispara el pipeline que crea el MFE (variables MFE_PACKAGE, MFE_VERSION,
+# MFE_CHANNEL, MFE_MODE) o se corre a mano con "Run pipeline". Variable de CI: MFE_BUMP_TOKEN (api + write_repository).
+# resource_group: un bump por rama destino a la vez (los demás esperan).
+mfe-bump:
+  stage: build
+  image: node:24-alpine
+  interruptible: false
+  resource_group: mfe-bump-$MFE_CHANNEL
+  before_script:
+    - apk add --no-cache git
+    - corepack enable
+    - printf '@josepanz:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$HOME/.npmrc"
+  script:
+    - node scripts/mfe/bump.mjs --provider gitlab
+  rules:
+    - if: '$MFE_PACKAGE && $MFE_VERSION && $MFE_CHANNEL'
+      when: always

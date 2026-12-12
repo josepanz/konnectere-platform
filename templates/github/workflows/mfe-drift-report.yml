@@ -1,0 +1,33 @@
+# Plantilla Konnectere (SOLO el shell, sync-templates --shell): reporte semanal de atraso de MFEs. APAGADO por defecto.
+# Se activa con la variable de repo MFE_DRIFT_REPORT=true (Settings > Secrets and variables > Actions > Variables).
+# Mantiene UN issue con el label mfe-drift: lo actualiza y lo cierra si no hay atraso.
+name: MFE drift report
+
+on:
+  schedule:
+    - cron: '0 12 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  drift:
+    # A nivel de job: con la variable apagada el job se omite y no consume minutos.
+    if: vars.MFE_DRIFT_REPORT == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://npm.pkg.github.com
+          scope: '@josepanz'
+      - run: node scripts/mfe/drift.mjs
