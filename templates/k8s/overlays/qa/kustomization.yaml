@@ -4,6 +4,10 @@ kind: Kustomization
 namespace: konnectere-qa
 resources:
   - ../../base
+# konnectere:if migrate
+components:
+  - ../../components/migrate
+# konnectere:end
 patches:
   - target: { kind: Deployment, name: app }
     patch: |-

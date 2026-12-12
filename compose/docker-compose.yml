@@ -59,12 +59,25 @@ services:
       - '${MAILPIT_SMTP_PORT:-1025}:1025'
       - '${MAILPIT_UI_PORT:-8025}:8025'
 
-  # Opcional (profile `content`): requiere haber construido la imagen local `konnectere-content:local`
-  # (ver el README de konnectere-content). Para desarrollo con recarga se prefiere `pnpm dev` en el host.
+  # Opcional (profile `content`): requiere haber construido las imágenes locales (ver el README de konnectere-content):
+  #   docker build --target migrate -t konnectere-content-migrate:local .  y  docker build -t konnectere-content:local .
+  # Para desarrollo con recarga se prefiere `pnpm dev` en el host. Las migraciones corren en su propia imagen (ADR 0013).
+  content-migrate:
+    image: ${CONTENT_MIGRATE_IMAGE:-konnectere-content-migrate:local}
+    profiles: [content]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-konnectere}:${POSTGRES_PASSWORD:-dev-only-postgres-password}@postgres:5432/konnectere_content
+    restart: 'no'
+
   konnectere-content:
     image: ${CONTENT_IMAGE:-konnectere-content:local}
     profiles: [content]
     depends_on:
+      content-migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -84,8 +97,6 @@ services:
       PUSH_PROVIDERS: log
       SERVICE_API_KEYS: ${CONTENT_SERVICE_API_KEYS:-dev:92a38e38725d56c75d21e81f13c642a51c4392001bfc903eec35bc6d1e30a90a}
       CONTENT_ENCRYPTION_KEYS: ${CONTENT_ENCRYPTION_KEYS:-dev-1:ZGV2LW9ubHktY29udGVudC1rZXktMzItYnl0ZXMhISE=}
-    # Migraciones al arrancar (idempotente) y luego la app.
-    command: ['sh', '-c', 'node_modules/.bin/prisma migrate deploy && node dist/main.js']
     ports:
       - '${CONTENT_PORT:-3004}:3000'
 

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseArgs, planFor, sync } from './sync-templates.mjs';
+import { applyConditionals, detectMigrate, parseArgs, planFor, sync } from './sync-templates.mjs';
 
 const dests = (kind, flags) => planFor(kind, flags).map(([, to]) => to);
 
@@ -146,5 +146,78 @@ describe('CONTRIBUTING condicional', () => {
     expect(text).not.toContain('Propagación');
     expect(text).not.toContain('konnectere:');
     expect(text.endsWith('plantilla).\n')).toBe(true);
+  });
+});
+
+describe('migrate (opt-in, ADR 0013)', () => {
+  const bff = (setup) => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    setup?.(target);
+    return target;
+  };
+  const read = (target, rel) => readFileSync(join(target, rel), 'utf8');
+
+  it('sin el target ni job-migrate.yaml no cambia nada', () => {
+    const target = bff();
+    expect(detectMigrate(target)).toBe(false);
+    const result = sync({ target, kind: 'bff', name: 'konnectere-crm-bff' });
+    expect(result.written).not.toContain('k8s/components/migrate/job-migrate.yaml');
+    expect(read(target, '.github/workflows/ci.yml')).not.toContain('image-smoke');
+    expect(read(target, '.github/workflows/docker.yml')).not.toContain('-migrate');
+    expect(read(target, '.github/workflows/deploy.yml')).not.toContain('job/$job');
+    expect(read(target, 'k8s/overlays/qa/kustomization.yaml')).not.toContain('components/migrate');
+    expect(read(target, '.github/workflows/ci.yml')).not.toContain('konnectere:');
+  });
+
+  it('se detecta por el target migrate del Dockerfile', () => {
+    const target = bff((t) =>
+      writeFileSync(join(t, 'Dockerfile'), 'FROM runtime-base AS migrate\nCMD []\n'),
+    );
+    expect(detectMigrate(target)).toBe(true);
+  });
+
+  it('se detecta por un job-migrate.yaml en k8s/', () => {
+    const target = bff((t) => {
+      mkdirSync(join(t, 'k8s', 'components', 'migrate'), { recursive: true });
+      writeFileSync(join(t, 'k8s', 'components', 'migrate', 'job-migrate.yaml'), 'kind: Job\n');
+    });
+    expect(detectMigrate(target)).toBe(true);
+  });
+
+  it('con migrate activa imagen -migrate, Job, espera en deploy e image-smoke, personalizados', () => {
+    const target = bff();
+    const result = sync({ target, kind: 'bff', name: 'konnectere-crm-bff', migrate: true });
+    expect(result.written).toContain('k8s/components/migrate/job-migrate.yaml');
+    expect(read(target, '.github/workflows/docker.yml')).toContain('-migrate');
+    expect(read(target, '.github/workflows/docker.yml')).toContain('target: migrate');
+    expect(read(target, '.github/workflows/deploy.yml')).toContain('job/$job');
+    const ci = read(target, '.github/workflows/ci.yml');
+    expect(ci).toContain('image-smoke');
+    expect(ci).toContain('/api/crm/v1/health');
+    expect(ci).not.toContain('/api/mod/');
+    expect(read(target, 'k8s/overlays/qa/kustomization.yaml')).toContain(
+      '../../components/migrate',
+    );
+    const job = read(target, 'k8s/components/migrate/job-migrate.yaml');
+    expect(job).toContain('name: konnectere-crm-bff-migrate');
+    expect(job).toContain('image: konnectere-crm-bff-migrate');
+    expect(job).toContain('name: konnectere-crm-bff-secrets');
+    expect(read(target, 'k8s/components/migrate/kustomization.yaml')).toContain(
+      'newName: ghcr.io/josepanz/konnectere-crm-bff-migrate',
+    );
+    for (const file of ['ci', 'docker', 'deploy'])
+      expect(read(target, `.github/workflows/${file}.yml`)).not.toContain('konnectere:');
+  });
+
+  it('migrate no aplica a web', () => {
+    const target = bff();
+    const result = sync({ target, kind: 'web', name: 'konnectere-x-web', migrate: true });
+    expect(result.written).not.toContain('k8s/components/migrate/job-migrate.yaml');
+  });
+
+  it('applyConditionals resuelve bloques YAML', () => {
+    const input = 'a\n  # konnectere:if migrate\n  b\n  # konnectere:end\nc\n';
+    expect(applyConditionals(input, { migrate: true })).toBe('a\n  b\nc\n');
+    expect(applyConditionals(input, { migrate: false })).toBe('a\nc\n');
   });
 });
