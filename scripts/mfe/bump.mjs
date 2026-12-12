@@ -150,6 +150,102 @@ function prepareBranch({ plan, branch, pushOptions }) {
   return { sha: sh('git', ['rev-parse', 'HEAD']).stdout.trim(), previous: replaced.previous };
 }
 
+/** PR/MR abierto del mismo paquete hacia el mismo destino en GitLab (y deja `origin` con el token para el push). */
+async function findOpenGitlab(plan, env) {
+  const url = `${env.CI_API_V4_URL}/projects/${env.CI_PROJECT_ID}/merge_requests?state=opened&target_branch=${plan.target}&per_page=100`;
+  const res = await fetch(url, { headers: { 'PRIVATE-TOKEN': env.MFE_BUMP_TOKEN ?? '' } });
+  if (!res.ok) throw new Error(`GitLab: no se pudieron listar los MRs (HTTP ${res.status})`);
+  const found = (await res.json()).find((mr) => mr.source_branch.startsWith(plan.branchPrefix));
+  sh('git', [
+    'remote',
+    'set-url',
+    'origin',
+    `https://oauth2:${env.MFE_BUMP_TOKEN}@${env.CI_SERVER_HOST}/${env.CI_PROJECT_PATH}.git`,
+  ]);
+  return found ? { number: found.iid, headRefName: found.source_branch } : undefined;
+}
+
+/** PR abierto del mismo paquete hacia el mismo destino en GitHub. */
+function findOpenGithub(plan) {
+  const prs = JSON.parse(
+    gh([
+      'pr',
+      'list',
+      '--base',
+      plan.target,
+      '--state',
+      'open',
+      '--json',
+      'number,headRefName,url',
+      '--limit',
+      '100',
+    ]),
+  );
+  return prs.find((pr) => pr.headRefName.startsWith(plan.branchPrefix));
+}
+
+/** Push options que crean el MR en GitLab (en GitHub el PR se crea con `gh`, sin push options). */
+function gitlabPushOptions(plan) {
+  return [
+    '-o',
+    'merge_request.create',
+    '-o',
+    `merge_request.target=${plan.target}`,
+    '-o',
+    `merge_request.title=${plan.title}`,
+    '-o',
+    `merge_request.description=Release: ${plan.releaseUrl} (ADR 0011)`,
+    '-o',
+    'merge_request.remove_source_branch',
+    ...(plan.mode === 'auto-merge' ? ['-o', 'merge_request.merge_when_pipeline_succeeds'] : []),
+  ];
+}
+
+/** Crea o actualiza el PR de GitHub del bump. Devuelve su número. */
+function upsertPullRequest({ plan, env, branch, open, previous }) {
+  const body =
+    `Actualiza \`${plan.alias}\` a \`${env.MFE_VERSION}\` (\`${previous}\` antes).\n\n` +
+    `- Release: ${plan.releaseUrl}\n- Canal: \`${env.MFE_CHANNEL}\` -> rama \`${plan.target}\`\n- Modo: \`${plan.mode}\`\n\n` +
+    'PR generado por el mecanismo de propagación de MFEs (ADR 0011): se pidió con `[auto-merge]` o `[mr]` en el PR del MFE.';
+  if (open?.number) {
+    gh(['pr', 'edit', String(open.number), '--title', plan.title, '--body', body]);
+    log(`PR #${open.number} actualizado.`);
+    return open.number;
+  }
+  const url = gh([
+    'pr',
+    'create',
+    '--base',
+    plan.target,
+    '--head',
+    branch,
+    '--title',
+    plan.title,
+    '--body',
+    body,
+  ]).trim();
+  log(`PR creado: ${url}`);
+  return Number(url.split('/').pop());
+}
+
+/** Auto-merge del PR: espera los checks del commit y mergea con merge commit (reintenta reconstruyendo la rama). */
+async function autoMerge({ plan, repo, branch, pushOptions, number, sha: initialSha }) {
+  let sha = initialSha;
+  const result = await mergeWithRetry({
+    wait: () => waitForChecks(repo, sha),
+    merge: () => gh(['pr', 'merge', String(number), '--merge']),
+    rebuild: () => {
+      const next = prepareBranch({ plan, branch, pushOptions });
+      if (next) sha = next.sha;
+      return next ? next.sha : null;
+    },
+    log,
+  });
+  if (result === 'noop')
+    log(`PR #${number}: el destino ya tiene la versión, queda para cerrar a mano.`);
+  else log(`PR #${number} mergeado con merge commit.`);
+}
+
 async function main() {
   const env = process.env;
   const dryRun = process.argv.includes('--dry-run');
@@ -174,99 +270,18 @@ async function main() {
   sh('git', ['fetch', '--quiet', 'origin', plan.target]);
 
   // ¿Hay un PR abierto del mismo paquete hacia el mismo destino? Se reutiliza su rama.
-  let open;
-  if (gitlab) {
-    const url = `${env.CI_API_V4_URL}/projects/${env.CI_PROJECT_ID}/merge_requests?state=opened&target_branch=${plan.target}&per_page=100`;
-    const res = await fetch(url, { headers: { 'PRIVATE-TOKEN': env.MFE_BUMP_TOKEN ?? '' } });
-    if (!res.ok) throw new Error(`GitLab: no se pudieron listar los MRs (HTTP ${res.status})`);
-    const found = (await res.json()).find((mr) => mr.source_branch.startsWith(plan.branchPrefix));
-    if (found) open = { number: found.iid, headRefName: found.source_branch };
-    sh('git', [
-      'remote',
-      'set-url',
-      'origin',
-      `https://oauth2:${env.MFE_BUMP_TOKEN}@${env.CI_SERVER_HOST}/${env.CI_PROJECT_PATH}.git`,
-    ]);
-  } else {
-    open = JSON.parse(
-      gh([
-        'pr',
-        'list',
-        '--base',
-        plan.target,
-        '--state',
-        'open',
-        '--json',
-        'number,headRefName,url',
-        '--limit',
-        '100',
-      ]),
-    ).find((pr) => pr.headRefName.startsWith(plan.branchPrefix));
-  }
+  const open = gitlab ? await findOpenGitlab(plan, env) : findOpenGithub(plan);
   const branch = open?.headRefName ?? plan.branch;
-
-  const pushOptions = gitlab
-    ? [
-        '-o',
-        'merge_request.create',
-        '-o',
-        `merge_request.target=${plan.target}`,
-        '-o',
-        `merge_request.title=${plan.title}`,
-        '-o',
-        `merge_request.description=Release: ${plan.releaseUrl} (ADR 0011)`,
-        '-o',
-        'merge_request.remove_source_branch',
-        ...(plan.mode === 'auto-merge' ? ['-o', 'merge_request.merge_when_pipeline_succeeds'] : []),
-      ]
-    : [];
+  const pushOptions = gitlab ? gitlabPushOptions(plan) : [];
   const prepared = prepareBranch({ plan, branch, pushOptions });
-  if (!prepared) return;
-  const { previous } = prepared;
-  let { sha } = prepared;
-  if (gitlab) return;
+  if (!prepared || gitlab) return;
 
-  const body =
-    `Actualiza \`${plan.alias}\` a \`${env.MFE_VERSION}\` (\`${previous}\` antes).\n\n` +
-    `- Release: ${plan.releaseUrl}\n- Canal: \`${env.MFE_CHANNEL}\` -> rama \`${plan.target}\`\n- Modo: \`${plan.mode}\`\n\n` +
-    'PR generado por el mecanismo de propagación de MFEs (ADR 0011): se pidió con `[auto-merge]` o `[mr]` en el PR del MFE.';
-  let number = open?.number;
-  if (number) {
-    gh(['pr', 'edit', String(number), '--title', plan.title, '--body', body]);
-    log(`PR #${number} actualizado.`);
-  } else {
-    const url = gh([
-      'pr',
-      'create',
-      '--base',
-      plan.target,
-      '--head',
-      branch,
-      '--title',
-      plan.title,
-      '--body',
-      body,
-    ]).trim();
-    number = Number(url.split('/').pop());
-    log(`PR creado: ${url}`);
-  }
+  const number = upsertPullRequest({ plan, env, branch, open, previous: prepared.previous });
   if (plan.mode !== 'auto-merge') {
     log('queda abierto para revisión.');
     return;
   }
-  const result = await mergeWithRetry({
-    wait: () => waitForChecks(repo, sha),
-    merge: () => gh(['pr', 'merge', String(number), '--merge']),
-    rebuild: () => {
-      const next = prepareBranch({ plan, branch, pushOptions });
-      if (next) sha = next.sha;
-      return next ? next.sha : null;
-    },
-    log,
-  });
-  if (result === 'noop')
-    log(`PR #${number}: el destino ya tiene la versión, queda para cerrar a mano.`);
-  else log(`PR #${number} mergeado con merge commit.`);
+  await autoMerge({ plan, repo, branch, pushOptions, number, sha: prepared.sha });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
