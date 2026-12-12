@@ -1,3 +1,9 @@
+## [1.3.1-beta.2](https://github.com/josepanz/konnectere-platform/compare/v1.3.1-beta.1...v1.3.1-beta.2) (2026-12-12)
+
+### Bug Fixes
+
+* feedback del shell en plantillas, release y bump ([e0b0cb7](https://github.com/josepanz/konnectere-platform/commit/e0b0cb7c2cbb1bd9fbe74c2e826cbd1a6095a779))
+
 ## [1.3.1-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.3.0...v1.3.1-beta.1) (2026-12-12)
 
 ### Bug Fixes
