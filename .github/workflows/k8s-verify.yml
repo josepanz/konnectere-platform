@@ -306,6 +306,42 @@ jobs:
           auth="$(curl -sS -b $jar -o /tmp/admin.json -w '%{http_code}' http://localhost:3002/api/admin/v1/settings)"
           echo "admin /settings sin sesión: $anon, con sesión: $auth"; cat /tmp/admin.json; echo
           [ "$anon" = 401 ] && [ "$auth" = 200 ]
+      - name: Content, mensajería v2 - broadcast por SSE, inbox en vivo y eventos de seguridad
+        run: |
+          set -euo pipefail
+          # Reutiliza la sesión OIDC del paso anterior (cookie en /tmp/jar, Redis compartido): demo.admin es platform:admin.
+          kubectl -n "$NS" port-forward svc/konnectere-content 3004:80 >/tmp/pf-content.log 2>&1 &
+          sleep 4
+          C=http://localhost:3004/api/content/v1
+          csrf="$(awk '$6=="knx_csrf" {print $7}' /tmp/jar | head -1)"
+          [ -n "$csrf" ] || { echo "::error::sin cookie knx_csrf en la sesión"; exit 1; }
+          api() { curl -sS -b /tmp/jar -H "X-CSRF-Token: $csrf" -H 'content-type: application/json' "$@"; }
+          # El primer acceso registra al usuario como conocido (destinatario de broadcasts a todos).
+          [ "$(api -o /dev/null -w '%{http_code}' $C/notifications/me/unread-count)" = 200 ]
+          # SSE abierto antes de crear el broadcast.
+          (curl -sN -b /tmp/jar --max-time 40 $C/notifications/me/stream >/tmp/sse.txt 2>&1 || true) &
+          sleep 3
+          created="$(api -X POST -d '{"title":"Humo k8s","body":"broadcast del smoke","target":{"type":"ALL"}}' $C/admin/broadcasts)"
+          echo "$created"; bid="$(echo "$created" | jq -r .id)"; ver="$(echo "$created" | jq -r .version)"
+          [ "$(echo "$created" | jq -r .status)" = SENT ]
+          for _ in $(seq 1 15); do grep -q 'event: notification.created' /tmp/sse.txt && break; sleep 1; done
+          grep -q 'event: notification.created' /tmp/sse.txt || { cat /tmp/sse.txt; echo "::error::el broadcast no llegó por SSE"; exit 1; }
+          grep -q 'Humo k8s' /tmp/sse.txt
+          api $C/notifications/me | jq -e '.items | map(select(.title=="Humo k8s")) | length >= 1'
+          # Desactivar oculta de los inbox y emite el contador por SSE (inbox en vivo).
+          : > /tmp/sse-before.txt; cp /tmp/sse.txt /tmp/sse-before.txt
+          api -X POST -H "If-Match: $ver" -d '{}' $C/admin/broadcasts/$bid/deactivate | jq -e '.active == false'
+          for _ in $(seq 1 15); do
+            [ "$(grep -c 'event: unread-count' /tmp/sse.txt)" -gt "$(grep -c 'event: unread-count' /tmp/sse-before.txt)" ] && break; sleep 1
+          done
+          [ "$(grep -c 'event: unread-count' /tmp/sse.txt)" -gt "$(grep -c 'event: unread-count' /tmp/sse-before.txt)" ] || { cat /tmp/sse.txt; echo "::error::desactivar no emitió unread-count por SSE"; exit 1; }
+          api $C/notifications/me | jq -e '.items | map(select(.title=="Humo k8s")) | length == 0'
+          # Siembra de seguridad (SEED_DEFAULT_TEMPLATES=true): catálogo de eventos y plantillas, y el login ya informó el dispositivo.
+          q() { kubectl -n infra exec deploy/postgres -- psql -U konnectere -d konnectere_content -Atc "$1"; }
+          [ "$(q "select count(*) from event_definition where key in ('security.new-device','security.password-changed') and mandatory and system")" = 2 ]
+          [ "$(q "select count(*) from template where key in ('security-new-device','security-password-changed')")" -ge 6 ]
+          for _ in $(seq 1 15); do [ "$(q 'select count(*) from known_device')" -ge 1 ] && break; sleep 2; done
+          [ "$(q 'select count(*) from known_device')" -ge 1 ] || { kubectl -n "$NS" logs deploy/konnectere-auth-bff --tail=40; echo "::error::auth-bff no informó el dispositivo del login"; exit 1; }
       - name: Diagnóstico de red (sólo si falla)
         if: failure()
         continue-on-error: true
