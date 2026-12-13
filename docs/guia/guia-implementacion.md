@@ -1,0 +1,870 @@
+# Guía de implementación de Konnectere
+
+Guía maestra del ecosistema Konnectere: visión, arquitectura, puesta en marcha local, creación de BFF y MFE, flujo de ramas y releases, CI/CD en GitHub y GitLab, Docker, Kubernetes, seguridad, resolución de problemas y glosario.
+
+Esta guía es autocontenida. Los detalles de cada repositorio viven en su propio `docs/guide/` (o en su README) y se enlazan en la sección [Guías por repositorio](#guías-por-repositorio). Las decisiones de arquitectura están en los ADR de [`docs/adr`](../adr). Todo lo que aquí se afirma sale del código y de las plantillas de este repo; donde algo no está implementado se dice explícitamente.
+
+Versión en PDF: `pnpm docs:pdf` genera `docs/guia/guia-implementacion.pdf` a partir de este archivo (diagramas mermaid renderizados con mermaid-cli).
+
+## Índice
+
+1. [Visión y arquitectura](#visión-y-arquitectura)
+2. [Prerrequisitos y versiones](#prerrequisitos-y-versiones)
+3. [De cero a ecosistema corriendo en local](#de-cero-a-ecosistema-corriendo-en-local)
+4. [Crear un BFF nuevo](#crear-un-bff-nuevo)
+5. [Crear un MFE nuevo](#crear-un-mfe-nuevo)
+6. [Gitflow, ramas y releases](#gitflow-ramas-y-releases)
+7. [Propagación de MFE al shell](#propagación-de-mfe-al-shell)
+8. [CI/CD en GitHub](#cicd-en-github)
+9. [CI/CD en GitLab](#cicd-en-gitlab)
+10. [Seguridad en CI: job security y toggles](#seguridad-en-ci-job-security-y-toggles)
+11. [Docker](#docker)
+12. [Despliegue en Kubernetes](#despliegue-en-kubernetes)
+13. [Seguridad de la plataforma](#seguridad-de-la-plataforma)
+14. [Guías por repositorio](#guías-por-repositorio)
+15. [Resolución de problemas](#resolución-de-problemas)
+16. [Glosario](#glosario)
+
+---
+
+## Visión y arquitectura
+
+Konnectere es una plataforma genérica de **micro frontends (MFE)** para sistemas internos (ERP, CRM, backoffice). Cada MFE es un paquete npm que exporta un manifest `KonnectereModule` (ver `packages/contracts`); el shell los compone en la navegación y en las rutas. Cada MFE tiene su propio BFF NestJS, y los BFF comparten sesión, permisos y CSRF a través de `packages/bff-kit`.
+
+El ecosistema son **11 repositorios** en GitHub bajo `josepanz`:
+
+| Repo                     | Rol                                                                                                  | Tipo | Puerto en desarrollo                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- | ---- | -------------------------------------------------------------------- |
+| `konnectere-platform`    | Contratos, `bff-kit`, configs compartidas, plantillas de CI/CD y k8s, compose local, ADR             | lib  | Compose: Postgres 5432, Redis 6379, Keycloak 8081, Mailpit 1025/8025 |
+| `konnectere-ui`          | Design system (Tailwind 4, Radix, Storybook)                                                         | lib  | 6006 (Storybook)                                                     |
+| `konnectere-shell`       | Host React que compone los MFE                                                                       | app  | 5173 (`pnpm dev`), 8080 (imagen)                                     |
+| `konnectere-auth-web`    | MFE de autenticación                                                                                 | mfe  | 5173 (standalone)                                                    |
+| `konnectere-auth-bff`    | BFF OIDC y local: sesión y cookie `knx_sid`                                                          | bff  | 3001                                                                 |
+| `konnectere-admin-web`   | MFE de administración: usuarios, roles, permisos, auditoría                                          | mfe  | 5173 (standalone)                                                    |
+| `konnectere-admin-bff`   | BFF de administración (Keycloak Admin API y auditoría)                                               | bff  | 3002                                                                 |
+| `konnectere-crm-web`     | MFE de CRM (dashboard, empresas, contactos, deals, actividades)                                      | mfe  | 5173 (standalone)                                                    |
+| `konnectere-crm-bff`     | BFF de CRM                                                                                           | bff  | 3003                                                                 |
+| `konnectere-content`     | Servicio de comunicaciones (email, SMS, push), plantillas y centro de notificaciones (BFF y API M2M) | bff  | 3004                                                                 |
+| `konnectere-content-web` | MFE de plantillas, mensajes y difusión                                                               | mfe  | 5173 (standalone)                                                    |
+
+Los puertos de los BFF son los de su `PORT` en `.env.template`. Las imágenes de shell y BFF se publican en `ghcr.io/josepanz/<repo>`. Las librerías y los MFE se publican como paquete npm (scope `@josepanz`, consumido con alias `@konnectere/*`, ver [ADR 0006](../adr/0006-scope-npm-alias.md)).
+
+```mermaid
+flowchart TB
+  subgraph Libs["Librerías y tooling (npm / plantillas)"]
+    PLAT["konnectere-platform<br/>contratos, bff-kit, configs,<br/>plantillas, compose, ADR"]
+    UI["konnectere-ui<br/>design system"]
+  end
+
+  subgraph Front["Front (navegador)"]
+    SHELL["konnectere-shell<br/>host React :5173"]
+    AUTHW["konnectere-auth-web"]
+    ADMINW["konnectere-admin-web"]
+    CRMW["konnectere-crm-web"]
+    CONTENTW["konnectere-content-web"]
+  end
+
+  subgraph BFF["BFF NestJS (un BFF por MFE)"]
+    AUTHB["konnectere-auth-bff :3001"]
+    ADMINB["konnectere-admin-bff :3002"]
+    CRMB["konnectere-crm-bff :3003"]
+    CONTENT["konnectere-content :3004<br/>BFF del shell + API M2M"]
+  end
+
+  subgraph Infra["Infraestructura"]
+    REDIS[("Redis<br/>sesiones")]
+    PG[("Postgres<br/>una base por BFF")]
+    IDP[("IdP: Keycloak, Auth0,<br/>Google, Entra ID o local")]
+  end
+
+  PLAT -. "contracts, bff-kit, configs" .-> SHELL
+  PLAT -. "contracts, bff-kit, configs" .-> AUTHB
+  UI -. "design system" .-> ADMINW
+  UI -. "design system" .-> CRMW
+  UI -. "design system" .-> CONTENTW
+
+  SHELL -- "import build-time (npm)" --> AUTHW
+  SHELL -- "import build-time (npm)" --> ADMINW
+  SHELL -- "import build-time (npm)" --> CRMW
+  SHELL -- "import build-time (npm)" --> CONTENTW
+  SHELL -. "Module Federation (opcional, runtime)" .-> ADMINW
+
+  AUTHW --> AUTHB
+  ADMINW --> ADMINB
+  CRMW --> CRMB
+  CONTENTW --> CONTENT
+  SHELL --> AUTHB
+
+  AUTHB -- "OIDC code + PKCE o login local" --> IDP
+  AUTHB --> REDIS
+  AUTHB --> PG
+  ADMINB -- "lee sesión" --> REDIS
+  ADMINB -- "Admin API del IdP (si aplica)" --> IDP
+  ADMINB --> PG
+  CRMB -- "lee sesión" --> REDIS
+  CRMB --> PG
+  CONTENT -- "lee sesión" --> REDIS
+  CONTENT --> PG
+  ADMINB -. "M2M /internal (X-Api-Key)" .-> CONTENT
+  CRMB -. "M2M /internal (X-Api-Key)" .-> CONTENT
+```
+
+### Contratos transversales
+
+| Aspecto        | Contrato                                                                                     |
+| -------------- | -------------------------------------------------------------------------------------------- |
+| Rutas de API   | `/api/<modulo>/v1/...`                                                                       |
+| Errores        | `application/problem+json` (RFC 9457), filtro `ProblemDetailsFilter`                         |
+| Correlación    | header `X-Request-Id` (`RequestIdMiddleware`)                                                |
+| Permisos       | `<modulo>:<recurso>.<accion>`; el superpermiso `platform:admin` concede todo                 |
+| Sesión         | cookie `knx_sid` (httpOnly, Secure, SameSite=Lax) con Redis (`knx:sess:<sid>`) o JWE (`jwt`) |
+| CSRF           | cookie `knx_csrf` legible y header `X-CSRF-Token` (double submit)                            |
+| M2M            | header `X-Api-Key`; hash SHA-256 en `SERVICE_API_KEYS`; `ServiceAuthGuard`                   |
+| Notificaciones | tipo `Notification`, `NOTIFICATION_ROUTES` y eventos `notifications:*` en `contracts`        |
+
+### Flujo de autenticación
+
+1. El navegador consulta `/api/auth/v1/providers` y elige un proveedor: OIDC genérico (`/login/:providerId`, cualquier issuer con discovery) o local (`POST /login/local`). Ver [ADR 0009](../adr/0009-auth-agnostico-de-proveedor.md).
+2. `auth-bff` resuelve usuario y permisos, escribe la sesión con la estrategia `SESSION_STRATEGY` (`redis` o `jwt`, [ADR 0004](../adr/0004-sesion-redis-cookie-csrf.md)) y emite `knx_sid` y `knx_csrf`.
+3. Cada request a un BFF lleva la cookie. `SessionGuard` (de `bff-kit`) carga la sesión. El token del IdP nunca llega al navegador.
+4. En métodos no seguros el front envía `X-CSRF-Token`; `CsrfGuard` lo compara con la cookie.
+5. `@RequirePermissions('crm:contacts.read')` autoriza; `platform:admin` concede todo ([ADR 0005](../adr/0005-permisos.md)).
+
+---
+
+## Prerrequisitos y versiones
+
+Las versiones salen de `package.json` (`engines`, `packageManager`), de `.nvmrc` y de las plantillas.
+
+| Herramienta                             | Versión                                                              | Fuente                                                              | Para qué                                                                                           |
+| --------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Node.js                                 | **24** (`>=24`)                                                      | `engines` de cada repo; `.nvmrc` = `24`                             | Runtime de desarrollo, build, tests y de las imágenes (`node:24-alpine`)                           |
+| Node.js (solo job de release en GitLab) | 26                                                                   | `templates/gitlab/.gitlab-ci.yml`, job `release` (`node:26-alpine`) | semantic-release 26 exige Node >= 26.13 ([ADR 0007](../adr/0007-gitflow-release.md))               |
+| pnpm                                    | **12.29.0**                                                          | `packageManager` de cada repo                                       | Único gestor de paquetes. Se activa con `corepack enable`                                          |
+| Docker                                  | Docker Engine o Docker Desktop con `docker compose` v2               | `compose/docker-compose.yml`                                        | Infra local (Postgres, Redis, Keycloak, Mailpit) y construcción de imágenes                        |
+| kubectl con kustomize                   | Referencia: `alpine/k8s:1.33.5` (imagen del job de deploy en GitLab) | `templates/gitlab/.gitlab-ci.yml`, job `.deploy`                    | Validar overlays en local. El deploy de GitHub usa `kustomize edit set image` y `kubectl apply -k` |
+| GitHub CLI (`gh`)                       | Autenticada con scope `read:packages`                                | README de `konnectere-platform`                                     | Instalar paquetes privados `@josepanz/*`, crear repos y secrets                                    |
+
+Notas:
+
+- Las imágenes de BFF usan `node:${NODE_VERSION}-alpine` con `NODE_VERSION=24` y `PNPM_VERSION=12.29.0` como `ARG` ([`templates/docker/Dockerfile.bff`](../../templates/docker/Dockerfile.bff)).
+- Los paquetes son **privados** (GitHub Packages). Ningún `.npmrc` del repo guarda el token. En local se pasa por variable de entorno y nunca se escribe a disco:
+
+  ```bash
+  env "npm_config_//npm.pkg.github.com/:_authToken=$(gh auth token)" pnpm install
+  ```
+
+  En PowerShell: `${env:npm_config_//npm.pkg.github.com/:_authToken} = (gh auth token)` antes de `pnpm install`.
+
+---
+
+## De cero a ecosistema corriendo en local
+
+Este procedimiento levanta la infraestructura, los BFF y los MFE en local. Todo es DEV-ONLY.
+
+### Paso 1. Clonar los repositorios
+
+Clonar los 11 repos en una misma carpeta:
+
+```bash
+mkdir konnectere && cd konnectere
+for r in platform ui shell auth-web auth-bff admin-web admin-bff crm-web crm-bff content content-web; do
+  gh repo clone josepanz/konnectere-$r
+done
+```
+
+Cada repo se trabaja desde `develop` (ver [flujo de ramas](#gitflow-ramas-y-releases)).
+
+### Paso 2. Instalar y verificar la plataforma
+
+```bash
+cd konnectere-platform
+nvm use                     # Node 24 (.nvmrc)
+corepack enable             # activa pnpm 12.29.0 desde packageManager
+env "npm_config_//npm.pkg.github.com/:_authToken=$(gh auth token)" pnpm install
+pnpm verify                 # lint, typecheck, test, build y términos prohibidos
+```
+
+### Paso 3. Levantar la infraestructura
+
+```bash
+cd konnectere-platform
+cp compose/.env.example compose/.env
+docker compose -f compose/docker-compose.yml --profile infra --profile idp --profile mail up -d
+```
+
+Perfiles de `compose/docker-compose.yml`: `infra` (Postgres y Redis), `idp` (Keycloak con el realm `konnectere`), `mail` (Mailpit), `content` (`konnectere-content` y su migración) y `all`. Para el servicio de contenido agregar `--profile content`.
+
+Puntos de acceso locales:
+
+- Keycloak en `http://localhost:8081`, realm `konnectere`. Las credenciales de la consola de administración están en `compose/.env`.
+- Postgres crea una base por BFF (`konnectere_auth`, `konnectere_admin`, `konnectere_crm`, `konnectere_content`). El script de inicialización solo corre con un volumen nuevo; en un volumen existente hay que crear la base a mano (`CREATE DATABASE konnectere_content`).
+- Redis en `localhost:6379`. Mailpit: SMTP en `1025`, UI y API en `8025`.
+- Los usuarios demo del realm están documentados en el README de `konnectere-platform`. Son solo para desarrollo.
+
+### Paso 4. Levantar los BFF
+
+Un BFF por vez, cada uno desde su repo. Cada uno tiene `.env.template` con los valores de desarrollo: se copia a `.env`, que no se commitea.
+
+El flujo verificado en `konnectere-crm-bff` (puerto 3003):
+
+```bash
+cd konnectere-crm-bff
+cp .env.template .env
+env "npm_config_//npm.pkg.github.com/:_authToken=$(gh auth token)" pnpm install
+pnpm db:migrate             # prisma migrate deploy
+pnpm build && pnpm db:seed  # datos demo ficticios
+pnpm dev                    # http://localhost:3003/api/crm/v1/health
+```
+
+Orden recomendado: `konnectere-auth-bff` (3001) primero, porque emite la sesión que usan los demás. Después `konnectere-admin-bff` (3002), `konnectere-crm-bff` (3003) y `konnectere-content` (3004). La sección de desarrollo local y las variables de entorno de cada BFF están en su README.
+
+### Paso 5. Levantar el shell y los MFE
+
+Para ver la composición completa, levantar el shell:
+
+```bash
+cd konnectere-shell
+pnpm dev                    # vite, http://localhost:5173
+# o con datos simulados (MSW), sin BFF:
+pnpm dev:mocks
+```
+
+Cada MFE también corre standalone con su configuración de desarrollo (`vite.dev.config.ts`):
+
+```bash
+cd konnectere-crm-web
+pnpm dev                    # vite --config vite.dev.config.ts
+```
+
+Las pantallas, rutas y configuración runtime de cada web están en sus guías (ver [Guías por repositorio](#guías-por-repositorio)).
+
+### Paso 6. Verificar
+
+- `http://localhost:5173` carga el shell. Sin sesión, el shell pide iniciar sesión (detalle en la guía del shell).
+- Iniciar sesión con un usuario demo del realm. Sin el permiso correspondiente, las pantallas muestran su estado de sin permiso (ver `pantallas.md` de cada web).
+- Ejecutar `pnpm verify` en cada repo antes de abrir un PR.
+
+---
+
+## Crear un BFF nuevo
+
+Un BFF nuevo se crea desde las plantillas de `konnectere-platform` con `scripts/sync-templates.mjs`. El script copia CI/CD, Docker, k8s, docs y reglas de agentes al repo destino.
+
+### Sintaxis y flags
+
+```bash
+node konnectere-platform/scripts/sync-templates.mjs <ruta-del-repo> --kind bff \
+  --module <id> [--name <repo>] [--migrate] [--dry-run]
+```
+
+| Flag                   | Efecto                                                                                                                                                                                                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--kind web\|lib\|bff` | Tipo de repo. Obligatorio.                                                                                                                                                                                                                                                  |
+| `--module <id>`        | Módulo para k8s y `MODULE_ID` del Dockerfile. Si falta, se toma de `ARG MODULE_ID` del Dockerfile existente o del nombre `konnectere-<modulo>-bff`. Un `bff` sin módulo inferible falla.                                                                                    |
+| `--name <repo>`        | Reemplaza el nombre en k8s y en `{{REPO_NAME}}`.                                                                                                                                                                                                                            |
+| `--migrate`            | Activa las migraciones de Prisma como Job: imagen `<repo>-migrate`, componente `k8s/components/migrate`, espera del Job en `deploy.yml` y job `image-smoke` en CI. Solo para `bff`. Se detecta solo si el Dockerfile tiene el target `migrate` o existe `job-migrate.yaml`. |
+| `--mfe`                | El repo es un MFE (`lib` o `web`): agrega `mfe-notify.yml` y `scripts/mfe/notify.mjs`. No aplica a `bff`.                                                                                                                                                                   |
+| `--shell`              | El repo es el shell (`web`): agrega `mfe-bump.yml`, `mfe-drift-report.yml`, `platform-verify.yml` y `scripts/mfe/*`.                                                                                                                                                        |
+| `--dry-run`            | Lista lo que escribiría sin tocar archivos.                                                                                                                                                                                                                                 |
+
+`--mfe` y `--shell` son excluyentes. Un archivo con la marca `konnectere:keep` no se sobrescribe. Las plantillas de `.npmrc`, `pnpm-workspace.yaml`, `bundle-budget.json`, `.gitleaks.toml`, `.trivyignore`, `.jscpd.json` y `sonar-project.properties` solo se crean si no existen.
+
+Ejemplo, BFF de un módulo `inventory` con migraciones:
+
+```bash
+node konnectere-platform/scripts/sync-templates.mjs ../konnectere-inventory-bff \
+  --kind bff --module inventory --migrate --dry-run     # revisar primero
+node konnectere-platform/scripts/sync-templates.mjs ../konnectere-inventory-bff \
+  --kind bff --module inventory --migrate
+```
+
+### Pasos posteriores
+
+1. Crear el repo en GitHub, cargar el secret de paquetes y habilitar la seguridad:
+
+   ```bash
+   gh repo create josepanz/konnectere-inventory-bff --private --source . --description "..."
+   printf '%s' "$(gh auth token)" | gh secret set PACKAGES_TOKEN -R josepanz/konnectere-inventory-bff
+   node konnectere-platform/scripts/enable-security-features.mjs konnectere-inventory-bff
+   ```
+
+   Detalle en [Onboarding de un repo nuevo](https://github.com/josepanz/konnectere-platform#onboarding-de-un-repo-nuevo).
+
+2. Implementar el BFF con `@konnectere/bff-kit`: `SessionModule.forRoot(sessionOptionsFromEnv())`, `SessionGuard`, `@RequirePermissions(...)`, `ProblemDetailsFilter` y `RequestIdMiddleware`.
+3. Definir los permisos `<modulo>:<recurso>.<accion>` en el proveedor de identidad o en la base de `auth-bff`.
+4. Publicar `master` primero, y después `qa` y `develop` (ver [Primer release de un paquete nuevo](#primer-release-de-un-paquete-nuevo)).
+
+---
+
+## Crear un MFE nuevo
+
+Un MFE nuevo es un repo `konnectere-<mod>-web` (UI) y, si tiene datos propios, su `konnectere-<mod>-bff`. El ejemplo sigue el README de `konnectere-platform` ("Crear un MFE nuevo en 3 pasos") y el código de los MFE existentes.
+
+### 1. Crear el repo y sincronizar plantillas
+
+```bash
+gh repo create josepanz/konnectere-inventory-web --private --description "MFE de inventario"
+node konnectere-platform/scripts/sync-templates.mjs ../konnectere-inventory-web --kind web --mfe
+```
+
+Para una librería compartida en vez de una app, usar `--kind lib --mfe`. El script agrega CI, Docker, `mfe-notify.yml` y `scripts/mfe/notify.mjs`.
+
+### 2. Package y manifest
+
+El `package.json` del MFE publica el paquete con scope `@josepanz` y exporta el módulo:
+
+```json
+{
+  "name": "@josepanz/konnectere-inventory-web",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "publishConfig": { "registry": "https://npm.pkg.github.com", "access": "restricted" },
+  "peerDependencies": {
+    "@konnectere/contracts": "^1.3.1",
+    "@konnectere/ui": "^1.0.1",
+    "react": "^19.2.0",
+    "react-router": "^8.5.0"
+  }
+}
+```
+
+El manifest se define con `defineModule` (de `@konnectere/contracts`). Rutas, navegación y permisos viven ahí:
+
+```ts
+import { defineModule } from '@konnectere/contracts';
+
+export default defineModule({
+  id: 'inventory',
+  displayName: 'Inventario',
+  version: '1.0.0',
+  basePath: '/inventory',
+  navigation: [
+    {
+      id: 'items',
+      label: 'Artículos',
+      path: '/inventory/items',
+      icon: 'package',
+      permission: 'inventory:items.read',
+    },
+  ],
+  routes: {
+    private: [{ path: 'items', lazy: () => import('./pages/items') }],
+  },
+  permissions: ['inventory:items.read', 'inventory:items.write'],
+});
+```
+
+Reglas:
+
+- `permissions` declara todos los permisos que el MFE usa. Cada uno sigue `<modulo>:<recurso>.<accion>`.
+- `navigation[].permission` oculta la entrada del menú a quien no la tiene.
+- Las rutas `private` requieren sesión. Cómo las protege el shell está en su guía.
+
+### 3. Registrarlo en el shell
+
+El shell no conoce a los MFE de antemano. El único punto de registro en build-time es `src/modules/registry.ts` del shell, que exporta `registeredModules`. El CLI edita ese archivo entre marcadores:
+
+```ts
+// src/modules/registry.ts (konnectere-shell)
+// mfe:imports:start
+import { adminModule } from '@konnectere/admin-web';
+// mfe:imports:end
+
+export const registeredModules: readonly KonnectereModule[] = [
+  authModule,
+  // mfe:modules:start
+  adminModule,
+  // mfe:modules:end
+];
+```
+
+El CLI también mantiene las fuentes de Tailwind de cada MFE (`mfe:sources`). Sus comandos son `pnpm mfe:add|remove|list|sync-channel` (`scripts/mfe/cli.mjs`). El argumento es el **id del módulo**: `inventory` instala `@konnectere/inventory-web`, que sale de `@josepanz/konnectere-inventory-web`.
+
+Dos formas de registrar, según el caso:
+
+**a) Build-time (por defecto).** Instala la dependencia npm en la versión del canal y escribe el import y el registro:
+
+```bash
+cd konnectere-shell
+pnpm mfe:add inventory                          # canal por defecto; --channel beta|next|latest
+pnpm mfe:list                                   # MFE registrados y su canal
+pnpm mfe:sync-channel next                      # alinea todos los MFE al dist-tag del canal
+```
+
+Si el dist-tag del canal no existe, `mfe:add` usa `latest` y avisa que hay que correr `mfe:sync-channel` cuando el canal se publique.
+
+**b) Module Federation en runtime (opcional).** El shell carga el `remoteEntry.js` del MFE sin instalarlo ni hacer rebuild. El MFE publica `dist-remote/` (script `build:remote`). El CLI escribe la entrada en `k8s/overlays/<env>/remotes.json`:
+
+```bash
+pnpm mfe:add inventory --mode remote --url <url-del-remoteEntry> --env develop
+```
+
+Para que el shell use ese modo hay que arrancarlo con `MF_ENABLED` y `REMOTES_URL` configurados. El detalle de la resolución build-time frente a remote, con su fallback, está en la guía de implementación del shell.
+
+Para quitar un MFE: `pnpm mfe:remove inventory` (con `--mode remote --env <ambiente>` si era remoto).
+
+### 4. Permisos y BFF
+
+- Definir los permisos `inventory:items.read` e `inventory:items.write` en el proveedor de identidad o en la base de `auth-bff` (ver [Proveedores de identidad](#proveedores-de-identidad)).
+- En el BFF: `@RequirePermissions('inventory:items.read')` sobre cada endpoint. `platform:admin` concede todo.
+- Si el MFE no tiene BFF, sus pantallas no llaman a ningún `/api/<modulo>/v1`.
+
+### 5. Verificar
+
+```bash
+cd konnectere-inventory-web
+pnpm verify                         # lint, typecheck, test, build, build:remote, check:size, verify:forbidden
+cd ../konnectere-shell
+pnpm dev                            # el MFE aparece en la navegación si el usuario tiene el permiso
+```
+
+---
+
+## Gitflow, ramas y releases
+
+### Ramas
+
+| Rama                    | Propósito                                                         |
+| ----------------------- | ----------------------------------------------------------------- |
+| `master`                | Producción. Nunca `main`.                                         |
+| `qa`                    | Pre-producción. Publica el canal `next`.                          |
+| `develop`               | Integración. Publica el canal `beta`.                             |
+| `feature/*`, `bugfix/*` | Desde `develop` hacia `develop`.                                  |
+| `release/*`             | Desde `develop` hacia `qa` y luego `master`.                      |
+| `hotfix/*`              | Desde `master` hacia `master`, con back-merge a `qa` y `develop`. |
+
+Detalle en [ADR 0007](../adr/0007-gitflow-release.md) y [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+Las ramas largas no se borran al mergear (`delete_branch_on_merge=false`, fijado por `enable-security-features.mjs`). Las ramas cortas se borran a mano o con `gh pr merge --delete-branch`. Los PR se mergean con **merge commit**: squash y rebase están deshabilitados.
+
+### Conventional Commits
+
+Los mensajes siguen Conventional Commits. `commitlint` y husky los validan en local. La configuración base es `@commitlint/config-conventional`, con el header limitado a 100 caracteres. semantic-release calcula la versión a partir de los tipos. Los commits `chore(mfe): ...` de la propagación cuentan como patch.
+
+### Canales de semantic-release
+
+Plantillas: `templates/release/release.config.cjs` (apps y BFF) y `templates/release/release-lib.config.cjs` (librerías).
+
+| Rama      | Canal npm (dist-tag) | Canal Docker | Ejemplo de versión |
+| --------- | -------------------- | ------------ | ------------------ |
+| `master`  | `latest`             | `latest`     | `1.2.0`            |
+| `qa`      | `next`               | `next`       | `1.2.1-next.1`     |
+| `develop` | `beta`               | `beta`       | `1.2.1-beta.3`     |
+
+Las imágenes Docker usan la misma convención: cada push publica el tag del canal y el tag con la versión. No se publican tags por nombre de rama.
+
+Las versiones antiguas con `-rc.N` y `-dev.N` quedan como histórico (ADR 0007, revisión 2026-12-12).
+
+### Primer release de un paquete nuevo
+
+El primer release crea el paquete en GitHub Packages. Si `master`, `qa` y `develop` publican a la vez, GitHub responde `409`. Por eso se pushea **`master` primero**, y `qa` y `develop` después. El paso de publicación reintenta con backoff exponencial (`scripts/publish-with-retry.mjs`).
+
+### Ciclo de una feature
+
+```mermaid
+flowchart LR
+  F["feature/* o bugfix/*"] -- "PR, merge commit" --> D["develop<br/>beta"]
+  D -- "release/* PR" --> Q["qa<br/>next"]
+  Q -- "PR de promoción, merge commit" --> M["master<br/>latest"]
+  H["hotfix/*"] -- "PR" --> M
+  M -. "back-merge" .-> Q
+  Q -. "back-merge" .-> D
+```
+
+---
+
+## Propagación de MFE al shell
+
+Un release de MFE **no** toca el shell por defecto. La propagación es opt-in por PR, con palabras clave entre corchetes (sin distinguir mayúsculas) en el título, la descripción del PR mergeado o cualquiera de sus commits. Detalle y motivos en [ADR 0011](../adr/0011-propagacion-mfe-al-shell.md).
+
+| Palabra clave             | Efecto                                                            |
+| ------------------------- | ----------------------------------------------------------------- |
+| `[auto-merge]`            | Abre un PR en el shell que se mergea solo cuando pasan los checks |
+| `[mr]` o `[pr]`           | Abre un PR en el shell para revisión                              |
+| `[skip]` o `[no-install]` | No hace nada y anula cualquier otra palabra                       |
+| (ninguna)                 | No hace nada                                                      |
+
+En `latest` (master), `[auto-merge]` pasa a `[mr]`. Destino en el shell: beta/develop a `develop`, next/qa a `qa`, latest/master a `master`.
+
+Flujo:
+
+```mermaid
+sequenceDiagram
+  participant MFE as Repo MFE
+  participant GH as GitHub Actions (MFE)
+  participant SH as Repo shell
+  MFE->>GH: merge a develop, qa o master
+  GH->>GH: workflow Release (semantic-release)
+  GH->>GH: mfe-notify.yml (workflow_run)
+  GH->>SH: repository_dispatch mfe-release
+  SH->>SH: mfe-bump.yml instala el MFE y abre PR<br/>o auto-merge según palabra clave
+```
+
+Si el MFE no está registrado en el shell, `mfe-bump` falla con un mensaje: hay que correr `pnpm mfe:add` primero.
+
+Reporte de atraso (apagado por defecto): en el shell, `gh variable set MFE_DRIFT_REPORT -b true -R josepanz/konnectere-shell`. `mfe-drift-report.yml` corre los lunes, compara la versión instalada con el dist-tag del canal de cada rama y mantiene un issue `mfe-drift`.
+
+---
+
+## CI/CD en GitHub
+
+Los workflows son plantillas de `templates/github/workflows/`. Cada repo copia las que le corresponden con `sync-templates`.
+
+### Workflows y jobs
+
+| Workflow                          | Disparo                                                   | Jobs                                                                                                                                                                                                                      |
+| --------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci-web.yml` (MFE web)            | `push` y `pull_request`                                   | `security` (reutilizable), `verify` (instalar, auditoría, lint, typecheck, test con cobertura, build, build remote, presupuesto de bundle, reporte), `e2e` (Playwright; solo en PR y en push a `qa`/`master`)             |
+| `ci-lib.yml` (librería o MFE lib) | `push` y `pull_request`                                   | `security`, `verify` (igual que web, sin E2E)                                                                                                                                                                             |
+| `ci-bff.yml` (BFF)                | `push` y `pull_request`                                   | `security`, `verify` (auditoría, lint, typecheck, test, build), `image-smoke` (build de imágenes runtime y migrate, migraciones contra Postgres dos veces para comprobar idempotencia, runtime sano con acceso a la base) |
+| `security.yml`                    | `workflow_call`                                           | `scan` (gitleaks, Trivy `fs`, jscpd), `codeql`, `dependency-review`, `sonarcloud`. Ver [Seguridad en CI](#seguridad-en-ci-job-security-y-toggles)                                                                         |
+| `release-app.yml` (apps y BFF)    | `push` a `master`, `qa`, `develop`                        | `release` (semantic-release), `docker` (reutilizable), `deploy` (reutilizable)                                                                                                                                            |
+| `release-lib.yml` (librerías)     | `push`                                                    | `release` (semantic-release y publicación del paquete)                                                                                                                                                                    |
+| `docker.yml`                      | `workflow_call`                                           | `image`: construir, escanear con Trivy antes del push, publicar en `ghcr.io/josepanz/<repo>`. Con migraciones, también `<repo>-migrate`                                                                                   |
+| `deploy.yml`                      | `workflow_call` y `workflow_dispatch`                     | `deploy`: verifica credenciales, prepara kubeconfig, fija la imagen con `kustomize edit set image` y aplica. Con migraciones, borra el Job anterior, lo aplica y espera `Complete` antes del rollout                      |
+| `mfe-notify.yml`                  | `workflow_run` del workflow Release (MFE)                 | `notify`: detecta versión nueva y notifica al shell                                                                                                                                                                       |
+| `mfe-bump.yml` (shell)            | `repository_dispatch` `mfe-release` y `workflow_dispatch` | `bump`: instala el MFE y abre PR o auto-merge                                                                                                                                                                             |
+| `mfe-drift-report.yml` (shell)    | `schedule` semanal (lunes) y `workflow_dispatch`          | `drift`: compara versiones instaladas con dist-tags                                                                                                                                                                       |
+| `dependabot-auto-merge.yml`       | `pull_request`                                            | `dependabot-auto-merge`: espera los checks y mergea parches y minors con merge commit; los majors nunca                                                                                                                   |
+| `platform-verify.yml` (shell)     | `workflow_dispatch` y `pull_request`                      | `gitlab-ci` y `k8s`: verifica el ecosistema con los secrets del shell                                                                                                                                                     |
+
+Los workflows de `konnectere-platform` son `ci.yml`, `release.yml`, `security.yml`, `gitlab-ci-verify.yml` y `k8s-verify.yml`. Los dos últimos ejecutan de verdad las plantillas de GitLab y de k8s contra un cluster kind con Postgres, Redis y Keycloak.
+
+### Buenas prácticas aplicadas
+
+- `concurrency` con `cancel-in-progress`, excepto en release y deploy.
+- Caché de pnpm y de Docker (`type=gha`).
+- Permisos mínimos por job. `security-events: write` solo donde se sube SARIF o se ejecuta CodeQL.
+- E2E solo en PR y en push a `qa`/`master`, para cuidar los minutos del plan Free (2000 min/mes, ver el README de la plataforma).
+- `paths-ignore` de docs en push.
+
+### Secrets y variables
+
+| Nombre                                                                                     | Tipo               | Uso                                                                        |
+| ------------------------------------------------------------------------------------------ | ------------------ | -------------------------------------------------------------------------- |
+| `PACKAGES_TOKEN`                                                                           | secret             | PAT con `read:packages` para instalar `@josepanz/*` en CI                  |
+| `AUTOMERGE_TOKEN`                                                                          | secret (opcional)  | Permite que el auto-merge de Dependabot dispare el release                 |
+| `KUBE_CONFIG_B64`                                                                          | secret             | Kubeconfig en base64 para `deploy`. Si falta, el job se omite con un aviso |
+| `SONAR_TOKEN`, `SONAR_ORG`                                                                 | secret y variable  | SonarCloud (toggle `SECURITY_SONAR`)                                       |
+| `SECURITY_CODEQL`, `SECURITY_DEPENDENCY_REVIEW`, `SECURITY_SARIF_UPLOAD`, `SECURITY_SONAR` | variables del repo | Toggles de seguridad. Ver la sección siguiente                             |
+| `MFE_DRIFT_REPORT`                                                                         | variable           | Activa el reporte de atraso en el shell                                    |
+
+Los secrets no se pueden usar en `if:` de un job o un step. El job de SonarCloud los mapea a `env` y un paso decide si corre.
+
+---
+
+## CI/CD en GitLab
+
+La plantilla es `templates/gitlab/.gitlab-ci.yml`. Es el equivalente de los workflows de GitHub. `gitlab-ci-verify.yml` la valida con `gitlab-ci-local` (ver el README de la plataforma).
+
+### Stages y jobs
+
+Stages: `lint`, `security`, `test`, `build`, `release`, `docker`, `deploy`.
+
+| Job                           | Stage             | Qué hace                                                                                                   |
+| ----------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `lint`                        | `lint`            | `pnpm lint` y `pnpm typecheck`                                                                             |
+| `audit`                       | `lint`            | `pnpm audit --audit-level=high --prod=false`. Falla ante vulnerabilidades altas o críticas                 |
+| `gitleaks`                    | `security`        | Escaneo de secretos (imagen oficial, sin caché)                                                            |
+| `trivy:fs`                    | `security`        | Vulnerabilidades del lockfile, misconfig y secretos                                                        |
+| `jscpd`                       | `security`        | Duplicación de código según `.jscpd.json`                                                                  |
+| `sonarcloud`                  | `security`        | Solo con `SECURITY_SONAR=true`, `SONAR_TOKEN` y `SONAR_ORG`                                                |
+| SAST (template de GitLab)     | `security`        | Con `SECURITY_SAST=true` o en proyectos públicos                                                           |
+| `test`                        | `test`            | `pnpm test` con cobertura                                                                                  |
+| `build`                       | `build`           | `pnpm build`, `pnpm build:remote` (si es MFE) y presupuesto de bundle. Artefactos `dist/` y `dist-remote/` |
+| `release`                     | `release`         | `semantic-release` en `node:26-alpine`. Publica la versión por dotenv (`release.env`)                      |
+| `docker`                      | `docker`          | Construye y publica la imagen por canal. Con migraciones, también `<imagen>-migrate`                       |
+| `trivy:image`                 | `docker`          | Escanea la imagen publicada. Bloquea el deploy ante HIGH o CRITICAL con fix                                |
+| `deploy:develop`, `deploy:qa` | `deploy`          | Despliegue automático en `develop` y `qa`                                                                  |
+| `deploy:production`           | `deploy`          | Despliegue en `master` con `when: manual`                                                                  |
+| `mfe-notify`, `mfe-bump`      | `.post` y `build` | Equivalentes a los de GitHub (`templates/gitlab/mfe-notify.yml` y `mfe-bump.yml`)                          |
+
+Reglas:
+
+- Sin pipelines duplicados: una rama con MR abierto solo corre el pipeline del MR.
+- `interruptible: true` por defecto. Los jobs de release, docker, trivy:image y deploy no son interrumpibles.
+- `HUSKY: '0'` en las variables: `prepare: husky` falla en la imagen alpine porque no hay git.
+- El `.npmrc` del job se escribe en `$HOME` desde `NODE_AUTH_TOKEN`, no en el repo.
+
+El job `.deploy` usa `alpine/k8s:1.33.5`, arma un kustomization envoltorio que referencia el overlay del ambiente y fija la imagen de la versión publicada. Si falta `KUBE_CONFIG_B64`, el job sale limpio con un aviso.
+
+### Diagrama de stages
+
+```mermaid
+flowchart LR
+  L["lint<br/>lint, typecheck, audit"] --> S["security<br/>gitleaks, trivy:fs, jscpd,<br/>sast, sonarcloud"]
+  S --> T["test"]
+  T --> B["build<br/>build, build:remote,<br/>bundle budget"]
+  B --> R["release<br/>semantic-release"]
+  R --> D["docker<br/>build, push, trivy:image"]
+  D --> DP["deploy<br/>develop y qa auto,<br/>production manual"]
+```
+
+---
+
+## Seguridad en CI: job security y toggles
+
+El job `security` es el workflow reutilizable `security.yml`. Lo invocan `ci-web`, `ci-lib` y `ci-bff`. Decisión en [ADR 0014](../adr/0014-seguridad-en-ci-siempre-activo-vs-toggles.md).
+
+### Siempre activo
+
+Corre en cualquier visibilidad y falla ante hallazgos:
+
+- **gitleaks** `8.30.1`: historial completo en `push` y rango `base..head` en PR. Binario oficial con sha256 fijado. Config en `.gitleaks.toml`.
+- **Trivy** `fs` (vulnerabilidades del lockfile, misconfig de Dockerfile, k8s y compose, y secretos) con `--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`. En `docker.yml`, `image` escanea la imagen construida **antes** del push: si hay hallazgos no se publica nada. Excepciones en `.trivyignore`.
+- **jscpd** `5.4.3`: duplicación con umbral 5 % según `.jscpd.json`.
+- **ESLint** con `@josepanz/konnectere-eslint-config` (SonarJS, complejidad 15, `max-depth` 4, `max-params` 4, `max-lines-per-function` 80, `max-lines` 400).
+
+### Toggles (gratis solo en repos públicos)
+
+Cada job corre si `github.event.repository.private == false` **o** si la variable del repo vale `'true'`:
+
+| Herramienta                                 | Público                                  | Privado                                  | Variable                                                       |
+| ------------------------------------------- | ---------------------------------------- | ---------------------------------------- | -------------------------------------------------------------- |
+| CodeQL (`javascript-typescript`, `actions`) | Sí                                       | Requiere GitHub Advanced Security (GHAS) | `SECURITY_CODEQL`                                              |
+| dependency-review (solo PR, falla en high)  | Sí                                       | Requiere GHAS                            | `SECURITY_DEPENDENCY_REVIEW`                                   |
+| Subida SARIF (Trivy, gitleaks)              | Sí                                       | Requiere GHAS                            | `SECURITY_SARIF_UPLOAD`                                        |
+| SonarCloud                                  | Plan público                             | De pago                                  | `SECURITY_SONAR` + secret `SONAR_TOKEN` + variable `SONAR_ORG` |
+| Secret scanning y push protection           | Lo activa `enable-security-features.mjs` | Requiere GHAS; el script no lo toca      | —                                                              |
+
+Encender un toggle en un repo privado con GHAS:
+
+```bash
+gh variable set SECURITY_CODEQL --body true -R josepanz/<repo>
+gh variable set SECURITY_DEPENDENCY_REVIEW --body true -R josepanz/<repo>
+gh variable set SECURITY_SARIF_UPLOAD --body true -R josepanz/<repo>
+gh variable set SECURITY_SONAR --body true -R josepanz/<repo>
+gh variable set SONAR_ORG --body <organizacion> -R josepanz/<repo>
+printf '%s' "<token>" | gh secret set SONAR_TOKEN -R josepanz/<repo>
+```
+
+Cambiar la visibilidad de un repo no requiere tocar el CI: los toggles siguen a `private`.
+
+### GitLab
+
+Stage `security`: gitleaks (imagen oficial), `trivy:fs` y `jscpd` siempre. `trivy:image` sobre la imagen publicada bloquea el deploy. SAST con `SECURITY_SAST=true` (o en proyecto público). `sonarcloud` con `SECURITY_SONAR=true`.
+
+### Dependencias
+
+- CI corre `pnpm audit --audit-level=high --prod=false`. Un advisory sin fix se ignora de forma justificada con `auditConfig.ignoreGhsas` (ver `templates/docs/SECURITY.md`).
+- `pnpm-workspace.yaml` de los BFF fuerza `overrides: { effect: '>=3.22.1 <4' }` por GHSA-7589-6fvf-x4pw.
+- Dependabot es semanal, apunta a `develop` y agrupa minor y patch. Ignora `@josepanz/*` y `@konnectere/*`. Ver [ADR 0012](../adr/0012-cadena-de-suministro.md).
+
+---
+
+## Docker
+
+Las plantillas están en `templates/docker/`.
+
+### Dockerfile de BFF (`Dockerfile.bff`)
+
+Multi-stage con Node 24 alpine y pnpm 12.29.0. Targets:
+
+| Target    | Contenido                                                                                                                                   | Comando                               |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `runtime` | Imagen mínima sin CLI de Prisma. `ENTRYPOINT` con `tini`, usuario `node`, `EXPOSE 3000` y `HEALTHCHECK` contra `/api/<MODULE_ID>/v1/health` | `node dist/main.js`                   |
+| `migrate` | CLI de Prisma, `prisma/` y `prisma.config.ts`. `DATABASE_URL` llega por entorno                                                             | `prisma migrate deploy` (idempotente) |
+
+Build de cada imagen:
+
+```bash
+docker build --target runtime -t ghcr.io/josepanz/konnectere-crm-bff:dev .
+docker build --target migrate -t ghcr.io/josepanz/konnectere-crm-bff-migrate:dev .
+```
+
+Los paquetes privados entran por BuildKit como secret `npm_token` (`--secret id=npm_token,env=NODE_AUTH_TOKEN`), nunca como `ARG`.
+
+En local conviene no construir imágenes si no hace falta: el disco se llena rápido. Las imágenes las construye CI.
+
+### Dockerfile web (`Dockerfile.web`)
+
+Build con Node 24 y runtime `nginxinc/nginx-unprivileged`, con `nginx.conf` de la plantilla. Sirve el build estático del shell o del MFE.
+
+### Reglas
+
+- Multi-stage. Sin tags `latest` en producción: las imágenes se publican con versión y canal.
+- Los pins de imagen base van por `ARG`.
+
+---
+
+## Despliegue en Kubernetes
+
+La base está en `templates/k8s/base/`. Kustomize compone la base, un overlay por ambiente y el componente de migraciones.
+
+### Piezas
+
+| Recurso                        | Archivo                                 | Detalle                                                                                                                                                                                                                                   |
+| ------------------------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Deployment`                   | `deployment.yaml`                       | `replicas: 2`, `runAsNonRoot`, `readOnlyRootFilesystem`, `resources` obligatorios (requests 100m/128Mi, limits 500m/384Mi), `livenessProbe` y `readinessProbe`                                                                            |
+| `Service`                      | `service.yaml`                          | Puerto 3000                                                                                                                                                                                                                               |
+| `HorizontalPodAutoscaler`      | `hpa.yaml`                              | Escala según carga. HPA en lugar de escalado manual                                                                                                                                                                                       |
+| `PodDisruptionBudget`          | `pdb.yaml`                              | Disponibilidad durante drenajes de nodos                                                                                                                                                                                                  |
+| `ConfigMap` y `ServiceAccount` | `configmap.yaml`, `serviceaccount.yaml` | Configuración no secreta. Los secretos vienen de `<app>-secrets`                                                                                                                                                                          |
+| `NetworkPolicy`                | `networkpolicy.yaml`                    | Ingress desde `ingress-nginx` (puertos 3000 y 8080) y desde pods con `app.kubernetes.io/part-of: konnectere` (M2M, puerto 3000). Egress a DNS (53), Redis (6379), Postgres (5432), puertos 8080, 8443 y 443, y pods del ecosistema (3000) |
+
+La NetworkPolicy usa `matchExpressions` y no `matchLabels` en los selectores de pods. Kustomize `labels.includeSelectors` agrega el label `name` del repo a todo `matchLabels`, y el selector dejaría de abarcar a los demás servicios del ecosistema.
+
+### Overlays
+
+| Overlay                   | Namespace               | Rama      | Réplicas            |
+| ------------------------- | ----------------------- | --------- | ------------------- |
+| `k8s/overlays/develop`    | `konnectere-develop`    | `develop` | Base                |
+| `k8s/overlays/qa`         | `konnectere-qa`         | `qa`      | Base                |
+| `k8s/overlays/production` | `konnectere-production` | `master`  | 3, con HPA hasta 10 |
+
+### Migraciones como Job
+
+Ver [ADR 0013](../adr/0013-migraciones-como-job-e-imagen-minima.md). Componente `k8s/components/migrate`:
+
+- Job `<app>-migrate` con `backoffLimit: 2`, `activeDeadlineSeconds: 300`, `ttlSecondsAfterFinished: 86400` y usuario no root.
+- `spec.template` es inmutable: `deploy.yml` borra el Job anterior, lo aplica y espera `Complete` **antes** del rollout. Si el Job falla, el despliegue falla y el Deployment no cambia.
+- NetworkPolicy propia del Job: solo DNS y Postgres.
+
+### Secuencia del deploy (GitHub)
+
+```mermaid
+sequenceDiagram
+  participant CI as deploy.yml
+  participant K as Cluster
+  CI->>CI: kustomize edit set image (app y app-migrate)
+  alt Con migraciones
+    CI->>K: delete job app-migrate (si existe)
+    CI->>K: apply -k componente migrate
+    K-->>CI: Job Complete (espera)
+  end
+  CI->>K: apply -k overlay
+  K->>K: rollout del Deployment
+```
+
+Comprobaciones previas: `kubectl kustomize` del overlay debe renderizar sin errores. Limits, probes y NetworkPolicy se validan en `k8s-verify.yml` de la plataforma.
+
+Validar un overlay en local antes de un PR (no despliega nada):
+
+```bash
+kubectl kustomize k8s/overlays/develop > /dev/null
+```
+
+---
+
+## Seguridad de la plataforma
+
+### Sesión
+
+- Cookie `knx_sid`: httpOnly, Secure, SameSite=Lax.
+- `SESSION_STRATEGY=redis`: cookie opaca y clave `knx:sess:<sid>` en Redis. La escribe `auth-bff` y la leen los BFF.
+- `SESSION_STRATEGY=jwt`: cookie JWE stateless (`SESSION_JWT_KEYS`, `SESSION_JWT_ACTIVE_KID`). Los BFF la descifran con la misma clave. El store de `bff-kit` avisa si la sesión excede `SESSION_JWT_MAX_BYTES` y sugiere `redis`.
+- El token del IdP nunca llega al navegador.
+- Cada BFF debe usar la misma estrategia y las mismas claves que `auth-bff`.
+
+### CSRF
+
+Double submit en `bff-kit` (`CsrfGuard`): en métodos no seguros, la cookie `knx_csrf` debe ser igual al header `X-CSRF-Token`. El front lee la cookie y envía el header.
+
+### M2M
+
+Los servicios se autentican entre sí con `X-Api-Key`. `SERVICE_API_KEYS` guarda hashes SHA-256 de las claves, nunca las claves. `ServiceAuthGuard` valida el header. Las llamadas a `/internal` de `konnectere-content` las hacen `admin-bff` y `crm-bff`. El servicio de contenido aplica idempotencia y ledger ([ADR 0010](../adr/0010-servicio-de-contenido-y-notificaciones.md)).
+
+### Permisos
+
+- Formato `<modulo>:<recurso>.<accion>`, por ejemplo `crm:contacts.read`.
+- `platform:admin` concede todo.
+- Un proveedor puede resolver permisos por su cuenta (fuente `endpoint` del ADR 0009): una URL con placeholders `{subject}`, `{email}` y `{provider}`, autenticación `bearer_user_token`, `client_credentials` o `none`, caché en el `SessionStore` y, ante fallo, `deny` o `fail_login`.
+- `POST /session/permissions/refresh` fuerza la recarga.
+
+Detalle en [ADR 0005](../adr/0005-permisos.md).
+
+### Proveedores de identidad
+
+[ADR 0009](../adr/0009-auth-agnostico-de-proveedor.md) define el proveedor como una estrategia habilitable por configuración (`AUTH_PROVIDERS`). Varias instancias pueden coexistir.
+
+| Proveedor          | Tipo en `auth-bff` | Notas                                                                              |
+| ------------------ | ------------------ | ---------------------------------------------------------------------------------- |
+| Keycloak           | `oidc` genérico    | Proveedor de ejemplo en `compose/` (realm `konnectere`)                            |
+| Auth0              | `oidc` genérico    | Cualquier issuer con discovery                                                     |
+| Google             | `oidc` genérico    | Cualquier issuer con discovery                                                     |
+| Microsoft Entra ID | `oidc` genérico    | Cualquier issuer con discovery                                                     |
+| Usuarios propios   | `local`            | Argon2id, política de contraseña, bloqueo por intentos y reset por token de un uso |
+
+Todos usan Authorization Code con PKCE y mapeo de claims configurable (sujeto, email, nombre, avatar y ruta de roles o permisos). Un mismo usuario puede vincularse a varios proveedores (tabla `user_identity`), opcionalmente por email verificado.
+
+La sesión expone solo `provider` (id de la instancia) y `authMethod` (`oidc` o `local`). Nada en la sesión es específico de un IdP.
+
+### Endpoints de autenticación del browser
+
+`GET /api/auth/v1/providers` lista los proveedores habilitados. `GET /login/:providerId` inicia OIDC. `POST /login/local` autentica usuarios locales.
+
+---
+
+## Guías por repositorio
+
+Las guías técnicas de cada repo están en `docs/guide/` de su rama `develop`. Donde un repo no tiene guía propia, el enlace lleva a su README.
+
+| Repo                     | Guía                                                                                                                                                       | Estado                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `konnectere-platform`    | [`docs/guia/guia-implementacion.md`](./guia-implementacion.md) (esta guía), [`docs/guide`](../guide/README.md) (scripts y paquetes) y [`docs/adr`](../adr) | Mergeada                                                                     |
+| `konnectere-shell`       | [docs/guide](https://github.com/josepanz/konnectere-shell/tree/develop/docs/guide): pantallas, configuración, implementación, MFE y CLI `mfe:*`            | Mergeada                                                                     |
+| `konnectere-crm-web`     | [docs/guide](https://github.com/josepanz/konnectere-crm-web/tree/develop/docs/guide)                                                                       | Mergeada                                                                     |
+| `konnectere-content-web` | [docs/guide](https://github.com/josepanz/konnectere-content-web/tree/develop/docs/guide)                                                                   | Mergeada                                                                     |
+| `konnectere-admin-web`   | [docs/guide](https://github.com/josepanz/konnectere-admin-web/tree/develop/docs/guide)                                                                     | Pendiente de PR a `develop`                                                  |
+| `konnectere-auth-web`    | [README](https://github.com/josepanz/konnectere-auth-web)                                                                                                  | Sin guía propia en `develop`                                                 |
+| `konnectere-auth-bff`    | [README](https://github.com/josepanz/konnectere-auth-bff)                                                                                                  | Sin guía propia en `develop`. Variables, proveedores y ejemplos en el README |
+| `konnectere-admin-bff`   | [README](https://github.com/josepanz/konnectere-admin-bff)                                                                                                 | Sin guía propia en `develop`                                                 |
+| `konnectere-crm-bff`     | [README](https://github.com/josepanz/konnectere-crm-bff)                                                                                                   | Sin guía propia en `develop`. Variables y desarrollo local en el README      |
+| `konnectere-content`     | [README](https://github.com/josepanz/konnectere-content)                                                                                                   | Sin guía propia en `develop`                                                 |
+| `konnectere-ui`          | [README](https://github.com/josepanz/konnectere-ui)                                                                                                        | Sin guía propia en `develop`                                                 |
+
+---
+
+## Resolución de problemas
+
+| Síntoma                                                                | Causa probable                                                                     | Solución                                                                                                                                               |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm install` pide autenticación o falla con 401/403 en `@josepanz/*` | Falta el token de GitHub Packages                                                  | Usar `env "npm_config_//npm.pkg.github.com/:_authToken=$(gh auth token)" pnpm install`. El token debe tener `read:packages`. No escribirlo en `.npmrc` |
+| `prepare: husky` falla en la imagen de GitLab                          | La imagen alpine no tiene git                                                      | La plantilla ya define `HUSKY: '0'`                                                                                                                    |
+| El primer push de un paquete devuelve `409`                            | `master`, `qa` y `develop` publican a la vez                                       | Pushear `master` primero y `qa` y `develop` después                                                                                                    |
+| `gh secret set` o `gh variable set` fallan por permisos                | Token sin los scopes necesarios                                                    | Renovar con `gh auth refresh -s <scope>`                                                                                                               |
+| `apply-rulesets.mjs` responde 403                                      | El plan Free no permite rulesets en repos privados                                 | El script lo informa y sale con 0. Aplicar cuando haya plan Pro                                                                                        |
+| El job `security` no sube SARIF ni corre CodeQL en un repo privado     | Falta GHAS o el toggle                                                             | Ver [Seguridad en CI](#seguridad-en-ci-job-security-y-toggles). Encender con `gh variable set`                                                         |
+| `mfe-bump` falla diciendo que el MFE no está registrado                | El MFE no está en el registro del shell                                            | Correr `pnpm mfe:add <id>` en el shell                                                                                                                 |
+| Los workflows no arrancan tras el primer push                          | Actions deshabilitado en el repo                                                   | `enable-security-features.mjs` lo habilita                                                                                                             |
+| El Job de migración falla en el deploy                                 | Migraciones fallidas o `DATABASE_URL` incorrecto                                   | Revisar los logs del Job. El deploy no actualiza el Deployment mientras el Job no esté `Complete`                                                      |
+| El Job de migración no se puede reaplicar                              | `spec.template` de un Job es inmutable                                             | `deploy.yml` lo borra antes de aplicar. Hacerlo a mano con `kubectl delete job`                                                                        |
+| `konnectere_content` no existe tras levantar compose                   | El init de Postgres solo corre con volumen nuevo                                   | `CREATE DATABASE konnectere_content` dentro del contenedor                                                                                             |
+| `pnpm` avisa de `engines` (Node 22 en lugar de 24)                     | Versión local de Node                                                              | `nvm use` con Node 24 (`.nvmrc`)                                                                                                                       |
+| `mfe-drift-report` no crea issue                                       | Variable apagada                                                                   | `gh variable set MFE_DRIFT_REPORT -b true -R josepanz/konnectere-shell`                                                                                |
+| `trivy:image` bloquea el deploy                                        | Vulnerabilidad HIGH o CRITICAL con fix en la imagen                                | Actualizar la base o la dependencia. Excepciones justificadas en `.trivyignore`                                                                        |
+| Un servicio responde 401 a sus pares del ecosistema                    | La cookie o la clave M2M no coincide con la de `auth-bff` o con `SERVICE_API_KEYS` | Usar la misma `SESSION_STRATEGY` y `SESSION_JWT_KEYS`, y la clave cuyo hash está en `SERVICE_API_KEYS`                                                 |
+
+---
+
+## Glosario
+
+| Término                  | Definición                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------- |
+| **BFF**                  | Backend for Frontend. Servicio NestJS que expone `/api/<modulo>/v1` a un MFE. Un BFF por MFE.     |
+| **MFE**                  | Micro frontend. Paquete npm que exporta un `KonnectereModule`.                                    |
+| **Shell**                | Host React que compone los MFE en navegación y rutas.                                             |
+| **KonnectereModule**     | Manifest de un MFE (`defineModule` de `@konnectere/contracts`): id, rutas, navegación y permisos. |
+| **Module Federation**    | Carga de un MFE en runtime desde su `remoteEntry.js`, sin rebuild del shell. Opcional.            |
+| **Build-time**           | Integración por dependencia npm: el MFE se compila dentro del shell. Modo por defecto.            |
+| **bff-kit**              | Paquete `@josepanz/konnectere-bff-kit` con módulos y guards NestJS para los BFF.                  |
+| **Contracts**            | Paquete `@josepanz/konnectere-contracts` con manifest, permisos, HTTP, eventos y problem details. |
+| **Canal**                | Dist-tag y tag de imagen por rama: `latest` (master), `next` (qa), `beta` (develop).              |
+| **semantic-release**     | Herramienta que calcula la versión a partir de Conventional Commits y publica.                    |
+| **Conventional Commits** | Formato de mensajes de commit (`feat:`, `fix:`, `docs:`, ...) que valida commitlint.              |
+| **Gitflow**              | Modelo de ramas: `master`, `qa`, `develop`, más `feature/*`, `bugfix/*`, `release/*`, `hotfix/*`. |
+| **Propagación**          | Llevar un release de MFE al shell mediante palabras clave (`[auto-merge]`, `[mr]`, `[skip]`).     |
+| **Job de migración**     | Job de k8s que corre `prisma migrate deploy` antes del rollout.                                   |
+| **M2M**                  | Comunicación servicio a servicio con `X-Api-Key`.                                                 |
+| **knx_sid**              | Cookie de sesión (httpOnly, Secure, SameSite=Lax).                                                |
+| **knx_csrf**             | Cookie CSRF legible por el front (double submit con `X-CSRF-Token`).                              |
+| **OIDC**                 | OpenID Connect. Flujo Authorization Code con PKCE.                                                |
+| **IdP**                  | Proveedor de identidad: Keycloak, Auth0, Google, Microsoft Entra ID, u otro con discovery OIDC.   |
+| **ADR**                  | Architecture Decision Record. Decisiones en `docs/adr/`.                                          |
+| **Compose**              | `docker compose` con la infraestructura local (`compose/`).                                       |
+| **GHAS**                 | GitHub Advanced Security. Requerido en repos privados para CodeQL, dependency-review y SARIF.     |
+| **Toggle**               | Variable del repo (`SECURITY_*`) que activa un job de seguridad en repos privados.                |

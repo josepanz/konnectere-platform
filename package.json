@@ -20,13 +20,15 @@
     "release:dry": "semantic-release --dry-run --no-ci",
     "prepare": "husky",
     "test:scripts": "vitest run --config vitest.config.mjs",
-    "lint:scripts": "eslint scripts"
+    "lint:scripts": "eslint scripts",
+    "docs:pdf": "node scripts/docs/build-pdf.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@josepanz/konnectere-commitlint-config": "workspace:*",
     "@josepanz/konnectere-eslint-config": "workspace:*",
     "@josepanz/konnectere-prettier-config": "workspace:*",
+    "@mermaid-js/mermaid-cli": "12.2.0",
     "@semantic-release/changelog": "^7.0.0",
     "@semantic-release/exec": "^7.1.0",
     "@semantic-release/git": "^11.0.1",
@@ -36,6 +38,7 @@
     "eslint": "10.17.0",
     "husky": "9.1.7",
     "lint-staged": "17.7.0",
+    "md-to-pdf": "5.2.5",
     "prettier": "3.10.2",
     "semantic-release": "26.0.2",
     "vitest": "5.1.2"

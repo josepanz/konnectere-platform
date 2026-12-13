@@ -1,5 +1,8 @@
 packages:
   - packages/*
+# Descarga de Chromium para `pnpm docs:pdf` (mermaid-cli y md-to-pdf usan puppeteer).
+allowBuilds:
+  puppeteer: true
 minimumReleaseAgeExclude:
   - eslint-scope@9.1.3
   - eslint@10.17.0
