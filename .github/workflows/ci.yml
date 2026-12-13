@@ -4,7 +4,6 @@ name: CI
 on:
   push:
     branches: [master, qa, develop, 'release/**', 'hotfix/**']
-    paths-ignore: ['**/*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', 'LICENSE', 'CODEOWNERS']
   pull_request:
     branches: [master, qa, develop]
 

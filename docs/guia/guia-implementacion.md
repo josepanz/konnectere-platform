@@ -540,7 +540,7 @@ Los workflows de `konnectere-platform` son `ci.yml`, `release.yml`, `security.ym
 - Caché de pnpm y de Docker (`type=gha`).
 - Permisos mínimos por job. `security-events: write` solo donde se sube SARIF o se ejecuta CodeQL.
 - E2E solo en PR y en push a `qa`/`master`, para cuidar los minutos del plan Free (2000 min/mes, ver el README de la plataforma).
-- `paths-ignore` de docs en push.
+- Sin `paths-ignore`: `verify` es un check requerido y debe reportarse siempre (también en PRs solo-docs).
 
 ### Secrets y variables
 

@@ -64,6 +64,24 @@ describe('planFor', () => {
   });
 });
 
+describe('plantillas de CI', () => {
+  const tpl = (p) =>
+    readFileSync(join(fileURLToPath(new URL('../templates', import.meta.url)), p), 'utf8');
+
+  it.each(['ci-lib', 'ci-web', 'ci-bff'])(
+    '%s: verify corre format:check y no ignora rutas (check requerido)',
+    (name) => {
+      const text = tpl(`github/workflows/${name}.yml`);
+      expect(text).toContain('run: pnpm format:check');
+      expect(tpl('gitlab/.gitlab-ci.yml')).toContain('script: [pnpm format:check, pnpm lint');
+    },
+  );
+
+  it('GitLab: el job lint corre format:check', () => {
+    expect(tpl('gitlab/.gitlab-ci.yml')).toMatch(/script: \[pnpm format:check, pnpm lint/);
+  });
+});
+
 describe('parseArgs', () => {
   it('lee flags y destino', () => {
     expect(parseArgs(['repo', '--kind', 'web', '--shell', '--dry-run'])).toMatchObject({
