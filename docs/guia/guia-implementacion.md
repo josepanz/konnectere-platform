@@ -2,7 +2,7 @@
 
 Guía maestra del ecosistema Konnectere: visión, arquitectura, puesta en marcha local, creación de BFF y MFE, flujo de ramas y releases, CI/CD en GitHub y GitLab, Docker, Kubernetes, seguridad, resolución de problemas y glosario.
 
-Esta guía es autocontenida. Los detalles de cada repositorio viven en su propio `docs/guide/` (o en su README) y se enlazan en la sección [Guías por repositorio](#guías-por-repositorio). Las decisiones de arquitectura están en los ADR de [`docs/adr`](../adr). Todo lo que aquí se afirma sale del código y de las plantillas de este repo; donde algo no está implementado se dice explícitamente.
+Esta guía es autocontenida. Los detalles de cada repositorio viven en su propio `docs/guide/` y se enlazan en la sección [Guías por repositorio](#guías-por-repositorio). Las decisiones de arquitectura están en los ADR de [`docs/adr`](../adr). Todo lo que aquí se afirma sale del código y de las plantillas de este repo; donde algo no está implementado se dice explícitamente.
 
 Versión en PDF: `pnpm docs:pdf` genera `docs/guia/guia-implementacion.pdf` a partir de este archivo (diagramas mermaid renderizados con mermaid-cli).
 
@@ -865,32 +865,37 @@ flowchart LR
 
 ### Integración en el shell
 
-El shell ya trae un panel de notificaciones propio (SSE y push). `konnectere-content-web` exporta, para que el shell los monte, `NotificationBell` (campana con SSE, `actionLabel`/`actionUrl` e imagen firmada), `LoginAnnouncements` (popups al login con prioridad y tope diario) y `NotificationPreferences` (preferencias de canal). **Montarlos en el shell está pendiente y lo hace el orquestador**; el ejemplo de montaje está en la guía de implementación de content-web. Al cerrar sesión el shell debe llamar a `POST /api/content/v1/push/subscriptions/unsubscribe` (`scope: "session"` o `"all"`) antes de destruir la sesión.
+Desde `konnectere-shell` 1.4.0 el shell monta los componentes de `konnectere-content-web` 1.3.0 en lugar de un panel propio: `ContentInboxProvider`, `NotificationBell` (campana con SSE, `actionLabel`/`actionUrl` e imagen firmada), `LoginAnnouncements` (popups al login con prioridad y tope diario) y `NotificationPreferences` (ruta `/notifications/preferences`, desde el menú de usuario). El shell conserva el registro de Web Push. Al cerrar sesión llama a `POST /api/content/v1/push/subscriptions/unsubscribe` con `scope: "session"` antes de destruir la sesión, con un tope de 3 s; si falla, el logout sigue.
 
-### Pendientes conocidos
+`konnectere-auth-bff` 1.5.0 informa a content, en forma best-effort, el login desde un dispositivo (`POST /internal/security/device-seen`), el cambio de contraseña (`security.password-changed`) y, si se configuran las rutas de claims, los atributos de jerarquía (`PUT /internal/users/attributes`). `CONTENT_SECURITY_EVENTS=false` lo apaga.
 
-- El disparo de `device-seen` desde el login de `konnectere-auth-bff` no está implementado: el endpoint y la detección viven en content y están documentados.
+### Push recomendado: Web Push (VAPID)
+
+Para un backoffice web alcanza con `PUSH_PROVIDERS=webpush` y el par `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` (se generan con `pnpm dlx web-push generate-vapid-keys`). FCM es opcional y sólo hace falta para apps nativas; requiere la imagen `-fcm` y un proyecto Firebase.
+
+### Limitaciones conocidas
+
 - Las imágenes admiten un único adjunto por broadcast o anuncio.
 
 ---
 
 ## Guías por repositorio
 
-Las guías técnicas de cada repo están en `docs/guide/` de su rama `develop`. Donde un repo no tiene guía propia, el enlace lleva a su README.
+Los 11 repos tienen su guía técnica en `docs/guide/`, presente en las ramas develop, qa y master.
 
-| Repo                     | Guía                                                                                                                                                       | Estado                                                                       |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `konnectere-platform`    | [`docs/guia/guia-implementacion.md`](./guia-implementacion.md) (esta guía), [`docs/guide`](../guide/README.md) (scripts y paquetes) y [`docs/adr`](../adr) | Mergeada                                                                     |
-| `konnectere-shell`       | [docs/guide](https://github.com/josepanz/konnectere-shell/tree/develop/docs/guide): pantallas, configuración, implementación, MFE y CLI `mfe:*`            | Mergeada                                                                     |
-| `konnectere-crm-web`     | [docs/guide](https://github.com/josepanz/konnectere-crm-web/tree/develop/docs/guide)                                                                       | Mergeada                                                                     |
-| `konnectere-content-web` | [docs/guide](https://github.com/josepanz/konnectere-content-web/tree/develop/docs/guide)                                                                   | Mergeada                                                                     |
-| `konnectere-admin-web`   | [docs/guide](https://github.com/josepanz/konnectere-admin-web/tree/develop/docs/guide)                                                                     | Pendiente de PR a `develop`                                                  |
-| `konnectere-auth-web`    | [README](https://github.com/josepanz/konnectere-auth-web)                                                                                                  | Sin guía propia en `develop`                                                 |
-| `konnectere-auth-bff`    | [README](https://github.com/josepanz/konnectere-auth-bff)                                                                                                  | Sin guía propia en `develop`. Variables, proveedores y ejemplos en el README |
-| `konnectere-admin-bff`   | [README](https://github.com/josepanz/konnectere-admin-bff)                                                                                                 | Sin guía propia en `develop`                                                 |
-| `konnectere-crm-bff`     | [README](https://github.com/josepanz/konnectere-crm-bff)                                                                                                   | Sin guía propia en `develop`. Variables y desarrollo local en el README      |
-| `konnectere-content`     | [docs/guide](https://github.com/josepanz/konnectere-content/tree/develop/docs/guide): endpoints, configuración, implementación y diagramas                 | Mergeada                                                                     |
-| `konnectere-ui`          | [README](https://github.com/josepanz/konnectere-ui)                                                                                                        | Sin guía propia en `develop`                                                 |
+| Repo                     | Guía                                                                                                                                                       | Ramas                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `konnectere-platform`    | [`docs/guia/guia-implementacion.md`](./guia-implementacion.md) (esta guía), [`docs/guide`](../guide/README.md) (scripts y paquetes) y [`docs/adr`](../adr) | develop, qa y master |
+| `konnectere-shell`       | [docs/guide](https://github.com/josepanz/konnectere-shell/tree/develop/docs/guide): pantallas, configuración, implementación, MFE y CLI `mfe:*`            | develop, qa y master |
+| `konnectere-crm-web`     | [docs/guide](https://github.com/josepanz/konnectere-crm-web/tree/develop/docs/guide): pantallas e implementación                                           | develop, qa y master |
+| `konnectere-content-web` | [docs/guide](https://github.com/josepanz/konnectere-content-web/tree/develop/docs/guide): pantallas, componentes para el shell e implementación            | develop, qa y master |
+| `konnectere-admin-web`   | [docs/guide](https://github.com/josepanz/konnectere-admin-web/tree/develop/docs/guide): pantallas de usuarios, roles y permisos                            | develop, qa y master |
+| `konnectere-auth-web`    | [docs/guide](https://github.com/josepanz/konnectere-auth-web/tree/develop/docs/guide): sesión, componentes y guardas de permisos                           | develop, qa y master |
+| `konnectere-auth-bff`    | [docs/guide](https://github.com/josepanz/konnectere-auth-bff/tree/develop/docs/guide): endpoints, proveedores OIDC, configuración e implementación         | develop, qa y master |
+| `konnectere-admin-bff`   | [docs/guide](https://github.com/josepanz/konnectere-admin-bff/tree/develop/docs/guide): endpoints, configuración e implementación                          | develop, qa y master |
+| `konnectere-crm-bff`     | [docs/guide](https://github.com/josepanz/konnectere-crm-bff/tree/develop/docs/guide): endpoints, configuración, implementación y diagramas                 | develop, qa y master |
+| `konnectere-content`     | [docs/guide](https://github.com/josepanz/konnectere-content/tree/develop/docs/guide): endpoints, configuración, implementación y diagramas                 | develop, qa y master |
+| `konnectere-ui`          | [docs/guide](https://github.com/josepanz/konnectere-ui/tree/develop/docs/guide): componentes, tema y marcas, implementación y troubleshooting              | develop, qa y master |
 
 ---
 
