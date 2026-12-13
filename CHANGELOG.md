@@ -1,3 +1,9 @@
+## [1.8.0-beta.3](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.2...v1.8.0-beta.3) (2026-12-13)
+
+### Bug Fixes
+
+* exportar aliasPackage en scripts/mfe/lib.mjs para alinear con el shell ([9628f80](https://github.com/josepanz/konnectere-platform/commit/9628f8094a42cf03e937f7e6303031f972c7d3b1))
+
 ## [1.8.0-beta.2](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.1...v1.8.0-beta.2) (2026-12-13)
 
 ### Bug Fixes
