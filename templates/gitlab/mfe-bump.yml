@@ -16,3 +16,21 @@ mfe-bump:
   rules:
     - if: '$MFE_PACKAGE && $MFE_VERSION && $MFE_CHANNEL'
       when: always
+
+# Refresco de MRs de bump en conflicto (equivalente de workflows/mfe-refresh.yml): en cada push a una rama larga que
+# toque package.json o el lock, rehace los MRs `mfe/*` abiertos hacia esa rama que quedaron en conflicto o atrasados.
+mfe-refresh:
+  stage: build
+  image: node:24-alpine
+  interruptible: false
+  resource_group: mfe-refresh-$CI_COMMIT_REF_NAME
+  before_script:
+    - apk add --no-cache git
+    - corepack enable
+    - printf '@josepanz:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$HOME/.npmrc"
+  script:
+    - node scripts/mfe/bump.mjs --refresh "$CI_COMMIT_REF_NAME" --provider gitlab
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH =~ /^(develop|qa|master)$/ && $MFE_BUMP_TOKEN'
+      changes: [package.json, pnpm-lock.yaml]
+      when: always
