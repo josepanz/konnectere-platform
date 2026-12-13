@@ -6,3 +6,5 @@ export * from './http.js';
 export * from './registry.js';
 export * from './module.js';
 export * from './notifications.js';
+export * from './audit.js';
+export * from './audit-codes.js';

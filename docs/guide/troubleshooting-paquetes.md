@@ -128,6 +128,22 @@ El paquete no lanza errores. Síntoma habitual: `[warn] Code style issues found 
 
 ---
 
+## 7. Auditoría
+
+| Síntoma                                                                   | Causa probable                                                      | Solución                                                                               |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `DataAuditModule.forRoot requiere client o clientToken`                   | Falta el cliente de base                                            | Pasar `client` o `clientToken: PrismaService`                                          |
+| `DATA_AUDIT_ENABLED inválida: <valor> (usar true\|false)`                 | Valor booleano no reconocido                                        | Usar `true`/`false` (también `1`/`0`, `yes`/`no`, `on`/`off`)                          |
+| Aviso `DATA_AUDIT_RELAY_ENABLED sin DATA_AUDIT_RELAY_URL`                 | Relay habilitado sin destino                                        | Definir la URL o dejar el relay apagado; la app arranca igual                          |
+| Aviso `AUDIT_EVENTS_ENABLED sin AUDIT_EVENTS_INGEST_URL`                  | Eventos habilitados sin destino                                     | Definir la URL o apagarlos                                                             |
+| Los cambios aparecen con `system:<app>`                                   | La escritura no usa el cliente auditado ni `withAuditContext`       | Usar `auditPrisma(...)`; el SQL crudo suelto no recibe contexto                        |
+| `La tabla <t> no existe` al aplicar la migración                          | La tabla se audita antes de crearse                                 | Generar la migración de auditoría después de la que crea la tabla                      |
+| `data_audit_log es append-only`                                           | Se intentó `UPDATE`, `DELETE` o `TRUNCATE`                          | Es lo esperado; purgar con `fn_knx_data_audit_purge`                                   |
+| `400` en `/internal/data-audit/*`                                         | `table` con caracteres inválidos o fecha/límite mal formados        | `table` solo admite letras, dígitos y `_`; `from`/`to` ISO 8601; `limit` entre 1 y 500 |
+| `verify` con `LIVE_ROW_MISMATCH`, `LIVE_ROW_UNLOGGED` o `ANCHOR_MISMATCH` | Fila cambiada fuera del trigger, o filas del log alteradas/borradas | Investigar el cambio directo; no hay reparación automática                             |
+
+---
+
 ## Qué revisar primero
 
 1. Variables de entorno del BFF (`SESSION_STRATEGY`, `REDIS_URL`, `SESSION_JWT_KEYS`) con el valor esperado, sin imprimir claves: comprobar sólo que están definidas.

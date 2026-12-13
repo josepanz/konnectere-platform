@@ -11,6 +11,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Los tests de integración comparten un Postgres y xmin es global al clúster: en serie.
+    fileParallelism: false,
     include: ['src/**/*.test.ts'],
     setupFiles: ['reflect-metadata'],
     coverage: {

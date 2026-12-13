@@ -26,6 +26,8 @@ export interface RequestLike {
   headers: Record<string, string | string[] | undefined>;
   session?: StoredSession;
   requestId?: string;
+  /** IP del cliente (Express la resuelve según `trust proxy`). */
+  ip?: string;
 }
 
 export interface ResponseLike {

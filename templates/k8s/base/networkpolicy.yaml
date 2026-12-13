@@ -49,3 +49,12 @@ spec:
               - { key: app.kubernetes.io/part-of, operator: In, values: [konnectere] }
       ports:
         - { port: 3000, protocol: TCP }
+    # Relay de auditoría hacia admin-bff (DATA_AUDIT_RELAY_URL, AUDIT_EVENTS_INGEST_URL): ya cubierto
+    # por la regla anterior (pods del ecosistema, puerto 3000).
+    # admin-bff -> guardian (AUDIT_EXTERNAL_SOURCES=guardian): egress HTTPS a un destino externo. Se habilita
+    # sólo en admin-bff, acotando el CIDR del issuer de guardian en el overlay:
+    # - to:
+    #     - ipBlock:
+    #         cidr: <CIDR-de-guardian>/32
+    #   ports:
+    #     - { port: 443, protocol: TCP }

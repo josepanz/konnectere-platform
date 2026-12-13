@@ -1,6 +1,6 @@
 # Guía de implementación de Konnectere
 
-Guía maestra del ecosistema Konnectere: visión, arquitectura, puesta en marcha local, creación de BFF y MFE, flujo de ramas y releases, CI/CD en GitHub y GitLab, Docker, Kubernetes, seguridad, resolución de problemas y glosario.
+Guía maestra del ecosistema Konnectere: visión, arquitectura, puesta en marcha local, creación de BFF y MFE, flujo de ramas y releases, CI/CD en GitHub y GitLab, Docker, Kubernetes, seguridad, auditoría, resolución de problemas y glosario.
 
 Esta guía es autocontenida. Los detalles de cada repositorio viven en su propio `docs/guide/` y se enlazan en la sección [Guías por repositorio](#guías-por-repositorio). Las decisiones de arquitectura están en los ADR de [`docs/adr`](../adr). Todo lo que aquí se afirma sale del código y de las plantillas de este repo; donde algo no está implementado se dice explícitamente.
 
@@ -23,9 +23,10 @@ Versión en PDF: `pnpm docs:pdf` genera `docs/guia/guia-implementacion.pdf` a pa
 13. [Despliegue en Kubernetes](#despliegue-en-kubernetes)
 14. [Seguridad de la plataforma](#seguridad-de-la-plataforma)
 15. [Mensajería y notificaciones (content)](#mensajería-y-notificaciones-content)
-16. [Guías por repositorio](#guías-por-repositorio)
-17. [Resolución de problemas](#resolución-de-problemas)
-18. [Glosario](#glosario)
+16. [Auditoría: eventos, datos y logs](#auditoría-eventos-datos-y-logs)
+17. [Guías por repositorio](#guías-por-repositorio)
+18. [Resolución de problemas](#resolución-de-problemas)
+19. [Glosario](#glosario)
 
 ---
 
@@ -1058,6 +1059,185 @@ Para un backoffice web alcanza con `PUSH_PROVIDERS=webpush` y el par `VAPID_PUBL
 ### Limitaciones conocidas
 
 - Las imágenes admiten un único adjunto por broadcast o anuncio.
+
+---
+
+## Auditoría: eventos, datos y logs
+
+La auditoría de Konnectere tiene tres capas que se correlacionan por un mismo identificador, el `traceId` (el `X-Request-Id` que genera `RequestIdMiddleware`):
+
+| Capa             | Responde a   | Dónde vive                                                               | Qué guarda                                                                                       |
+| ---------------- | ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| A. Eventos       | Qué pasó     | admin-bff (centro); cada BFF los envía por outbox                        | Código estable, resultado, actor, recurso, módulo, traza, IP enmascarada, user-agent resumido    |
+| B. Datos         | Qué cambió   | La base de cada BFF (`data_audit_log`), copiada a admin-bff por un relay | Versión anterior y nueva de cada fila (solo columnas cambiadas), actor, motivo, traza, checksums |
+| C. Logs técnicos | Cómo ocurrió | Los logs de cada servicio (pino), con el mismo `traceId`                 | Lo que ya emite el servicio; la UI puede enlazarlos con `LOGS_URL_TEMPLATE` (vacío = sin enlace) |
+
+Todo es opcional y se activa por configuración: sin variables, ningún BFF depende de otro servicio ni deja de arrancar. Los paquetes son `@konnectere/contracts` (tipos y catálogo de códigos) y `@konnectere/bff-kit` (módulo Nest, SQL y generador de migración).
+
+### Flujo de una escritura auditada
+
+```mermaid
+sequenceDiagram
+  participant C as Cliente (MFE)
+  participant B as BFF (bff-kit)
+  participant DB as Postgres del BFF
+  participant R as Relay y despachador
+  participant A as admin-bff
+  participant U as admin-web
+  C->>B: PATCH /contacts/1 (X-Request-Id, X-Change-Reason)
+  B->>B: Guards (sesión, CSRF, permisos). Si 403: PERMISSION_DENIED al outbox
+  B->>B: DataAuditInterceptor: contexto ambiente (actor, motivo, traza, IP, UA)
+  B->>DB: auditPrisma abre la transacción y fija set_config knx.*
+  DB->>DB: Trigger BEFORE: versión +1, checksum, firma encadenada, fila en data_audit_log
+  DB-->>B: commit
+  R->>DB: lee data_audit_log (tx_id, seq) y audit_event_outbox
+  R->>A: POST /internal/data-changes y /internal/audit-events (idempotentes)
+  U->>A: eventos, cambios, historial, verificar integridad
+```
+
+### Integración con guardian (opcional)
+
+```mermaid
+flowchart LR
+  subgraph konnectere
+    BFFs[BFF de dominio] -->|relay y outbox| ADM[admin-bff]
+    ADM --> WEB[admin-web]
+  end
+  G[(guardian)] -. "audit, data-audit y verify (client credentials)" .-> ADM
+  ADM -->|"GET /audit/sources: up, down o disabled"| WEB
+```
+
+guardian se suma como una fuente más (`source: guardian`). Sin `AUDIT_EXTERNAL_SOURCES` el ecosistema funciona igual con la auditoría propia de konnectere. Detalle en [guardian como fuente de auditoría](#guardian-como-fuente-de-auditoría-opcional).
+
+### Configuración (por BFF)
+
+| Variable                                                       | Default                                           | Efecto                                                                                      |
+| -------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `DATA_AUDIT_ENABLED`                                           | `true` fuera de producción, `false` en producción | Registra el interceptor y monta `/internal/data-audit/*`. En producción hay que habilitarla |
+| `AUDIT_SOURCE_ID`                                              | `SERVICE_NAME` o `bff`                            | Id de la fuente (`crm-bff`); aparece en cada cambio y evento                                |
+| `DATA_AUDIT_RELAY_ENABLED`                                     | `false`                                           | Activa el relay de cambios; además exige `DATA_AUDIT_RELAY_URL` (sin URL queda desactivado) |
+| `DATA_AUDIT_RELAY_URL`                                         | vacío                                             | URL completa del ingest de admin-bff (`.../internal/data-changes`)                          |
+| `DATA_AUDIT_RELAY_API_KEY`                                     | vacío                                             | Clave M2M (`X-Api-Key`); va en un Secret                                                    |
+| `DATA_AUDIT_RELAY_INTERVAL_MS` / `_BATCH_SIZE` / `_TIMEOUT_MS` | `5000` / `200` / `5000`                           | Cadencia, tamaño de lote y timeout del relay                                                |
+| `AUDIT_EVENTS_ENABLED`                                         | `false`                                           | Activa el outbox de eventos; exige `AUDIT_EVENTS_INGEST_URL`                                |
+| `AUDIT_EVENTS_INGEST_URL`                                      | vacío                                             | URL completa del ingest de eventos de admin-bff (`.../internal/audit-events`)               |
+| `AUDIT_EVENTS_API_KEY`                                         | vacío                                             | Clave M2M; va en un Secret                                                                  |
+| `AUDIT_EVENTS_INTERVAL_MS` / `_MAX_ATTEMPTS` / `_TIMEOUT_MS`   | `5000` / `10` / `3000`                            | Cadencia del despachador, intentos antes de marcar `dead` y timeout                         |
+| `LOGS_URL_TEMPLATE`                                            | vacío                                             | (admin-web) enlace a logs con `{traceId}`; vacío = sin enlace                               |
+
+Un valor booleano inválido hace fallar el arranque con un mensaje claro; una configuración incompleta (por ejemplo relay habilitado sin URL) solo deja un aviso en el log y desactiva esa pieza.
+
+### Catálogo base de códigos
+
+Los códigos son estables (`^[A-Z][A-Z0-9_]{0,63}$`) y sus textos es/en se generan en el servidor a partir del código y del `detail`, nunca de texto libre. Cada servicio puede ampliar el catálogo con `defineAuditCodes`.
+
+| Código                                         | Nombre (es)                                | Quién lo emite                                  |
+| ---------------------------------------------- | ------------------------------------------ | ----------------------------------------------- |
+| `LOGIN_SUCCEEDED` / `LOGIN_FAILED`             | Inicio de sesión / fallido                 | auth-bff                                        |
+| `LOGIN_LOCKED`                                 | Cuenta bloqueada                           | auth-bff                                        |
+| `LOGOUT`, `SESSION_EXPIRED`, `SESSION_REVOKED` | Cierre, expiración y revocación de sesión  | auth-bff                                        |
+| `NEW_DEVICE`                                   | Nuevo dispositivo                          | auth-bff                                        |
+| `PASSWORD_RESET_REQUESTED` / `_COMPLETED`      | Restablecimiento de contraseña             | auth-bff                                        |
+| `PASSWORD_CHANGED`                             | Contraseña cambiada                        | auth-bff                                        |
+| `IDENTITY_LINKED` / `IDENTITY_UNLINKED`        | Identidad externa vinculada o desvinculada | auth-bff                                        |
+| `PERMISSION_DENIED`                            | Permiso denegado (403)                     | `PermissionsGuard` de bff-kit, en todos los BFF |
+| `ROLE_ASSIGNED` / `ROLE_REVOKED`               | Rol asignado o revocado                    | auth-bff y admin-bff                            |
+| `AUDIT_VERIFIED` / `AUDIT_PURGED`              | Verificación y depuración de la auditoría  | admin-bff                                       |
+
+### Esquema SQL generado
+
+La migración (idempotente y aditiva, compatible con la versión anterior, ADR 0013) crea:
+
+- `data_audit_log`: append-only (triggers que bloquean `UPDATE`, `DELETE` y `TRUNCATE`; la única excepción es `fn_knx_data_audit_purge`). Columnas: `seq`, `table_name`, `record_id`, `operation` (`I`/`U`/`D`), `aud_version`, `changed_columns`, `old_data`, `new_data`, `checksum`, `prev_signature`, `change_signature`, `actor`, `reason`, `trace_id`, `ip`, `user_agent`, `source`, `at`, `tx_id`, `prev_row_hash`, `row_hash`.
+- `data_audit_table` (opt-in por tabla, con clave y columnas volátiles), `data_audit_redaction`, `data_audit_relay_cursor`, `data_audit_anchor` y `audit_event_outbox`.
+- Funciones `fn_knx_data_audit` (trigger), `fn_knx_data_audit_sync`, `fn_knx_data_audit_verify`, `fn_knx_data_audit_anchor`, `fn_knx_data_audit_purge` y auxiliares (`_checksum`, `_signature`, `_row_hash`, `_redact`, `_record_id`).
+- En cada tabla auditada, las columnas de control `created_at`, `created_by`, `last_changed_at`, `last_changed_by`, `changed_reason`, `aud_version`, `checksum` y `change_signature`, y el trigger `knx_data_audit`.
+
+Reglas del trigger: completa las columnas desde los GUC `knx.actor`, `knx.reason`, `knx.trace_id`, `knx.ip`, `knx.user_agent` y `knx.source` (sin contexto, el actor es `system:<application_name>`); un `UPDATE` sin cambios reales no genera versión; las columnas `*_hash`, `*_encrypted`, `*secret*`, `password*`, `token*` (y `*_password*`, `*_token*`) y las de `data_audit_redaction` nunca llegan a `old_data`/`new_data` (figuran en `changed_columns`, sin valor, y la UI las muestra como oculto).
+
+Integridad sin lock global: la cadena de hashes y de firmas es **por registro** (lock de ese registro durante la transacción; los registros distintos se escriben en paralelo). `seq` sale de una secuencia y no sigue el orden de commit, por eso el relay y el anclaje avanzan por `(tx_id, seq)` y solo toman transacciones ya cerradas. El ancla global (`fn_knx_data_audit_anchor`, para un job periódico) encadena un digest de las filas del log y detecta el borrado de filas que las cadenas por registro no ven.
+
+### Paso a paso: auditar una tabla
+
+1. **Instalar y generar la migración** (en el BFF, con `@konnectere/bff-kit` ya instalado):
+
+   ```bash
+   pnpm exec knx-audit migration --tables contacts,deals --redact contacts.notes
+   pnpm exec knx-audit fields      # campos a copiar en cada model de schema.prisma
+   ```
+
+   La primera vez genera la migración completa (`<ts>_data_audit`); las siguientes solo agregan tablas (`<ts>_data_audit_tables`). Opciones: `--pk tabla=col1+col2` (clave compuesta), `--volatile tabla=col` (columnas de alta frecuencia que no versionan por sí solas), `--dir`, `--name`, `--base|--no-base` y `--stdout`.
+
+2. **Declarar las columnas de control en `schema.prisma`** de cada modelo auditado (salida de `knx-audit fields`), para que `prisma migrate` no detecte drift.
+3. **Aplicar la migración** (`prisma migrate deploy`). El backfill deja las filas existentes con `system:migration`, versión 1 y su firma inicial, sin escribir filas de log.
+4. **Registrar el módulo y el cliente auditado:**
+
+   ```ts
+   // prisma.service.ts: el cliente que usan los servicios de negocio
+   const prisma = auditPrisma(new PrismaClient({ adapter }));
+
+   // app.module.ts
+   DataAuditModule.forRoot({ clientToken: PrismaService, config: dataAuditConfigFromEnv() });
+   ```
+
+   `auditPrisma` envuelve las escrituras de modelo y `$transaction` (interactivo y por lote) con los `set_config` del contexto de la request. En jobs y consumidores M2M usá `withAuditContext(prisma, { actor: 'job:reindex', source: 'job' }, (tx) => ...)`. El motivo del cambio llega por el header `X-Change-Reason` o el campo `reason` del cuerpo.
+
+5. **Montar los endpoints internos** (los monta `DataAuditModule`; requieren `SessionModule` y una clave M2M de admin-bff en `SERVICE_API_KEYS`): `GET /internal/data-audit`, `GET /internal/data-audit/records/:table/:id/history` y `POST /internal/data-audit/verify`.
+6. **Activar relay y eventos** si se quiere centralizar: `DATA_AUDIT_RELAY_*` y `AUDIT_EVENTS_*`. Programar un job periódico que llame a `DataAuditService.anchor()` (por ejemplo cada hora).
+7. **Verificar:** hacer un cambio con `X-Change-Reason`, consultar `GET /internal/data-audit?table=contacts` y ejecutar `POST /internal/data-audit/verify` (`{"ok": true}`). Para probar la detección: modificar una fila con el trigger desactivado debe devolver `LIVE_ROW_MISMATCH`.
+
+Retención: `SELECT fn_knx_data_audit_purge(now() - interval '1 year')` borra filas viejas, conserva la última versión de cada registro vivo y elimina las anclas que cubren filas purgadas.
+
+### guardian como fuente de auditoría (opcional)
+
+[guardian](https://github.com/josepanz/guardian) puede sumarse como fuente de auditoría de admin-bff, sin cambiar nada del resto. Su documentación: [`docs/guide/04b-api-administracion.md` §13 Auditoría](https://github.com/josepanz/guardian/blob/master/docs/guide/04b-api-administracion.md) y [`docs/guide/06-pantallas.md`](https://github.com/josepanz/guardian/blob/master/docs/guide/06-pantallas.md). La integración del lado de admin-bff se implementa en su propio repo; estas son las variables acordadas:
+
+| Variable                                       | Efecto                                                         |
+| ---------------------------------------------- | -------------------------------------------------------------- |
+| `AUDIT_EXTERNAL_SOURCES`                       | Vacío (default) = sin guardian. `guardian` lo suma como fuente |
+| `GUARDIAN_ISSUER`, `GUARDIAN_TENANT_ID`        | Base URL de guardian y tenant a auditar                        |
+| `GUARDIAN_CLIENT_ID`, `GUARDIAN_CLIENT_SECRET` | Client credentials de guardian (el secreto va en un Secret)    |
+
+Pasos: (1) en la consola de guardian crear un cliente confidencial con `client_credentials` y darle los permisos `audit:read`, `audit:verify`, `data-audit:read` y `data-audit:verify` en el tenant; (2) cargar las variables en admin-bff; (3) abrir admin-web: `GET /audit/sources` muestra `guardian` como `up`; (4) ejecutar "Verificar integridad" para esa fuente. Si guardian no responde, la fuente figura como `down` y el resto de la UI sigue funcionando; sin configuración figura como `disabled` y no se muestran sus filtros ni badges. guardian también puede ser el proveedor de identidad (ver abajo), pero la auditoría es independiente de eso.
+
+### guardian como proveedor de identidad (opcional)
+
+Es solo configuración de auth-bff (sin código): guardian se registra como un proveedor OIDC más. Los nombres salen de `src/config/providers-config.ts` de auth-bff: cada instancia de `AUTH_PROVIDERS` lee variables con prefijo `AUTH_<ID>_` (el id en mayúsculas).
+
+```bash
+AUTH_PROVIDERS=guardian,local
+AUTH_GUARDIAN_TYPE=oidc
+AUTH_GUARDIAN_DISPLAY_NAME=guardian
+AUTH_GUARDIAN_ISSUER=https://auth.example.com          # https obligatorio en producción
+AUTH_GUARDIAN_CLIENT_ID=cl_EXAMPLE
+AUTH_GUARDIAN_CLIENT_SECRET=...                        # Secret, nunca en el ConfigMap
+AUTH_GUARDIAN_SCOPES="openid profile email"            # es el default
+AUTH_GUARDIAN_PERMISSIONS_SOURCE=claims                # default para oidc; claims,database para combinar con la base
+AUTH_GUARDIAN_PERMISSIONS_CLAIM_PATH=permissions       # obligatorio con la fuente claims
+AUTH_GUARDIAN_ROLES_CLAIM_PATH=roles                   # opcional, roles informativos
+# AUTH_GUARDIAN_REDIRECT_URI por defecto: <PUBLIC_API_URL>/api/auth/v1/callback/guardian
+```
+
+Pasos: (1) en guardian registrar un cliente OAuth con `authorization_code` y como `redirectUris` exactas la URL de callback de auth-bff (`<PUBLIC_API_URL>/api/auth/v1/callback/guardian`); (2) copiar su `clientId` y secreto a las variables; (3) crear en guardian roles cuyos permisos tengan el formato de Konnectere (`<modulo>:<recurso>.<accion>`, por ejemplo `crm:contacts.read`), de modo que el claim de permisos ya llegue con los nombres que esperan los BFF; (4) reiniciar auth-bff y comprobar que el login ofrece "guardian". La ruta del claim (`permissions`) es la que guardian expone en `/v1/me`; confirmá en tu despliegue que el id token o el access token la incluye y, si no, usá `AUTH_GUARDIAN_PERMISSIONS_SOURCE=database` o `endpoint` (ver la guía de auth-bff). Gestionar usuarios y roles de guardian desde admin-web no está incluido: se administran en la consola de guardian. Si se activa guardian como fuente de auditoría, se suma por la sección anterior.
+
+### Resolución de problemas de auditoría
+
+| Síntoma                                                     | Causa probable                                                                                  | Solución                                                                                                |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Los cambios quedan con actor `system:<app>`                 | La escritura no pasó por `auditPrisma`, `withAuditContext` o `service.run`                      | Usar el cliente auditado; SQL crudo suelto no recibe contexto                                           |
+| `relation "data_audit_log" does not exist`                  | Falta aplicar la migración                                                                      | `knx-audit migration` y `prisma migrate deploy`                                                         |
+| El relay no envía nada                                      | Falta `DATA_AUDIT_RELAY_URL`, hay una transacción larga abierta o el lock lo tiene otra réplica | Revisar los avisos de arranque; el relay solo toma transacciones cerradas (`xmin` es global al clúster) |
+| Eventos en `audit_event_outbox` con `dead = true`           | Se agotaron `AUDIT_EVENTS_MAX_ATTEMPTS` contra admin-bff                                        | Corregir la URL o la clave y poner `dead = false`, `attempts = 0` en esas filas                         |
+| `verify` devuelve `LIVE_ROW_MISMATCH` o `LIVE_ROW_UNLOGGED` | Se modificó o insertó una fila sin pasar por el trigger                                         | Investigar el cambio directo; no hay reparación automática                                              |
+| `verify` devuelve `ANCHOR_MISMATCH`                         | Se borraron o alteraron filas del log cubiertas por un ancla                                    | Investigar; restaurar desde backup                                                                      |
+| `data_audit_log es append-only` al borrar o truncar         | Es el comportamiento esperado                                                                   | Purgar solo con `fn_knx_data_audit_purge`                                                               |
+
+### Limitaciones conocidas
+
+- Los tests de integración del SQL corren contra Postgres real en el CI de este repo; la extensión `auditPrisma` se prueba con un cliente simulado y su comportamiento contra Prisma 7 real debe confirmarse en cada BFF que la adopte.
+- El outbox de eventos y el relay avanzan solo con transacciones cerradas: una transacción muy larga en cualquier base del clúster retrasa la entrega (no la pierde).
+- Las escrituras al mismo registro se serializan por un lock de ese registro; las de registros distintos no.
+- El verify global recorre todas las tablas auditadas: en tablas grandes conviene usarlo fuera de hora pico o por registro.
 
 ---
 
