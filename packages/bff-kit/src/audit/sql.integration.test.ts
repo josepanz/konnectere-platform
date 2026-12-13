@@ -1,10 +1,8 @@
 // Integración del SQL contra un PostgreSQL real (KNX_AUDIT_PG_URL; sin la variable se omite).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildAuditMigrationSql } from './migration.js';
-import { PG_URL, type PgTestClient, createSchema, pgTestClient } from './pg.testing.js';
+import { describePg, type PgTestClient, createSchema, pgTestClient } from './pg.testing.js';
 import { withAuditContext } from './context.js';
-
-const d = PG_URL ? describe : describe.skip;
 
 interface LogRow {
   seq: string;
@@ -30,7 +28,7 @@ const TABLE = `CREATE TABLE contact (
   id serial PRIMARY KEY, name text NOT NULL, email text, password_hash text, api_token text,
   vault_encrypted text, internal_note text, visits int DEFAULT 0, updated_at timestamptz DEFAULT now())`;
 
-d('data-audit SQL (PostgreSQL real)', () => {
+describePg('data-audit SQL (PostgreSQL real)', () => {
   let db: PgTestClient;
   let drop: () => Promise<void>;
   const log = (): Promise<LogRow[]> => db.query<never>('SELECT * FROM data_audit_log ORDER BY seq');

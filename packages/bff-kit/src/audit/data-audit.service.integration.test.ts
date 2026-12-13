@@ -5,11 +5,9 @@ import { AuditEventDispatcher, OutboxAuditEventSink } from './audit-events.js';
 import { runWithAuditContext } from './context.js';
 import { dataAuditConfigFromEnv } from './config.js';
 import { buildAuditMigrationSql } from './migration.js';
-import { PG_URL, type PgTestClient, createSchema, pgTestClient } from './pg.testing.js';
+import { describePg, type PgTestClient, createSchema, pgTestClient } from './pg.testing.js';
 
-const d = PG_URL ? describe : describe.skip;
-
-d('DataAuditService y DataAuditRelay (PostgreSQL real)', () => {
+describePg('DataAuditService y DataAuditRelay (PostgreSQL real)', () => {
   let db: PgTestClient;
   let drop: () => Promise<void>;
   let service: DataAuditService;

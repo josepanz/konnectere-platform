@@ -18,6 +18,7 @@ import {
 import { dataAuditConfigFromEnv } from './config.js';
 import { AuditEventDispatcher, NoopAuditEventSink, OutboxAuditEventSink } from './audit-events.js';
 import { WRITE_OPERATIONS, auditPrisma, type AuditablePrisma } from './prisma-extension.js';
+import { DataAuditRelay } from './data-audit.relay.js';
 import { DataAuditController } from './data-audit.controller.js';
 import {
   DataAuditInterceptor,
@@ -727,5 +728,131 @@ describe('CLI knx-audit', () => {
     expect(
       runCli(['migration', '--tables', 'a', '--dir', dir], new Date('2026-12-13T10:20:30Z')),
     ).toContain('completa');
+  });
+});
+
+describe('temporizadores del relay y del despachador', () => {
+  const clientWith = (rows: unknown[][]) => {
+    const queue = [...rows];
+    const tx = { $queryRawUnsafe: vi.fn(async () => queue.shift() ?? []) };
+    return {
+      client: {
+        $queryRawUnsafe: vi.fn(),
+        $transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
+      } as unknown as TransactionalClient,
+      tx,
+    };
+  };
+
+  it('el relay arranca el timer solo si está activo y tolera errores del ciclo', async () => {
+    vi.useFakeTimers();
+    try {
+      const off = new DataAuditRelay(
+        clientWith([]).client,
+        dataAuditConfigFromEnv({}),
+        {} as DataAuditService,
+      );
+      off.onModuleInit();
+      await vi.advanceTimersByTimeAsync(20_000);
+      const config = dataAuditConfigFromEnv({
+        DATA_AUDIT_ENABLED: 'true',
+        DATA_AUDIT_RELAY_ENABLED: 'true',
+        DATA_AUDIT_RELAY_URL: 'http://a/b',
+        DATA_AUDIT_RELAY_INTERVAL_MS: '1000',
+      });
+      const { client } = clientWith([]);
+      vi.mocked(client.$transaction).mockRejectedValue(new Error('db caída'));
+      const relay = new DataAuditRelay(client, config, {} as DataAuditService);
+      relay.onModuleInit();
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(client.$transaction).toHaveBeenCalledTimes(3);
+      relay.onModuleDestroy();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(client.$transaction).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('el relay devuelve locked=false si otra réplica tiene el lock', async () => {
+    const config = dataAuditConfigFromEnv({
+      DATA_AUDIT_ENABLED: 'true',
+      DATA_AUDIT_RELAY_ENABLED: 'true',
+      DATA_AUDIT_RELAY_URL: 'http://a/b',
+    });
+    const { client } = clientWith([[{ ok: false }]]);
+    const relay = new DataAuditRelay(client, config, {} as DataAuditService);
+    expect(await relay.relayOnce()).toMatchObject({ sent: 0, locked: false });
+    const none = new DataAuditRelay(client, dataAuditConfigFromEnv({}), {} as DataAuditService);
+    expect(await none.relayOnce()).toMatchObject({ sent: 0, locked: true });
+  });
+
+  it('el relay repite pasadas mientras el lote venga lleno y se detiene al agotarse', async () => {
+    vi.useFakeTimers();
+    try {
+      const config = dataAuditConfigFromEnv({
+        DATA_AUDIT_ENABLED: 'true',
+        DATA_AUDIT_RELAY_ENABLED: 'true',
+        DATA_AUDIT_RELAY_URL: 'http://a/b',
+        DATA_AUDIT_RELAY_INTERVAL_MS: '1000',
+        DATA_AUDIT_RELAY_BATCH_SIZE: '1',
+      });
+      const { client } = clientWith([]);
+      const results = [{ sent: 1 }, { sent: 0 }];
+      vi.mocked(client.$transaction).mockImplementation(async () => results.shift() ?? { sent: 0 });
+      const relay = new DataAuditRelay(client, config, {} as DataAuditService);
+      relay.onModuleInit();
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(client.$transaction).toHaveBeenCalledTimes(2);
+      relay.onModuleDestroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('el despachador arranca el timer solo con eventos activos y tolera errores', async () => {
+    vi.useFakeTimers();
+    try {
+      const config = dataAuditConfigFromEnv({
+        AUDIT_EVENTS_ENABLED: 'true',
+        AUDIT_EVENTS_INGEST_URL: 'http://a/e',
+        AUDIT_EVENTS_INTERVAL_MS: '1000',
+      });
+      const { client } = clientWith([]);
+      vi.mocked(client.$transaction).mockRejectedValue(new Error('db caída'));
+      const dispatcher = new AuditEventDispatcher(client, config);
+      dispatcher.onModuleInit();
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(client.$transaction).toHaveBeenCalledTimes(2);
+      dispatcher.onModuleDestroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('el despachador envía, borra y registra los fallos con backoff (cliente simulado)', async () => {
+    const config = dataAuditConfigFromEnv({
+      AUDIT_EVENTS_ENABLED: 'true',
+      AUDIT_EVENTS_INGEST_URL: 'http://a/e',
+      AUDIT_EVENTS_API_KEY: 'k',
+    });
+    const row = { event_id: 'e1', payload: JSON.stringify({ code: 'X' }) };
+    const okFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const sent = clientWith([[row], []]);
+    expect(await new AuditEventDispatcher(sent.client, config, okFetch).dispatchOnce()).toEqual({
+      sent: 1,
+      failed: 0,
+    });
+    expect((sent.tx.$queryRawUnsafe.mock.calls as unknown as string[][])[1]?.[0]).toContain(
+      'DELETE FROM audit_event_outbox',
+    );
+    const failFetch = vi.fn().mockRejectedValue(new Error('red'));
+    const failed = clientWith([[{ ...row, payload: { code: 'X' } }], []]);
+    expect(await new AuditEventDispatcher(failed.client, config, failFetch).dispatchOnce()).toEqual(
+      { sent: 0, failed: 1 },
+    );
+    expect((failed.tx.$queryRawUnsafe.mock.calls as unknown as string[][])[1]?.[0]).toContain(
+      'attempts = attempts + 1',
+    );
   });
 });

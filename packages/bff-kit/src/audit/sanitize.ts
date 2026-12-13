@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 export const REASON_MAX = 200;
 export const ACTOR_MAX = 200;
 export const USER_AGENT_MAX = 120;
+// Los caracteres de control son justamente lo que se quiere filtrar.
+// eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
 
 /** Texto seguro para el log: sin caracteres de control y acotado. */

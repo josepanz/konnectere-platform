@@ -2,9 +2,26 @@
 // `$transaction`) sobre `pg`, y un esquema aislado por test. Se activa con KNX_AUDIT_PG_URL.
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
+import { describe, it } from 'vitest';
 import type { RawQueryClient, TransactionalClient } from './types.js';
 
 export const PG_URL = process.env.KNX_AUDIT_PG_URL;
+/** En CI (`KNX_AUDIT_REQUIRE_PG=true`) la falta de la base es un error, nunca un skip silencioso. */
+export const REQUIRE_PG = process.env.KNX_AUDIT_REQUIRE_PG === 'true';
+
+/** `describe` que corre con Postgres, se omite sin él, y falla si CI exige la base y no está. */
+export function describePg(name: string, fn: () => void): void {
+  if (PG_URL) describe(name, fn);
+  else if (REQUIRE_PG) {
+    describe(name, () => {
+      it('requiere KNX_AUDIT_PG_URL (KNX_AUDIT_REQUIRE_PG=true)', () => {
+        throw new Error(
+          'KNX_AUDIT_PG_URL no está definida: los tests SQL no pueden omitirse en CI',
+        );
+      });
+    });
+  } else describe.skip(name, fn);
+}
 
 export interface PgTestClient extends TransactionalClient {
   pool: pg.Pool;

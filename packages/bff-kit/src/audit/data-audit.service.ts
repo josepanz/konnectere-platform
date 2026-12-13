@@ -120,6 +120,43 @@ export function clampLimit(limit: number | undefined): number {
   return Math.min(Math.max(Math.trunc(limit), 1), MAX_LIMIT);
 }
 
+interface RawVerify {
+  ok: boolean;
+  checked: number | string;
+  brokenAtSeq?: number | string | null;
+  anchorId?: number | string | null;
+  failure?: VerifyFailure | null;
+  table?: string | null;
+  recordId?: string | null;
+}
+
+function optionalNumber(value: number | string | null | undefined): { n?: number } {
+  return value === null || value === undefined ? {} : { n: Number(value) };
+}
+
+/** Normaliza el jsonb de `fn_knx_data_audit_verify` (objeto o texto según el driver). */
+export function toVerifyResult(
+  raw: unknown,
+  source: string,
+  scope: VerifyResult['scope'],
+): VerifyResult {
+  const result = (typeof raw === 'string' ? JSON.parse(raw) : raw) as RawVerify;
+  const broken = optionalNumber(result.brokenAtSeq).n;
+  const anchor = optionalNumber(result.anchorId).n;
+  return {
+    source,
+    scope,
+    ok: result.ok,
+    checked: Number(result.checked),
+    ...(broken !== undefined ? { brokenAtSeq: broken } : {}),
+    ...(result.failure ? { failure: result.failure } : {}),
+    ...(result.table ? { table: result.table } : {}),
+    ...(result.recordId ? { recordId: result.recordId } : {}),
+    ...(anchor !== undefined ? { anchorId: anchor } : {}),
+    verifiedAt: new Date().toISOString(),
+  };
+}
+
 /** Consultas, verificación y transacciones auditadas sobre `data_audit_log`. */
 @Injectable()
 export class DataAuditService {
@@ -242,27 +279,6 @@ export class DataAuditService {
       record ? (scope.recordId as string) : null,
       Math.max(0, Math.trunc(scope.fromSeq ?? 0)),
     );
-    const raw = rows[0]?.result;
-    const result = (typeof raw === 'string' ? JSON.parse(raw) : raw) as {
-      ok: boolean;
-      checked: number | string;
-      brokenAtSeq?: number | string | null;
-      anchorId?: number | string | null;
-      failure?: VerifyFailure | null;
-      table?: string | null;
-      recordId?: string | null;
-    };
-    return {
-      source: this.source,
-      scope: record ? 'record' : 'global',
-      ok: result.ok,
-      checked: Number(result.checked),
-      ...(result.brokenAtSeq != null ? { brokenAtSeq: Number(result.brokenAtSeq) } : {}),
-      ...(result.failure ? { failure: result.failure } : {}),
-      ...(result.table ? { table: result.table } : {}),
-      ...(result.recordId ? { recordId: result.recordId } : {}),
-      ...(result.anchorId != null ? { anchorId: Number(result.anchorId) } : {}),
-      verifiedAt: new Date().toISOString(),
-    };
+    return toVerifyResult(rows[0]?.result, this.source, record ? 'record' : 'global');
   }
 }
