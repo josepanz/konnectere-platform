@@ -1,3 +1,9 @@
+## [1.8.0-beta.5](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.4...v1.8.0-beta.5) (2026-12-13)
+
+### Bug Fixes
+
+* **templates:** format:check en verify y sin paths-ignore para que verify siempre se reporte ([c7c6356](https://github.com/josepanz/konnectere-platform/commit/c7c6356155463d7a7450f7735bb4b2aa29049944))
+
 ## [1.8.0-beta.4](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.3...v1.8.0-beta.4) (2026-12-13)
 
 ### Bug Fixes
