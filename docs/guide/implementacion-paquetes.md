@@ -277,14 +277,14 @@ Registro de remotes en Module Federation (si aplica): `parseRemoteRegistry` vali
 
 Leídas por `sessionOptionsFromEnv()` (salvo `SERVICE_API_KEYS`, que se lee en el código del consumidor). Los valores son placeholders:
 
-| Variable                 | Obligatoria          | Valor esperado                                                    | Fuente                                      |
-| ------------------------ | -------------------- | ----------------------------------------------------------------- | ------------------------------------------- |
-| `SESSION_STRATEGY`       | no (default `redis`) | `redis` o `jwt`                                                   | `packages/bff-kit/src/session.module.ts:51` |
-| `REDIS_URL`              | sí, con `redis`      | URL de Redis, por ejemplo `redis://localhost:6379`                | `session.module.ts:56`                      |
-| `SESSION_JWT_KEYS`       | sí, con `jwt`        | `<kid>:<clave-base64url-32-bytes>[,<kid2>:<clave2>]`              | `session.module.ts:59-68`                   |
-| `SESSION_JWT_ACTIVE_KID` | no                   | `kid` de la clave que cifra; por defecto la primera               | `session.module.ts:73`                      |
-| `SESSION_JWT_MAX_BYTES`  | no                   | entero; por defecto 3500 (ver limitación de valores no numéricos) | `session.module.ts:74`                      |
-| `SERVICE_API_KEYS`       | sólo si hay M2M      | `<id>:<sha256-hex>[,<id2>:<sha256-hex2>]`                         | `service-auth.guard.ts:35-45`               |
+| Variable                 | Obligatoria          | Valor esperado                                                                          | Fuente                                       |
+| ------------------------ | -------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `SESSION_STRATEGY`       | no (default `redis`) | `redis` o `jwt`                                                                         | `packages/bff-kit/src/session.module.ts:51`  |
+| `REDIS_URL`              | sí, con `redis`      | URL de Redis, por ejemplo `redis://localhost:6379`                                      | `session.module.ts:56`                       |
+| `SESSION_JWT_KEYS`       | sí, con `jwt`        | `<kid>:<clave-base64url-32-bytes>[,<kid2>:<clave2>]`                                    | `session.module.ts:59-68`                    |
+| `SESSION_JWT_ACTIVE_KID` | no                   | `kid` de la clave que cifra; por defecto la primera                                     | `session.module.ts:73`                       |
+| `SESSION_JWT_MAX_BYTES`  | no                   | entero positivo; por defecto 3500. Un valor no numérico o no positivo falla al arrancar | `session.module.ts`                          |
+| `SERVICE_API_KEYS`       | sólo si hay M2M      | `<id>:<sha256-hex>[,<id2>:<sha256-hex2>]`; la lee `sessionOptionsFromEnv`               | `service-auth.guard.ts`, `session.module.ts` |
 
 Generar una clave de 32 bytes para `SESSION_JWT_KEYS` (comando de Node, no forma parte del paquete). Debe ser la misma en el BFF de autenticación y en los BFF de dominio:
 

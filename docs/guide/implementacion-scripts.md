@@ -67,7 +67,7 @@ node <ruta-platform>/scripts/sync-templates.mjs <ruta-repo> --kind web --mfe --n
 
 **Paso 5.** El shell se sincroniza con `--kind web --shell` (no `--mfe`). Las dos flags son excluyentes.
 
-**Paso 6.** Commit y push los hace el equipo. El script no commitea.
+**Paso 6.** El MFE debe estar registrado en el `package.json` del shell con el alias `@konnectere/<id>-web`. El bump **no registra MFEs nuevos**: falla si el alias no existe. Los mensajes de error mencionan `pnpm mfe:add <id>`, que existe en el `package.json` del repo del shell (`konnectere-shell`).
 
 ---
 
@@ -148,7 +148,7 @@ Requisito: plan de GitHub que permita rulesets en el repo. En plan Free, los rep
 node <ruta-platform>/scripts/apply-rulesets.mjs <owner>/<repo> --dry-run
 ```
 
-Recordar que en dry-run siempre aparece `POST`, aunque la ejecución real haría `PUT` si el ruleset ya existe.
+En dry-run se consulta (lectura) qué rulesets existen: aparece `PUT` si el ruleset ya existe y `POST` si no (si no puede listar, avisa y asume `POST`). Un flag desconocido (por ejemplo `--dry-rn`) aborta con código 2 antes de hacer nada.
 
 **Paso 2.** Aplicar a un repo:
 
@@ -235,7 +235,7 @@ Escenario: crear `konnectere-crm-web`, registrarlo en el shell y propagar una ve
 1. **Crear el repo** `konnectere-crm-web` y clonarlo.
 2. **Sincronizar el MFE**: `node <ruta-platform>/scripts/sync-templates.mjs <ruta-repo> --kind web --mfe --name konnectere-crm-web`. Revisar el diff y commitear (lo hace el equipo).
 3. **Configurar los secrets** del MFE (`PACKAGES_TOKEN`, o las variables de GitLab) por nombre, en la UI del proveedor.
-4. **Registrar el MFE en el shell**: agregar el alias `@konnectere/crm-web` al `package.json` del shell. Confirmar en el repo del shell cómo se hace (el mensaje de error menciona `pnpm mfe:add`, que no existe en este repo).
+4. **Registrar el MFE en el shell**: ejecutar `pnpm mfe:add crm-web` en el repo del shell (script `mfe:add` de su `package.json`), o agregar el alias `@konnectere/crm-web` a mano.
 5. **Sincronizar el shell** si todavía no lo está: `node <ruta-platform>/scripts/sync-templates.mjs <ruta-shell> --kind web --shell --name konnectere-shell`.
 6. **Probar la decisión** en el MFE sin despachar (paso 4 de la sección 3.1).
 7. **Abrir el PR de origen** hacia `develop` con `[auto-merge]` en el título. Al mergearlo, el workflow `Release` publica `1.2.0-beta.1` con dist-tag `beta`.

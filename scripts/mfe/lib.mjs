@@ -115,3 +115,13 @@ export function installedVersion(spec) {
   const m = /@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(spec ?? '');
   return m ? m[1] : undefined;
 }
+
+/** Paquete de un spec de alias `npm:@scope/nombre@version` (sin regex: evita backtracking super-lineal). */
+export function aliasPackage(spec) {
+  if (!spec?.startsWith('npm:@')) return undefined;
+  const rest = spec.slice(4);
+  const slash = rest.indexOf('/');
+  const at = rest.indexOf('@', 1);
+  if (slash < 2 || at <= slash + 1) return undefined;
+  return rest.slice(0, at);
+}

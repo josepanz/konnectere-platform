@@ -62,11 +62,11 @@ node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [-
 
 **Códigos de salida.**
 
-| Código | Condición                                                                                                                                                                        | Fuente                         |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| 0      | Sincronización completa                                                                                                                                                          | `:342-346`                     |
-| 2      | Falta `<repoPath>` o `--kind` (imprime uso)                                                                                                                                      | `:336-340`                     |
-| 1      | Excepción no capturada: destino inexistente, `--kind` inválido, combinaciones de flags inválidas, módulo no inferible. `main()` no tiene try/catch, así que imprime stack trace. | `:304`, `:151-162`, `:307-310` |
+| Código | Condición                                                                                                                                                                             | Fuente                      |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| 0      | Sincronización completa                                                                                                                                                               | `:342-346`                  |
+| 2      | Falta `<repoPath>` o `--kind` (imprime uso)                                                                                                                                           | `:336-340`                  |
+| 1      | Error de validación: destino inexistente, `--kind` inválido, combinaciones de flags inválidas, módulo no inferible. `main()` lo captura e imprime `ERROR: <mensaje>` sin stack trace. | `sync-templates.mjs` `main` |
 
 **Salida.** Una línea `N archivo(s) escritos, M conservados (konnectere:keep).` (con prefijo `[dry-run] ` si aplica) y, por cada conservado, `  conservado: <ruta>`.
 
@@ -314,11 +314,11 @@ node scripts/apply-rulesets.mjs <repo...|--all> [--dry-run]
 
 **Opciones.**
 
-| Nombre      | Tipo                       | Default                     | Descripción                                                  | Fuente                                                              |
-| ----------- | -------------------------- | --------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `<repo...>` | string posicional (varios) | (obligatorio salvo `--all`) | Nombre (owner por defecto) o `owner/repo`.                   | `scripts/apply-rulesets.mjs:111-114`, `scripts/lib/repos.mjs:18-25` |
-| `--all`     | boolean                    | `false`                     | Usa `ECOSYSTEM_REPOS` e ignora los posicionales.             | `:113`, `scripts/lib/repos.mjs:23-25`                               |
-| `--dry-run` | boolean                    | `false`                     | Muestra las llamadas planificadas sin consultar ni escribir. | `:110`, `:97-99`                                                    |
+| Nombre      | Tipo                       | Default                     | Descripción                                                                                                                                                                | Fuente                                                              |
+| ----------- | -------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `<repo...>` | string posicional (varios) | (obligatorio salvo `--all`) | Nombre (owner por defecto) o `owner/repo`.                                                                                                                                 | `scripts/apply-rulesets.mjs:111-114`, `scripts/lib/repos.mjs:18-25` |
+| `--all`     | boolean                    | `false`                     | Usa `ECOSYSTEM_REPOS` e ignora los posicionales.                                                                                                                           | `:113`, `scripts/lib/repos.mjs:23-25`                               |
+| `--dry-run` | boolean                    | `false`                     | Muestra las llamadas planificadas sin escribir. Sí hace una lectura (`GET rulesets`) para mostrar `PUT` si el ruleset ya existe; si no puede listar, avisa y asume `POST`. | `apply-rulesets.mjs`                                                |
 
 **Owner por defecto.** `DEFAULT_OWNER` en `scripts/lib/repos.mjs:2`.
 
@@ -330,15 +330,15 @@ node scripts/apply-rulesets.mjs <repo...|--all> [--dry-run]
 
 **Códigos de salida.**
 
-| Código | Condición                                  | Fuente                   |
-| ------ | ------------------------------------------ | ------------------------ |
-| 0      | Todo aplicado, o repo omitido por plan 403 | `:121`                   |
-| 1      | Algún ruleset o listado falló (no-403)     | `:120-121`, `:53`, `:81` |
-| 2      | Sin repos ni `--all` (imprime uso)         | `:115-118`               |
+| Código | Condición                                              | Fuente                   |
+| ------ | ------------------------------------------------------ | ------------------------ |
+| 0      | Todo aplicado, o repo omitido por plan 403             | `:121`                   |
+| 1      | Algún ruleset o listado falló (no-403)                 | `:120-121`, `:53`, `:81` |
+| 2      | Sin repos ni `--all`, o flag desconocido (imprime uso) | `readRepoArgs`           |
 
 **Ejemplos.**
 
-Dry-run (verificado, no consulta la red):
+Dry-run (lista los rulesets del repo con una lectura; con `PUT` si ya existen):
 
 ```bash
 node scripts/apply-rulesets.mjs konnectere-crm-web --dry-run
@@ -562,16 +562,16 @@ node scripts/set-version.mjs 1.2.0-beta.1
 
 ## 12. Limitaciones conocidas
 
-1. **No hay entrada `pnpm mfe`.** La CLI `mfe` no está en `package.json`. Los mensajes de error y el workflow del shell mencionan `pnpm mfe:add <id>` (`scripts/mfe/bump.mjs` ~126-131 y `templates/github/workflows/mfe-bump.yml:5`), y ese script **no existe** en el `package.json` raíz de este repo. Podría vivir en el repo del shell; no se pudo verificar desde aquí.
-2. **Tests faltantes.** No hay tests para `scripts/mfe/notify.mjs`, `scripts/apply-rulesets.mjs`, `scripts/publish-with-retry.mjs`, `scripts/set-version.mjs` ni `scripts/lib/repos.mjs`.
+1. **`pnpm mfe:add` existe (resuelto).** Los mensajes de error y el workflow del shell mencionan `pnpm mfe:add <id>`. No está en el `package.json` de este repo, pero sí en `konnectere-shell/package.json` (`mfe:add`, `mfe:remove`, `mfe:list`, `mfe:sync-channel` -> `scripts/mfe/cli.mjs`), que es donde corresponde.
+2. **Tests faltantes.** No hay tests para `scripts/mfe/notify.mjs`, `scripts/publish-with-retry.mjs` ni `scripts/set-version.mjs`. `apply-rulesets`, `lib/repos.mjs` y la CLI de `sync-templates` sí los tienen.
 3. **Cabecera de `enable-security-features.mjs` no coincide con el código.** Las líneas 2-3 dicen "con borrado de rama al mergear", pero `:48` fija `delete_branch_on_merge=false`. El código coincide con ADR 0007; la cabecera está mal.
 4. **"Idempotente" de `enable-security-features` sólo aplica a secret scanning.** La cabecera (línea 3) dice "sólo escribe lo que falta", pero los pasos de `planFor` (`:16-50`) siempre envían `PUT`/`PATCH`. Sólo `secretScanningPlan` filtra lo que ya está activo.
-5. **Flags desconocidos se ignoran en silencio.** En `apply-rulesets.mjs` (`:112`) y `enable-security-features.mjs` (`:83`), cualquier argumento que empiece con `--` se descarta; un typo como `--dryrun` ejecuta la acción real. En `sync-templates.mjs` (`parseArgs`, `:22-38`) los desconocidos caen en `rest` y se ignoran. Sólo `check-bundle-size.mjs` (`:182`) rechaza argumentos desconocidos.
-6. **`apply-rulesets --dry-run` no consulta los rulesets existentes.** `processRepo` (`:89-93`) omite el listado en dry-run, así que siempre muestra `POST`, aunque la ejecución real haría `PUT` si el ruleset ya existe. Verificado.
+5. **Flags desconocidos.** `apply-rulesets.mjs` y `enable-security-features.mjs` ahora fallan con código 2 ante cualquier flag desconocido (`parseRepoArgs` en `scripts/lib/repos.mjs`), así que un typo en `--dry-run` ya no ejecuta la acción real. Siguen sin validarlos `sync-templates.mjs` (`parseArgs`: los desconocidos caen en `rest`) y `set-version`; `check-bundle-size.mjs` también los rechaza.
+6. **`apply-rulesets --dry-run` (resuelto).** Ahora consulta los rulesets existentes (lectura) y muestra `PUT` con el id si ya existen, `POST` si no. Si el listado falla, avisa y asume `POST`.
 7. **`drift.mjs` oculta fallos de consulta.** `distTags` devuelve `{}` si `npm view` falla (`:103-111`) y `collectRows` omite la fila sin log (`:125`). Un registro caído produce "sin atraso" y cierra el issue. `run()` no lanza, así que los fallos de `gh` tampoco cortan.
 8. **URL de release en GitLab apunta a GitHub.** `planBump` construye `releaseUrl` con un host de GitHub (`scripts/mfe/lib.mjs:~96`), y el MR de GitLab la reutiliza en su descripción (`bump.mjs:188-200`).
-9. **`publish-with-retry` y paquetes `private`.** La cabecera dice que se saltean; la comprobación (`:45`) sólo corre sin `--recursive`. Con `--recursive` depende de que `pnpm -r` omita paquetes privados.
-10. **`sync-templates` no captura errores.** `main()` (`:334-347`) no tiene try/catch: los errores de validación salen con stack trace y código 1, en lugar de un mensaje con código 2. No hay `--help`.
+9. **`publish-with-retry` y paquetes `private`.** No es un bug: sin `--recursive` el script comprueba `private` en el `package.json` del cwd; con `--recursive` lo hace `pnpm -r publish`, que omite los paquetes `private` (verificado con un workspace de prueba). El comentario de cabecera ya lo aclara.
+10. **`sync-templates` y errores (resuelto).** `main()` captura la excepción e imprime `ERROR: <mensaje>` con código 1, sin stack trace. Sigue sin haber `--help`.
 11. **`set-version` no valida la estructura.** No verifica que cada carpeta de `packages/` contenga `package.json` y no tiene dry-run.
 12. **`MFE_MODE` no valida valores.** Un valor fuera de `mr`, `auto-merge` o `skip` (por ejemplo `foo`) hace que `decideMode` devuelva "sin palabra clave" y salga con 0 (`scripts/mfe/lib.mjs:39-52`, `:63`). En bump, `MFE_MODE` inválido sí falla (`lib.mjs:83-85`).
 13. **Entorno de verificación.** Node 22.16 en esta máquina; `.nvmrc` y `engines` piden Node 24. Los dry-runs se ejecutaron con Node 22. Los tests (`pnpm test:scripts`) **no** se ejecutaron porque el worktree no tiene `node_modules`.

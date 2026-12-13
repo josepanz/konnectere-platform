@@ -65,7 +65,10 @@ export class ServiceAuthGuard implements CanActivate {
     const digest = createHash('sha256').update(key).digest();
     let matched: string | undefined;
     for (const [id, hash] of this.options.keys) {
-      const equal = timingSafeEqual(digest, Buffer.from(hash, 'hex'));
+      const expected = Buffer.from(hash, 'hex');
+      // Un hash mal formado (mapa armado a mano) no puede coincidir; sin esto `timingSafeEqual`
+      // lanza RangeError y la request termina en 500 en vez de 401.
+      const equal = expected.length === digest.length && timingSafeEqual(digest, expected);
       if (equal && matched === undefined) matched = id;
     }
     if (matched === undefined) throw new UnauthorizedException('API key inválida');

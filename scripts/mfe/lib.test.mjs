@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  aliasPackage,
   channelForBranch,
   decideMode,
   parseKeywords,
@@ -151,5 +152,24 @@ describe('replaceDependency', () => {
   });
   it('informa si el MFE no está registrado', () => {
     expect(replaceDependency(src, '@konnectere/other-web', 'x').found).toBe(false);
+  });
+});
+
+describe('aliasPackage', () => {
+  it('extrae el paquete de un alias npm con scope', () => {
+    expect(aliasPackage('npm:@josepanz/konnectere-crm-web@1.2.3-beta.1')).toBe(
+      '@josepanz/konnectere-crm-web',
+    );
+  });
+  it('devuelve undefined si no tiene forma de alias con scope y versión', () => {
+    for (const spec of [
+      '^1.0.0',
+      'npm:sin-scope@1.0.0',
+      'npm:@scope/nombre',
+      'npm:@/x@1',
+      undefined,
+    ]) {
+      expect(aliasPackage(spec)).toBeUndefined();
+    }
   });
 });

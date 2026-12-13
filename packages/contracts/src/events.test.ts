@@ -14,6 +14,21 @@ describe('event bus', () => {
   });
 });
 
+describe('event bus desestructurado', () => {
+  it('on, off y emit funcionan sin `this`', () => {
+    const { on, off, emit } = createEventBus();
+    const handler = vi.fn();
+    const unsubscribe = on('navigate', handler);
+    emit('navigate', { to: '/x' });
+    expect(() => unsubscribe()).not.toThrow();
+    emit('navigate', { to: '/y' });
+    on('navigate', handler);
+    off('navigate', handler);
+    emit('navigate', { to: '/z' });
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('eventos de notificaciones', () => {
   it('tipa unread-count y received', () => {
     const bus = createEventBus();

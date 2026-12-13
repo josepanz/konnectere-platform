@@ -64,7 +64,11 @@ export class JwtSessionStore extends SessionStore {
     const first = jwt.keys[0];
     this.activeKid = jwt.activeKid ?? (first as JwtSessionKey).kid;
     if (!this.keys.has(this.activeKid)) throw new Error(`activeKid desconocido: ${this.activeKid}`);
-    this.maxBytes = jwt.maxBytes ?? DEFAULT_JWT_MAX_BYTES;
+    const maxBytes = jwt.maxBytes ?? DEFAULT_JWT_MAX_BYTES;
+    if (!Number.isInteger(maxBytes) || maxBytes <= 0) {
+      throw new Error(`jwt.maxBytes inválido: ${String(maxBytes)} (usar un entero positivo)`);
+    }
+    this.maxBytes = maxBytes;
   }
 
   async get(token: string, now: number = Date.now()): Promise<StoredSession | null> {

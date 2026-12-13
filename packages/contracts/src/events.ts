@@ -25,16 +25,18 @@ export interface EventBus {
 
 export function createEventBus(): EventBus {
   const handlers = new Map<keyof KonnectereEvents, Set<(payload: never) => void>>();
+  // Sin `this`: `on`/`off`/`emit` funcionan desestructurados (`const { on } = bus`).
+  const off: EventBus['off'] = (event, handler) => {
+    handlers.get(event)?.delete(handler as (payload: never) => void);
+  };
   return {
     on(event, handler) {
       const set = handlers.get(event) ?? new Set();
       set.add(handler as (payload: never) => void);
       handlers.set(event, set);
-      return () => this.off(event, handler);
+      return () => off(event, handler);
     },
-    off(event, handler) {
-      handlers.get(event)?.delete(handler as (payload: never) => void);
-    },
+    off,
     emit(event, payload) {
       for (const handler of [...(handlers.get(event) ?? [])]) {
         (handler as (value: typeof payload) => void)(payload);

@@ -1,6 +1,8 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   applyConditionals,
@@ -426,5 +428,23 @@ describe('endurecimiento de plantillas', () => {
     const text = synced({ kind: 'bff', migrate: false })('.gitlab-ci.yml');
     expect(text).toContain('TARGET_ARGS=""');
     expect(text).not.toContain('--target');
+  });
+});
+
+describe('sync-templates CLI', () => {
+  it('un destino inexistente termina con mensaje y código 1, sin stack trace', () => {
+    const res = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL('./sync-templates.mjs', import.meta.url)),
+        'no-existe-xyz',
+        '--kind',
+        'lib',
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('ERROR: No existe el destino');
+    expect(res.stderr).not.toContain('at ');
   });
 });
