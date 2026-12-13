@@ -1,3 +1,9 @@
+## [1.8.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.7.0...v1.8.0-beta.1) (2026-12-13)
+
+### Features
+
+* **mfe:** modo --refresh para rehacer PRs de bump en conflicto y workflow mfe-refresh ([8dc3d4f](https://github.com/josepanz/konnectere-platform/commit/8dc3d4fea883179c4525894b2d9458b03258d701))
+
 ## [1.7.0](https://github.com/josepanz/konnectere-platform/compare/v1.6.0...v1.7.0) (2026-12-13)
 
 ### Features
