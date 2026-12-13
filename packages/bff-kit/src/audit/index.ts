@@ -9,3 +9,4 @@ export * from './data-audit.interceptor.js';
 export * from './data-audit.relay.js';
 export * from './data-audit.module.js';
 export * from './migration.js';
+export * from './prisma-extension.js';

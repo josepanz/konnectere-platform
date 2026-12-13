@@ -13,9 +13,11 @@ import {
   currentAuditContext,
   runWithAuditContext,
   withAuditContext,
+  runInAuditTransaction,
 } from './context.js';
 import { dataAuditConfigFromEnv } from './config.js';
-import { HttpAuditEventSink, MAX_ATTEMPTS, MAX_QUEUE, NoopAuditEventSink } from './audit-events.js';
+import { AuditEventDispatcher, NoopAuditEventSink, OutboxAuditEventSink } from './audit-events.js';
+import { WRITE_OPERATIONS, auditPrisma, type AuditablePrisma } from './prisma-extension.js';
 import { DataAuditController } from './data-audit.controller.js';
 import {
   DataAuditInterceptor,
@@ -34,7 +36,7 @@ import {
 import { buildAuditMigrationSql, hasAuditBase } from './migration.js';
 import { cleanText, maskIp, shortHash, summarizeUserAgent } from './sanitize.js';
 import { runCli, parseCliArgs, tablesFromFlags } from '../cli.js';
-import type { TransactionalClient } from './types.js';
+import type { RawQueryClient, TransactionalClient } from './types.js';
 
 describe('sanitize', () => {
   it('enmascara IPv4, IPv4-mapeada e IPv6 y descarta lo inválido', () => {
@@ -147,11 +149,11 @@ describe('contexto de auditoría', () => {
         calls.push('set');
         return [];
       }),
-    };
+    } as unknown as RawQueryClient;
     const client = {
       $queryRawUnsafe: vi.fn(),
       $transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
-    } as unknown as TransactionalClient<typeof tx>;
+    } as unknown as TransactionalClient;
     const out = await withAuditContext(client, { actor: 'a' }, async () => {
       calls.push('fn');
       return currentAuditContext()?.actor;
@@ -308,74 +310,169 @@ describe('servicio (helpers)', () => {
   });
 });
 
-describe('sink de eventos', () => {
-  const cfg = (extra: Record<string, string> = {}) =>
-    dataAuditConfigFromEnv({
-      AUDIT_SOURCE_ID: 'crm-bff',
-      AUDIT_EVENTS_ENABLED: 'true',
-      AUDIT_EVENTS_INGEST_URL: 'http://a/e',
-      AUDIT_EVENTS_API_KEY: 'k',
-      ...extra,
-    });
+describe('outbox de eventos (sink)', () => {
   const evt = { code: 'PERMISSION_DENIED', outcome: 'denied' as const, actor: 'user:1' };
+  const fakeClient = (queryImpl = vi.fn().mockResolvedValue([])) =>
+    ({ $queryRawUnsafe: queryImpl, $transaction: vi.fn() }) as unknown as TransactionalClient;
 
-  it('envía el lote con eventId, source y api key', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
-    const sink = new HttpAuditEventSink(cfg(), fetchMock);
-    sink.emit(evt);
-    await sink.flush();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [
-      string,
-      { headers: Record<string, string>; body: string },
-    ];
-    expect(url).toBe('http://a/e');
-    expect(init.headers['x-api-key']).toBe('k');
-    const body = JSON.parse(init.body) as {
-      source: string;
-      events: Array<{ eventId: string; occurredAt: string }>;
-    };
-    expect(body.source).toBe('crm-bff');
-    expect(body.events[0]?.eventId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(sink.pending).toBe(0);
+  it('sin transacción inserta con el cliente (transacción propia) y es idempotente por event_id', async () => {
+    const q = vi.fn().mockResolvedValue([]);
+    await new OutboxAuditEventSink(fakeClient(q)).emit({ ...evt, eventId: 'e-1' });
+    const [sql, id, payload] = q.mock.calls[0] as [string, string, string];
+    expect(sql).toContain('INSERT INTO audit_event_outbox');
+    expect(sql).toContain('ON CONFLICT (event_id) DO NOTHING');
+    expect(id).toBe('e-1');
+    expect(JSON.parse(payload)).toMatchObject({ code: 'PERMISSION_DENIED', eventId: 'e-1' });
   });
-  it('reintenta ante fallos conservando el mismo eventId y no rompe', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('down'))
-      .mockResolvedValue({ ok: true, status: 200 });
-    const sink = new HttpAuditEventSink(cfg(), fetchMock);
-    sink.emit(evt);
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    await sink.flush();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const ids = fetchMock.mock.calls.map(
-      (c) =>
-        (JSON.parse((c[1] as { body: string }).body) as { events: Array<{ eventId: string }> })
-          .events[0]?.eventId,
-    );
-    expect(ids[0]).toBe(ids[1]);
-    expect(sink.pending).toBe(0);
+
+  it('dentro de una transacción auditada inserta en ella con SAVEPOINT', async () => {
+    const own = vi.fn().mockResolvedValue([]);
+    const tx = { $queryRawUnsafe: vi.fn().mockResolvedValue([]) } as unknown as RawQueryClient;
+    await runInAuditTransaction(tx, () => new OutboxAuditEventSink(fakeClient(own)).emit(evt));
+    expect(own).not.toHaveBeenCalled();
+    const sqls = vi.mocked(tx.$queryRawUnsafe).mock.calls.map((c) => c[0]);
+    expect(sqls[0]).toBe('SAVEPOINT knx_audit_outbox');
+    expect(sqls[1]).toContain('INSERT INTO audit_event_outbox');
+    expect(sqls[2]).toBe('RELEASE SAVEPOINT knx_audit_outbox');
   });
-  it('descarta tras MAX_ATTEMPTS y acota la cola', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 500 });
-    const sink = new HttpAuditEventSink(cfg(), fetchMock);
-    sink.emit(evt);
-    for (let i = 0; i < MAX_ATTEMPTS + 2; i += 1) await sink.flush();
-    expect(sink.pending).toBe(0);
-    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(MAX_ATTEMPTS + 1);
-    const blocked = new HttpAuditEventSink(cfg({ AUDIT_EVENTS_INGEST_URL: '' }), fetchMock);
-    for (let i = 0; i < MAX_QUEUE + 5; i += 1) blocked.emit(evt);
-    expect(blocked.pending).toBe(MAX_QUEUE);
+
+  it('un fallo de inserción no se propaga y revierte el savepoint', async () => {
+    const calls: string[] = [];
+    const tx = {
+      $queryRawUnsafe: vi.fn(async (sql: string) => {
+        calls.push(sql);
+        if (sql.startsWith('INSERT')) throw new Error('no existe la tabla');
+        return [];
+      }),
+    } as unknown as RawQueryClient;
+    await expect(
+      runInAuditTransaction(tx, () => new OutboxAuditEventSink(fakeClient()).emit(evt)),
+    ).resolves.toBeUndefined();
+    expect(calls.at(-1)).toBe('ROLLBACK TO SAVEPOINT knx_audit_outbox');
+    const failing = fakeClient(vi.fn().mockRejectedValue(new Error('db caída')));
+    await expect(new OutboxAuditEventSink(failing).emit(evt)).resolves.toBeUndefined();
   });
-  it('el sink Noop no hace nada y el ciclo de vida limpia el timer', async () => {
+
+  it('el sink Noop no hace nada y el despachador sin URL tampoco', async () => {
     expect(new NoopAuditEventSink().emit()).toBeUndefined();
-    const sink = new HttpAuditEventSink(
-      cfg(),
-      vi.fn().mockResolvedValue({ ok: true, status: 200 }),
+    const dispatcher = new AuditEventDispatcher(fakeClient(), dataAuditConfigFromEnv({}));
+    expect(await dispatcher.dispatchOnce()).toEqual({ sent: 0, failed: 0 });
+    dispatcher.onModuleInit();
+    dispatcher.onModuleDestroy();
+  });
+});
+
+describe('auditPrisma (extensión)', () => {
+  interface Call {
+    sql?: string;
+    params?: unknown[];
+    op?: string;
+  }
+  /** Cliente falso con la semántica mínima de `$extends` (hook de operaciones) y de `$transaction`. */
+  function fakePrisma() {
+    const calls: Call[] = [];
+    let hook:
+      | ((p: {
+          operation: string;
+          args: unknown;
+          query: (a: unknown) => PromiseLike<unknown>;
+        }) => Promise<unknown>)
+      | undefined;
+    const raw = (sql: string, ...params: unknown[]) => {
+      calls.push({ sql: sql.slice(0, 20), params });
+      return Promise.resolve([]);
+    };
+    const txClient = { $queryRawUnsafe: raw };
+    const base = {
+      $queryRawUnsafe: raw,
+      $transaction: vi.fn(async (arg: unknown) => {
+        calls.push({ op: Array.isArray(arg) ? 'batch' : 'interactive' });
+        return Array.isArray(arg) ? Promise.all(arg) : (arg as (t: unknown) => unknown)(txClient);
+      }),
+      $extends(ext: { query: { $allModels: { $allOperations: typeof hook } } }) {
+        hook = ext.query.$allModels.$allOperations;
+        const self = this as unknown as Record<string, unknown>;
+        return {
+          ...self,
+          contact: {
+            create: (args: unknown) =>
+              hook!({
+                operation: 'create',
+                args,
+                query: async () => {
+                  calls.push({ op: 'create' });
+                  return { id: 1 };
+                },
+              }),
+            findMany: (args: unknown) =>
+              hook!({
+                operation: 'findMany',
+                args,
+                query: async () => {
+                  calls.push({ op: 'findMany' });
+                  return [];
+                },
+              }),
+          },
+        };
+      },
+    };
+    return { base: base as unknown as AuditablePrisma, calls, txClient };
+  }
+  type Ext = {
+    contact: { create(a: unknown): Promise<unknown>; findMany(a: unknown): Promise<unknown> };
+    $transaction(a: unknown): Promise<unknown>;
+  };
+
+  it('una escritura con contexto abre una transacción por lote con set_config primero', async () => {
+    const { base, calls } = fakePrisma();
+    const prisma = auditPrisma(base) as unknown as Ext;
+    const out = await runWithAuditContext({ actor: 'user:5', reason: 'r' }, () =>
+      prisma.contact.create({}),
     );
-    sink.onModuleInit();
-    await sink.onModuleDestroy();
+    expect(out).toEqual({ id: 1 });
+    expect(calls.map((c) => c.op ?? 'set')).toEqual(['set', 'create', 'batch']);
+    expect(calls[0]?.params?.slice(0, 2)).toEqual(['user:5', 'r']);
+  });
+
+  it('lecturas y escrituras sin contexto pasan directo', async () => {
+    const { base, calls } = fakePrisma();
+    const prisma = auditPrisma(base) as unknown as Ext;
+    await runWithAuditContext({ actor: 'u' }, () => prisma.contact.findMany({}));
+    await prisma.contact.create({});
+    expect(calls.map((c) => c.op)).toEqual(['findMany', 'create']);
+  });
+
+  it('$transaction interactivo fija el contexto una vez y las operaciones internas no anidan', async () => {
+    const { base, calls } = fakePrisma();
+    const prisma = auditPrisma(base) as unknown as Ext;
+    await runWithAuditContext({ actor: 'user:9' }, () =>
+      prisma.$transaction(async () => {
+        await prisma.contact.create({});
+        await prisma.contact.create({});
+      }),
+    );
+    expect(calls.map((c) => c.op ?? 'set')).toEqual(['interactive', 'set', 'create', 'create']);
+  });
+
+  it('$transaction por lote antepone el set_config y descarta su resultado', async () => {
+    const { base, calls } = fakePrisma();
+    const prisma = auditPrisma(base) as unknown as Ext;
+    const out = await runWithAuditContext({ actor: 'user:9' }, () =>
+      prisma.$transaction([Promise.resolve('a'), Promise.resolve('b')]),
+    );
+    expect(out).toEqual(['a', 'b']);
+    expect(calls.map((c) => c.op ?? 'set')).toEqual(['set', 'batch']);
+  });
+
+  it('$transaction sin contexto no agrega nada', async () => {
+    const { base, calls } = fakePrisma();
+    const prisma = auditPrisma(base) as unknown as Ext;
+    await prisma.$transaction(async () => 1);
+    await prisma.$transaction([Promise.resolve(1)]);
+    expect(calls.map((c) => c.op)).toEqual(['interactive', 'batch']);
+    expect(WRITE_OPERATIONS.has('upsert')).toBe(true);
+    expect(WRITE_OPERATIONS.has('findMany')).toBe(false);
   });
 });
 
@@ -390,7 +487,7 @@ describe('PERMISSION_DENIED desde PermissionsGuard', () => {
         /* h */
       }
     }
-    RequirePermissions(...perms)(
+    RequirePermissions(...(perms as never[]))(
       C.prototype,
       'handler',
       Object.getOwnPropertyDescriptor(C.prototype, 'handler') as never,
@@ -481,7 +578,7 @@ describe('DataAuditModule', () => {
         AUDIT_EVENTS_INGEST_URL: 'http://a/e',
       }),
     });
-    expect((full.providers ?? []).length).toBe((plain.providers ?? []).length + 1);
+    expect((full.providers ?? []).length).toBe((plain.providers ?? []).length + 1 + 1);
     expect(
       DataAuditModule.forRoot({
         client,
