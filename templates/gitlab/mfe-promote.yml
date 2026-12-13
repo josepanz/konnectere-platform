@@ -1,0 +1,35 @@
+# Plantilla Konnectere (GitLab, SOLO el shell; sync-templates --shell la copia a .gitlab/ci/mfe-promote.yml).
+# Equivalente de workflows/mfe-promote.yml y de la guarda de canal (ADR 0015).
+# - mfe-channel-guard: en MRs hacia qa o master falla si cambia un @konnectere/*-web a una versión de otro canal.
+# - mfe-promote: manual ("Run pipeline", variable PROMOTION): corta prom/<origen>-to-<destino>, conserva package.json,
+#   pnpm-lock.yaml y CHANGELOG.md del destino y abre el MR por push options. Variable de CI: MFE_BUMP_TOKEN (api + write_repository).
+mfe-channel-guard:
+  stage: lint
+  image: node:24-alpine
+  before_script:
+    - apk add --no-cache git
+  script:
+    - git fetch --quiet origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - node scripts/mfe/channel-guard.mjs --base "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME =~ /^(qa|master)$/'
+
+mfe-promote:
+  stage: build
+  image: node:24-alpine
+  interruptible: false
+  resource_group: mfe-promote
+  variables:
+    PROMOTION:
+      value: develop-to-qa
+      options: [develop-to-qa, qa-to-master, master-to-qa, qa-to-develop]
+      description: Promoción (origen a destino)
+  before_script:
+    - apk add --no-cache git
+    - git config user.name konnectere-bot
+    - git config user.email konnectere-bot@users.noreply.invalid
+  script:
+    - node scripts/mfe/promote.mjs --from "${PROMOTION%%-to-*}" --to "${PROMOTION##*-to-}" --provider gitlab
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $MFE_BUMP_TOKEN'
+      when: manual

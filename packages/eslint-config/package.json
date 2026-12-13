@@ -1,6 +1,6 @@
 {
   "name": "@josepanz/konnectere-eslint-config",
-  "version": "1.9.0",
+  "version": "1.10.0-next.1",
   "description": "ESLint flat config compartida de Konnectere (presets base, react, nest)",
   "license": "MIT",
   "type": "module",

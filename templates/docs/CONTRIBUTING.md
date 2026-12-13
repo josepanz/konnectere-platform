@@ -87,6 +87,6 @@ y `pnpm mfe:sync-channel`.
 
 `develop`, `qa` y `master` difieren a propósito en `package.json`, `pnpm-lock.yaml` y `CHANGELOG.md`. No abras PR de promoción a
 mano: corré el workflow `MFE promote` (develop-to-qa, qa-to-master y back-merge), que conserva esos tres archivos del destino.
-El check `MFE channel guard` falla si un PR a `qa` o `master` mete un MFE de otro canal.
+La guarda de canal (paso de `verify`) falla si un PR a `qa` o `master` mete un MFE de otro canal.
 
 <!-- konnectere:end -->

@@ -3,7 +3,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { PRESERVED, planPromotion, promote } from './promote.mjs';
+import {
+  PRESERVED,
+  gitlabPushOptions,
+  gitlabRemoteUrl,
+  planPromotion,
+  promote,
+  pushArgs,
+} from './promote.mjs';
 
 const work = mkdtempSync(join(tmpdir(), 'promote-'));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -96,5 +103,49 @@ describe('promote', () => {
     git(clone, 'commit', '--quiet', '-am', 'qa toca app');
     git(clone, 'push', '--quiet', 'origin', 'qa');
     expect(() => promote({ cwd: clone, from: 'develop', to: 'qa' })).toThrow(/conflictos/);
+  });
+});
+
+describe('proveedor GitLab', () => {
+  const plan = planPromotion('develop', 'qa');
+
+  it('arma las push options del MR hacia el destino', () => {
+    const opts = gitlabPushOptions(plan, 'qa');
+    expect(opts).toContain('merge_request.create');
+    expect(opts).toContain('merge_request.target=qa');
+    expect(opts.some((o) => o.startsWith('merge_request.title=chore: promoción'))).toBe(true);
+  });
+
+  it('pushArgs agrega las push options sólo en GitLab', () => {
+    expect(pushArgs({ plan, to: 'qa' })).toEqual([
+      'push',
+      '--quiet',
+      '--force-with-lease',
+      '-u',
+      'origin',
+      'prom/develop-to-qa',
+    ]);
+    const gl = pushArgs({ provider: 'gitlab', plan, to: 'qa' });
+    expect(gl).toContain('merge_request.create');
+    expect(gl.at(-1)).toBe('prom/develop-to-qa');
+  });
+
+  it('gitlabRemoteUrl exige token, host y proyecto', () => {
+    const env = {
+      MFE_BUMP_TOKEN: 't',
+      CI_SERVER_HOST: 'gitlab.example.com',
+      CI_PROJECT_PATH: 'g/shell',
+    };
+    expect(gitlabRemoteUrl(env)).toBe('https://oauth2:t@gitlab.example.com/g/shell.git');
+    expect(() => gitlabRemoteUrl({ ...env, MFE_BUMP_TOKEN: '' })).toThrow(/MFE_BUMP_TOKEN/);
+  });
+
+  it('promote con provider gitlab pushea con push options (git acepta -o con push options del servidor)', () => {
+    const clone = fixture();
+    git(clone, 'config', '--local', 'receive.advertisePushOptions', 'true');
+    git(clone.replace('-clone', '.git'), 'config', 'receive.advertisePushOptions', 'true');
+    const result = promote({ cwd: clone, from: 'develop', to: 'qa', provider: 'gitlab' });
+    expect(result.changed).toBe(true);
+    expect(git(clone, 'ls-remote', '--heads', 'origin', 'prom/develop-to-qa')).not.toBe('');
   });
 });

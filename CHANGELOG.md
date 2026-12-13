@@ -1,3 +1,15 @@
+## [1.10.0-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.9.0...v1.10.0-next.1) (2026-12-13)
+
+### Features
+
+* **mfe:** guarda de canal dentro de verify y variante GitLab de promoción ([8d91a1c](https://github.com/josepanz/konnectere-platform/commit/8d91a1c928b5baf282555eb0327a0ba837c10818))
+
+## [1.10.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.9.0...v1.10.0-beta.1) (2026-12-13)
+
+### Features
+
+* **mfe:** guarda de canal dentro de verify y variante GitLab de promoción ([8d91a1c](https://github.com/josepanz/konnectere-platform/commit/8d91a1c928b5baf282555eb0327a0ba837c10818))
+
 ## [1.9.0](https://github.com/josepanz/konnectere-platform/compare/v1.8.0...v1.9.0) (2026-12-13)
 
 ### Features
