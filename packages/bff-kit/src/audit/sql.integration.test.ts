@@ -8,6 +8,7 @@ const d = PG_URL ? describe : describe.skip;
 
 interface LogRow {
   seq: string;
+  record_id: string;
   operation: string;
   aud_version: number;
   changed_columns: string[];
@@ -121,13 +122,15 @@ d('data-audit SQL (PostgreSQL real)', () => {
     expect(sig?.s).toBe(rows[2]?.change_signature);
   });
 
-  it('la cadena global enlaza cada fila con el hash de la anterior', async () => {
+  it('la cadena de hashes es por registro: cada fila enlaza con la anterior del mismo registro', async () => {
     await db.query(`INSERT INTO contact(name) VALUES ('A'), ('B')`);
     await db.query(`UPDATE contact SET name = 'Z' WHERE id = 1`);
     const rows = await log();
-    expect(rows[0]?.prev_row_hash).toBe('0'.repeat(64));
-    expect(rows[1]?.prev_row_hash).toBe(rows[0]?.row_hash);
-    expect(rows[2]?.prev_row_hash).toBe(rows[1]?.row_hash);
+    const rec1 = rows.filter((r) => r.record_id === '1');
+    const rec2 = rows.filter((r) => r.record_id === '2');
+    expect(rec1[0]?.prev_row_hash).toBe('0'.repeat(64));
+    expect(rec1[1]?.prev_row_hash).toBe(rec1[0]?.row_hash);
+    expect(rec2[0]?.prev_row_hash).toBe('0'.repeat(64));
   });
 
   it('un update sin cambios reales no versiona ni escribe log', async () => {
@@ -212,18 +215,21 @@ d('data-audit SQL (PostgreSQL real)', () => {
     expect(await log()).toHaveLength(1);
   });
 
-  it('la purga por retención es la única excepción y la cadena sigue verificando', async () => {
+  it('la purga por retención es la única excepción, conserva la última versión y la cadena sigue verificando', async () => {
     await db.query(`INSERT INTO contact(name) VALUES ('A'), ('B')`);
     await db.query(`UPDATE contact SET name = 'Z' WHERE id = 1`);
-    await db.query(`UPDATE data_audit_log SET "at" = "at"`).catch(() => undefined);
+    await db.query(`DELETE FROM contact WHERE id = 2`);
     const [n] = await db.query<{ n: string }>(
       `SELECT fn_knx_data_audit_purge(now() + interval '1 hour') AS n`,
     );
+    // Se purgan la alta de 1 y las filas del registro 2 (alta y baja); queda la última versión del registro vivo.
     expect(Number(n?.n)).toBe(3);
-    expect(await log()).toHaveLength(0);
-    // No queda abierta: un DELETE común sigue bloqueado.
-    await db.query(`UPDATE contact SET name = 'Y' WHERE id = 1`);
+    expect((await log()).map((r) => [r.operation, r.aud_version])).toEqual([['U', 2]]);
+    expect(await verify()).toEqual({ ok: true, checked: 1 });
+    // No queda abierta: un DELETE común sigue bloqueado y las nuevas versiones encadenan con la conservada.
     await expect(db.query('DELETE FROM data_audit_log')).rejects.toMatchObject({ code: '23001' });
+    await db.query(`UPDATE contact SET name = 'Y' WHERE id = 1`);
+    expect(await verify()).toEqual({ ok: true, checked: 2 });
   });
 
   it('verify: integridad correcta', async () => {
@@ -382,18 +388,126 @@ d('data-audit SQL (PostgreSQL real)', () => {
     await expect(db.query('SELECT fn_knx_data_audit_sync()')).rejects.toThrow(/no_existe/);
   });
 
-  it('escrituras concurrentes mantienen la cadena global verificable', async () => {
+  it('escrituras paralelas en registros distintos no se serializan', async () => {
+    const holder = await db.pool.connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query(`SELECT set_config('knx.actor', 'user:lento', true)`);
+      await holder.query(`INSERT INTO contact(name) VALUES ('lenta')`);
+      // La transacción lenta sigue abierta: con un lock global esta escritura quedaría esperando.
+      const started = Date.now();
+      await withAuditContext(db, { actor: 'user:rapido' }, (tx) =>
+        tx.$queryRawUnsafe(`INSERT INTO contact(name) VALUES ('rapida')`),
+      );
+      expect(Date.now() - started).toBeLessThan(2000);
+      expect(await log()).toHaveLength(1);
+      await holder.query('COMMIT');
+    } finally {
+      holder.release();
+    }
+    const rows = await log();
+    expect(rows.map((r) => r.actor).sort()).toEqual(['user:lento', 'user:rapido']);
+    // seq no sigue el orden de commit, y aun así cada cadena por registro verifica.
+    expect(await verify()).toEqual({ ok: true, checked: 2 });
+  });
+
+  it('escrituras al mismo registro se serializan y la cadena queda íntegra', async () => {
+    await db.query(`INSERT INTO contact(name) VALUES ('base')`);
     await Promise.all(
-      Array.from({ length: 12 }, (_, i) =>
+      Array.from({ length: 10 }, (_, i) =>
+        withAuditContext(db, { actor: `user:${i}` }, (tx) =>
+          tx.$queryRawUnsafe(`UPDATE contact SET name = 'v${i}' WHERE id = 1`),
+        ),
+      ),
+    );
+    const rows = await log();
+    expect(rows).toHaveLength(11);
+    expect(rows.map((r) => r.aud_version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    rows.slice(1).forEach((r, i) => expect(r.prev_row_hash).toBe(rows[i]?.row_hash));
+    expect(await verify('contact', '1')).toEqual({ ok: true, checked: 11 });
+  });
+
+  it('muchas escrituras paralelas a registros distintos verifican', async () => {
+    await Promise.all(
+      Array.from({ length: 16 }, (_, i) =>
         withAuditContext(db, { actor: `user:${i}` }, (tx) =>
           tx.$queryRawUnsafe(`INSERT INTO contact(name) VALUES ('c${i}')`),
         ),
       ),
     );
-    const rows = await log();
-    expect(rows).toHaveLength(12);
-    rows.slice(1).forEach((r, i) => expect(r.prev_row_hash).toBe(rows[i]?.row_hash));
-    expect(await verify()).toEqual({ ok: true, checked: 12 });
+    expect(await log()).toHaveLength(16);
+    expect(await verify()).toEqual({ ok: true, checked: 16 });
+  });
+
+  it('guarda knx.source y el id de la transacción en cada fila', async () => {
+    await withAuditContext(db, { actor: 'user:1', source: 'job' }, (tx) =>
+      tx.$queryRawUnsafe(`INSERT INTO contact(name) VALUES ('A')`),
+    );
+    await db.query(`INSERT INTO contact(name) VALUES ('B')`);
+    const rows = await db.query<{ source: string | null; tx_id: string }>(
+      'SELECT source, tx_id FROM data_audit_log ORDER BY seq',
+    );
+    expect(rows.map((r) => r.source)).toEqual(['job', null]);
+    expect(Number(rows[0]?.tx_id)).toBeGreaterThan(0);
+    expect(rows[0]?.tx_id).not.toBe(rows[1]?.tx_id);
+  });
+
+  describe('anclas globales', () => {
+    const anchor = async (): Promise<Record<string, unknown> | null> =>
+      (
+        await db.query<{ a: Record<string, unknown> | null }>(
+          'SELECT fn_knx_data_audit_anchor() AS a',
+        )
+      )[0]!.a;
+
+    it('crean un ancla encadenada, no repiten filas y verify las valida', async () => {
+      await db.query(`INSERT INTO contact(name) VALUES ('A'), ('B')`);
+      const first = await anchor();
+      expect(first).toMatchObject({ rows: 2 });
+      expect(await anchor()).toBeNull();
+      await db.query(`UPDATE contact SET name = 'Z' WHERE id = 1`);
+      const second = await anchor();
+      expect(second).toMatchObject({ rows: 1 });
+      const anchors = await db.query<{ prev_digest: string; digest: string }>(
+        'SELECT * FROM data_audit_anchor ORDER BY id',
+      );
+      expect(anchors[0]?.prev_digest).toBe('0'.repeat(64));
+      expect(anchors[1]?.prev_digest).toBe(anchors[0]?.digest);
+      expect(await verify()).toEqual({ ok: true, checked: 3 });
+    });
+
+    it('no incluyen filas de transacciones aún abiertas', async () => {
+      const holder = await db.pool.connect();
+      await holder.query('BEGIN');
+      await holder.query(`INSERT INTO contact(name) VALUES ('abierta')`);
+      await db.query(`INSERT INTO contact(name) VALUES ('cerrada')`);
+      expect(await anchor()).toBeNull();
+      await holder.query('COMMIT');
+      holder.release();
+      expect(await anchor()).toMatchObject({ rows: 2 });
+    });
+
+    it('detectan el borrado de filas del log que las cadenas por registro no ven', async () => {
+      await db.query(`INSERT INTO contact(name) VALUES ('A')`);
+      await db.query(`DELETE FROM contact`);
+      await anchor();
+      expect(await verify()).toMatchObject({ ok: true });
+      await tamper('data_audit_log', `DELETE FROM data_audit_log WHERE operation = 'D'`);
+      expect(await verify()).toMatchObject({ ok: false, failure: 'ANCHOR_MISMATCH' });
+    });
+
+    it('son append-only y la purga elimina las que cubren filas purgadas', async () => {
+      await db.query(`INSERT INTO contact(name) VALUES ('A')`);
+      await db.query(`UPDATE contact SET name = 'B'`);
+      await anchor();
+      await expect(db.query('DELETE FROM data_audit_anchor')).rejects.toMatchObject({
+        code: '23001',
+      });
+      await expect(db.query('TRUNCATE data_audit_anchor')).rejects.toMatchObject({ code: '23001' });
+      await db.query(`SELECT fn_knx_data_audit_purge(now() + interval '1 hour')`);
+      expect(await db.query('SELECT 1 FROM data_audit_anchor')).toHaveLength(0);
+      expect(await verify()).toMatchObject({ ok: true, checked: 1 });
+    });
   });
 
   it('verify exige table y record juntos', async () => {

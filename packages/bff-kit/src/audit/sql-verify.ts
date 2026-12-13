@@ -3,10 +3,11 @@
 export const SQL_VERIFY = String.raw`-- ---------------------------------------------------------------- 5) verificación de integridad
 
 -- Verifica el log y devuelve {ok, checked, brokenAtSeq, failure, table, recordId}.
---   global (p_table y p_record nulos): cadena global de hashes (desde p_from), cadena de firmas de
---     cada registro y coherencia de las filas vivas con su última firma.
+--   global (p_table y p_record nulos): cadena de hashes y de firmas de cada registro (filas con
+--     seq >= p_from), coherencia de las filas vivas con su última firma y cadena de anclas.
 --   por registro (p_table y p_record): hash de cada fila, cadena de firmas y fila viva del registro.
--- La primera fila que sobrevive a una purga actúa de ancla: no se le exige eslabón previo.
+-- La primera fila que sobrevive a una purga (por registro) y el primer ancla actúan de ancla:
+-- no se les exige eslabón previo.
 CREATE OR REPLACE FUNCTION "fn_knx_data_audit_verify"(
   p_table TEXT DEFAULT NULL, p_record TEXT DEFAULT NULL, p_from BIGINT DEFAULT 0
 ) RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
@@ -18,6 +19,7 @@ DECLARE
   b_record  TEXT;
   b_failure TEXT;
   v_live    RECORD;
+  v_anchor  BIGINT;
   v_t       RECORD;
 BEGIN
   IF (p_table IS NULL) <> (p_record IS NULL) THEN
@@ -29,7 +31,7 @@ BEGIN
 
   WITH scoped AS (
     SELECT l.*,
-      lag(l.row_hash) OVER (ORDER BY l.seq) AS exp_prev_hash,
+      lag(l.row_hash) OVER (PARTITION BY l.table_name, l.record_id ORDER BY l.seq) AS exp_prev_hash,
       lag(l.change_signature) OVER (PARTITION BY l.table_name, l.record_id ORDER BY l.seq) AS exp_prev_sig,
       lag(l.aud_version) OVER (PARTITION BY l.table_name, l.record_id ORDER BY l.seq) AS exp_prev_ver
     FROM "data_audit_log" l
@@ -38,9 +40,9 @@ BEGIN
     SELECT s.seq, s.table_name, s.record_id,
       CASE
         WHEN s.row_hash <> fn_knx_data_audit_row_hash(s.prev_row_hash, s.seq, s.table_name, s.record_id,
-               s.operation, s.change_signature, s.old_data, s.new_data, s.actor, s.reason, s.trace_id, s.at)
+               s.operation, s.change_signature, s.old_data, s.new_data, s.actor, s.reason, s.trace_id, s.source, s.at)
           THEN 'ROW_HASH_MISMATCH'
-        WHEN v_global AND s.exp_prev_hash IS NOT NULL AND s.prev_row_hash <> s.exp_prev_hash
+        WHEN s.exp_prev_hash IS NOT NULL AND s.prev_row_hash <> s.exp_prev_hash
           THEN 'PREV_HASH_MISMATCH'
         WHEN s.change_signature IS DISTINCT FROM fn_knx_data_audit_signature(
                s.prev_signature, s.record_id, s.checksum, s.aud_version)
@@ -80,11 +82,57 @@ BEGIN
     END IF;
   END LOOP;
 
+  -- Anclas globales: cada digest debe coincidir con el recálculo de su tramo y encadenar con el anterior.
+  IF v_global AND b_failure IS NULL THEN
+    SELECT a.id INTO v_anchor FROM (
+      SELECT x.id, x.digest, x.prev_digest, x.rows,
+        lag(x.digest) OVER (ORDER BY x.id) AS exp_prev,
+        (SELECT encode(sha256(convert_to('KDA-ANCHOR1|' || x.prev_digest || '|' || x.to_tx::text || '|' || count(*)::text
+            || '|' || coalesce(string_agg(l.row_hash, '|' ORDER BY l.tx_id, l.seq), ''), 'UTF8')), 'hex')
+           FROM "data_audit_log" l WHERE l.tx_id > x.from_tx AND l.tx_id <= x.to_tx) AS recomputed
+      FROM "data_audit_anchor" x) a
+     WHERE a.recomputed IS DISTINCT FROM a.digest OR (a.exp_prev IS NOT NULL AND a.prev_digest <> a.exp_prev)
+     ORDER BY a.id LIMIT 1;
+    IF v_anchor IS NOT NULL THEN
+      RETURN jsonb_build_object('ok', false, 'checked', v_checked, 'failure', 'ANCHOR_MISMATCH', 'anchorId', v_anchor);
+    END IF;
+  END IF;
+
   IF b_failure IS NULL THEN
     RETURN jsonb_build_object('ok', true, 'checked', v_checked);
   END IF;
   RETURN jsonb_build_object('ok', false, 'checked', v_checked, 'brokenAtSeq', b_seq,
     'failure', b_failure, 'table', b_table, 'recordId', b_record);
+END;
+$$;
+
+-- Ancla global: resume en un digest encadenado las filas del log de las transacciones ya cerradas
+-- desde el último ancla. Pensado para un job periódico (no corre en cada escritura). Devuelve el
+-- ancla creada o NULL si no hay filas nuevas.
+CREATE OR REPLACE FUNCTION "fn_knx_data_audit_anchor"() RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+  v_last   RECORD;
+  v_from   BIGINT;
+  v_to     BIGINT;
+  v_n      BIGINT;
+  v_agg    TEXT;
+  v_prev   TEXT;
+  v_digest TEXT;
+  v_xmin   BIGINT := pg_snapshot_xmin(pg_current_snapshot())::TEXT::BIGINT;
+  v_id     BIGINT;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('knx.data_audit_anchor', 0));
+  SELECT a.to_tx, a.digest INTO v_last FROM "data_audit_anchor" a ORDER BY a.id DESC LIMIT 1;
+  v_from := coalesce(v_last.to_tx, 0);
+  v_prev := coalesce(v_last.digest, repeat('0', 64));
+  SELECT count(*), max(l.tx_id), coalesce(string_agg(l.row_hash, '|' ORDER BY l.tx_id, l.seq), '')
+    INTO v_n, v_to, v_agg
+    FROM "data_audit_log" l WHERE l.tx_id > v_from AND l.tx_id < v_xmin;
+  IF v_n = 0 THEN RETURN NULL; END IF;
+  v_digest := encode(sha256(convert_to('KDA-ANCHOR1|' || v_prev || '|' || v_to::text || '|' || v_n::text || '|' || v_agg, 'UTF8')), 'hex');
+  INSERT INTO "data_audit_anchor" ("from_tx", "to_tx", "rows", "prev_digest", "digest")
+    VALUES (v_from, v_to, v_n, v_prev, v_digest) RETURNING "id" INTO v_id;
+  RETURN jsonb_build_object('id', v_id, 'fromTx', v_from, 'toTx', v_to, 'rows', v_n, 'digest', v_digest);
 END;
 $$;
 

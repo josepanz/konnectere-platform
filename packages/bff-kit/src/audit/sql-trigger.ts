@@ -25,6 +25,7 @@ DECLARE
   v_old_data  JSONB;
   v_new_data  JSONB;
   v_trace     TEXT := nullif(current_setting('knx.trace_id', true), '');
+  v_source    TEXT := nullif(current_setting('knx.source', true), '');
   v_now       TIMESTAMPTZ := date_trunc('milliseconds', clock_timestamp());
 BEGIN
   SELECT t.pk_columns, t.volatile_columns INTO v_cfg FROM "data_audit_table" t WHERE t.table_name = TG_TABLE_NAME;
@@ -87,24 +88,27 @@ BEGIN
       ELSE fn_knx_data_audit_redact(TG_TABLE_NAME, v_new - c_control) END;
   END IF;
 
-  -- Cadena global del log: el lock se mantiene hasta el commit, así el orden de seq es el de commit.
-  PERFORM pg_advisory_xact_lock(hashtext('knx.data_audit_log'));
-  SELECT l.row_hash INTO v_prev_hash FROM "data_audit_log" l ORDER BY l.seq DESC LIMIT 1;
+  -- Cadena por registro: lock solo de este registro hasta el commit (los registros distintos no se
+  -- serializan). UPDATE/DELETE ya tienen la fila bloqueada; el lock cubre el INSERT y el
+  -- DELETE + INSERT de una misma clave. seq sale de la secuencia y no sigue el orden de commit.
+  PERFORM pg_advisory_xact_lock(hashtextextended('knx.data_audit:' || TG_TABLE_NAME || ':' || v_record, 0));
+  SELECT l.row_hash INTO v_prev_hash FROM "data_audit_log" l
+   WHERE l.table_name = TG_TABLE_NAME AND l.record_id = v_record ORDER BY l.seq DESC LIMIT 1;
   v_prev_hash := coalesce(v_prev_hash, repeat('0', 64));
   v_seq := nextval('data_audit_log_seq_seq');
 
   INSERT INTO "data_audit_log" (
     "seq", "table_name", "record_id", "operation", "aud_version", "changed_columns", "old_data", "new_data",
     "checksum", "prev_signature", "change_signature", "actor", "reason", "trace_id", "ip", "user_agent",
-    "at", "prev_row_hash", "row_hash")
+    "source", "at", "prev_row_hash", "row_hash")
   VALUES (
     v_seq, TG_TABLE_NAME, v_record, substr(TG_OP, 1, 1), v_version, v_changed, v_old_data, v_new_data,
     v_checksum, v_prev_sig, v_sig, v_actor, v_reason, v_trace,
     nullif(current_setting('knx.ip', true), ''),
     nullif(current_setting('knx.user_agent', true), ''),
-    v_now, v_prev_hash,
+    v_source, v_now, v_prev_hash,
     fn_knx_data_audit_row_hash(v_prev_hash, v_seq, TG_TABLE_NAME, v_record, substr(TG_OP, 1, 1),
-      v_sig, v_old_data, v_new_data, v_actor, v_reason, v_trace, v_now));
+      v_sig, v_old_data, v_new_data, v_actor, v_reason, v_trace, v_source, v_now));
 
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
