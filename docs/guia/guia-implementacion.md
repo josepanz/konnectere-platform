@@ -1290,6 +1290,8 @@ Pasos: (1) en guardian registrar un cliente OAuth con `authorization_code` y com
 - El outbox de eventos y el relay avanzan solo con transacciones cerradas: una transacción muy larga en cualquier base del clúster retrasa la entrega (no la pierde).
 - Las escrituras al mismo registro se serializan por un lock de ese registro; las de registros distintos no.
 - El verify global recorre todas las tablas auditadas: en tablas grandes conviene usarlo fuera de hora pico o por registro.
+- crm-bff usa su propio `CsrfGuardExceptInternal` para eximir las rutas `/internal/*` del CSRF. Desde bff-kit 1.12 el camino recomendado es `@ServiceToService()` (exime solo con `X-Api-Key` y sin cookie de sesión) sobre un `CsrfGuard` global estándar.
+- `sync-templates --kind bff` agrega `integration.yml` solo si el `package.json` del repo tiene el script `test:integration`; si no, lo omite con un aviso.
 
 ---
 

@@ -223,14 +223,47 @@ describe('CONTRIBUTING condicional', () => {
 describe('integration.yml (solo bff)', () => {
   const read = (target, rel) => readFileSync(join(target, rel), 'utf8');
 
-  it('bff lo recibe; lib y web no', () => {
+  const withScript = () => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    writeFileSync(
+      join(target, 'package.json'),
+      JSON.stringify({ scripts: { 'test:integration': 'vitest run' } }),
+    );
+    return target;
+  };
+
+  it('sin el script test:integration lo omite con aviso (no es un error)', () => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    writeFileSync(join(target, 'package.json'), JSON.stringify({ scripts: { test: 'vitest' } }));
+    const result = sync({ target, kind: 'bff', name: 'konnectere-crm-bff' });
+    expect(result.written).not.toContain('.github/workflows/integration.yml');
+    expect(result.skipped).toEqual([
+      expect.objectContaining({
+        file: '.github/workflows/integration.yml',
+        reason: 'integration.yml omitido: falta el script test:integration',
+      }),
+    ]);
+    expect(existsSync(join(target, '.github', 'workflows', 'integration.yml'))).toBe(false);
+    // Sin package.json tampoco se agrega.
+    const bare = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    expect(sync({ target: bare, kind: 'bff', name: 'konnectere-crm-bff' }).skipped).toHaveLength(1);
+  });
+
+  it('con el script lo agrega y no avisa', () => {
+    const target = withScript();
+    const result = sync({ target, kind: 'bff', name: 'konnectere-crm-bff' });
+    expect(result.written).toContain('.github/workflows/integration.yml');
+    expect(result.skipped).toEqual([]);
+  });
+
+  it('bff lo recibe en el plan; lib y web no', () => {
     expect(dests('bff')).toContain('.github/workflows/integration.yml');
     expect(dests('lib')).not.toContain('.github/workflows/integration.yml');
     expect(dests('web')).not.toContain('.github/workflows/integration.yml');
   });
 
   it('Postgres 18, prisma generate, migraciones, tests sin skips y KNX_AUDIT_REQUIRE_PG', () => {
-    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    const target = withScript();
     sync({ target, kind: 'bff', name: 'konnectere-crm-bff' });
     const text = read(target, '.github/workflows/integration.yml');
     expect(text).toContain('postgres:18');
@@ -241,7 +274,7 @@ describe('integration.yml (solo bff)', () => {
   });
 
   it('no pisa uno existente marcado konnectere:keep, y sí uno sin marcar', () => {
-    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    const target = withScript();
     const file = join(target, '.github', 'workflows', 'integration.yml');
     mkdirSync(join(target, '.github', 'workflows'), { recursive: true });
     writeFileSync(file, '# konnectere:keep\nname: propio\n');

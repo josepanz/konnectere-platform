@@ -87,6 +87,8 @@ Sincronización real de un BFF con migraciones detectadas:
 node scripts/sync-templates.mjs ../konnectere-crm-bff --kind bff --name konnectere-crm-bff --module crm
 ```
 
+**`integration.yml` (solo `--kind bff`).** La plantilla (Postgres 18 como service container, `prisma generate`, migraciones y `test:integration` con `KNX_AUDIT_REQUIRE_PG=true`) se agrega únicamente si el `package.json` del destino define el script `test:integration`. Si falta (o no hay `package.json`), se omite sin error y la salida lo avisa: `AVISO: integration.yml omitido: falta el script test:integration`. Así un repo que corre la integración dentro de `verify` (crm-bff) no queda con un workflow roto. Si existe y lleva `konnectere:keep`, se conserva. `sync()` devuelve además `skipped: [{ file, reason }]`.
+
 ---
 
 ## 2. `scripts/mfe/notify.mjs` (subcomando "notify")
