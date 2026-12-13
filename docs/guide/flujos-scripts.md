@@ -84,12 +84,12 @@ flowchart TD
 
 Efecto de cada palabra clave:
 
-| Palabra clave | Efecto | Fuente |
-| --- | --- | --- |
-| `[auto-merge]` | Modo `auto-merge`: el shell espera checks y mergea con merge commit. En `latest` pasa a `mr`. | `scripts/mfe/lib.mjs:23-31`, `:45`, `:47-49`; `scripts/mfe/bump.mjs:232-246` |
-| `[mr]` o `[pr]` | Modo `mr`: el shell abre el PR y no mergea. Gana sobre `[auto-merge]`. | `scripts/mfe/lib.mjs:23-31`, `:44` |
-| `[skip]` o `[no-install]` | Anula todo: no hay dispatch. | `scripts/mfe/lib.mjs:42` |
-| Ninguna | No hay dispatch, sale con 0. | `scripts/mfe/lib.mjs:46` |
+| Palabra clave             | Efecto                                                                                        | Fuente                                                                       |
+| ------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `[auto-merge]`            | Modo `auto-merge`: el shell espera checks y mergea con merge commit. En `latest` pasa a `mr`. | `scripts/mfe/lib.mjs:23-31`, `:45`, `:47-49`; `scripts/mfe/bump.mjs:232-246` |
+| `[mr]` o `[pr]`           | Modo `mr`: el shell abre el PR y no mergea. Gana sobre `[auto-merge]`.                        | `scripts/mfe/lib.mjs:23-31`, `:44`                                           |
+| `[skip]` o `[no-install]` | Anula todo: no hay dispatch.                                                                  | `scripts/mfe/lib.mjs:42`                                                     |
+| Ninguna                   | No hay dispatch, sale con 0.                                                                  | `scripts/mfe/lib.mjs:46`                                                     |
 
 Notas:
 
@@ -118,14 +118,14 @@ flowchart LR
 
 Dónde se define cada parte:
 
-| Parte | Definición | Fuente |
-| --- | --- | --- |
-| Rama a canal de dist-tag, root del platform | `master` sin canal (default `latest`), `qa` canal `next`, `develop` canal `beta` | `release.config.cjs:6-10`, `:3` (default `latest`) |
-| Rama a canal, paquetes de librería | Igual | `templates/release/release-lib.config.cjs:5-9`, `:17` |
-| Rama a canal, scripts de MFE | `develop` a `beta`, `qa` a `next`, `master` a `latest` | `scripts/mfe/lib.mjs:4` |
-| Canal a rama del shell | `beta` a `develop`, `next` a `qa`, `latest` a `master` | `scripts/mfe/lib.mjs:6` |
-| Cola de bumps por canal y paquete | Grupo de concurrencia por rama destino y paquete | `templates/github/workflows/mfe-bump.yml:35-37`; GitLab `templates/gitlab/mfe-bump.yml:9` (`resource_group` por canal) |
-| Publicación con dist-tag | `publish-with-retry.mjs <canal>` con `--tag` | `scripts/publish-with-retry.mjs:34-37`, `release.config.cjs:19` |
+| Parte                                       | Definición                                                                       | Fuente                                                                                                                 |
+| ------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Rama a canal de dist-tag, root del platform | `master` sin canal (default `latest`), `qa` canal `next`, `develop` canal `beta` | `release.config.cjs:6-10`, `:3` (default `latest`)                                                                     |
+| Rama a canal, paquetes de librería          | Igual                                                                            | `templates/release/release-lib.config.cjs:5-9`, `:17`                                                                  |
+| Rama a canal, scripts de MFE                | `develop` a `beta`, `qa` a `next`, `master` a `latest`                           | `scripts/mfe/lib.mjs:4`                                                                                                |
+| Canal a rama del shell                      | `beta` a `develop`, `next` a `qa`, `latest` a `master`                           | `scripts/mfe/lib.mjs:6`                                                                                                |
+| Cola de bumps por canal y paquete           | Grupo de concurrencia por rama destino y paquete                                 | `templates/github/workflows/mfe-bump.yml:35-37`; GitLab `templates/gitlab/mfe-bump.yml:9` (`resource_group` por canal) |
+| Publicación con dist-tag                    | `publish-with-retry.mjs <canal>` con `--tag`                                     | `scripts/publish-with-retry.mjs:34-37`, `release.config.cjs:19`                                                        |
 
 Nota de alcance: el mapeo de la sección de Docker de `templates/gitlab/.gitlab-ci.yml:166-172` (`master` a `latest`, `qa` a `next`, otro a `beta`) define **tags de imagen**, no dist-tags de npm. Es el mismo criterio de nombres, aplicado a otro artefacto.
 

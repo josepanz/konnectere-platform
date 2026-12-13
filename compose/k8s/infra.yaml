@@ -22,7 +22,10 @@ spec:
           env:
             - { name: POSTGRES_USER, value: konnectere }
             - { name: POSTGRES_PASSWORD, value: dev-only-postgres-password }
-            - { name: POSTGRES_BFF_DATABASES, value: 'konnectere_auth,konnectere_admin,konnectere_crm,konnectere_content' }
+            - {
+                name: POSTGRES_BFF_DATABASES,
+                value: 'konnectere_auth,konnectere_admin,konnectere_crm,konnectere_content',
+              }
           ports: [{ containerPort: 5432 }]
           readinessProbe:
             exec: { command: [sh, -c, 'pg_isready -U konnectere'] }

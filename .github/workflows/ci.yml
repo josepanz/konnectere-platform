@@ -39,6 +39,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Auditoría de dependencias
         run: pnpm audit --audit-level=high --prod=false
+      - name: Formato
+        run: pnpm format:check
       - name: Lint
         run: pnpm lint
       - name: Typecheck
