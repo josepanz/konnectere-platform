@@ -1,6 +1,8 @@
 # Konnectere Platform
 
 > Guía técnica (referencia, implementación, troubleshooting y diagramas): [docs/guide/README.md](docs/guide/README.md)
+>
+> Guía maestra del ecosistema (visión, de cero a local, BFF y MFE nuevos, CI/CD, k8s, seguridad, glosario): [docs/guia/guia-implementacion.md](docs/guia/guia-implementacion.md) · PDF: `pnpm docs:pdf`
 
 [![CI](https://github.com/josepanz/konnectere-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/josepanz/konnectere-platform/actions/workflows/ci.yml)
 [![Release](https://github.com/josepanz/konnectere-platform/actions/workflows/release.yml/badge.svg)](https://github.com/josepanz/konnectere-platform/actions/workflows/release.yml)
