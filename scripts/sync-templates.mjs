@@ -2,7 +2,7 @@
 // Copia/actualiza las plantillas de Konnectere en un repo destino.
 // Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--migrate] [--dry-run]
 //   --mfe    el repo es un MFE (kind lib|web): agrega mfe-notify.yml y scripts/mfe/notify.mjs (ADR 0011)
-//   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-drift-report.yml, platform-verify.yml y scripts/mfe/*
+//   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-refresh.yml, mfe-drift-report.yml, platform-verify.yml y scripts/mfe/*
 // docs/CONTRIBUTING.md usa bloques `<!-- konnectere:if mfe|shell -->...<!-- konnectere:end -->` según --mfe/--shell.
 // --migrate (o detección automática) activa los bloques `# konnectere:if migrate` de las plantillas y el componente k8s
 // `migrate` (Job de migraciones de Prisma, ADR 0013). Se detecta si el Dockerfile destino tiene el target `migrate`
@@ -10,6 +10,7 @@
 // Los archivos de destino que contengan el marcador `konnectere:keep` NO se sobrescriben.
 // `.agents/rules/architecture.md` es de dominio: sólo se crea si no existe (CREATE_ONLY_FILES).
 // Las entradas con tercer elemento `'create-only'` sólo se crean si no existen (ej. .npmrc, pnpm-workspace.yaml).
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,6 +84,7 @@ const MFE_FILES = [
 ];
 const SHELL_FILES = [
   [`${WF}/mfe-bump.yml`, `${GH_WF}/mfe-bump.yml`],
+  [`${WF}/mfe-refresh.yml`, `${GH_WF}/mfe-refresh.yml`],
   [`${WF}/mfe-drift-report.yml`, `${GH_WF}/mfe-drift-report.yml`],
   [`${WF}/platform-verify.yml`, `${GH_WF}/platform-verify.yml`],
   ['gitlab/mfe-bump.yml', '.gitlab/ci/mfe-bump.yml'],
@@ -224,6 +226,22 @@ export function applyConditionals(content, flags) {
   return applyLineConditionals(applyMarkdownConditionals(content, flags), flags);
 }
 
+/** Nombre del repo: del remote `origin` si existe (el clon puede llamarse distinto), si no del directorio. */
+export function inferRepoName(target) {
+  const r = spawnSync('git', ['-C', target, 'remote', 'get-url', 'origin'], { encoding: 'utf8' });
+  if (r.status === 0) {
+    const last =
+      r.stdout
+        .trim()
+        .split(/[/:\\]/)
+        .filter(Boolean)
+        .pop() ?? '';
+    const name = last.endsWith('.git') ? last.slice(0, -4) : last;
+    if (name) return name;
+  }
+  return basename(resolve(target));
+}
+
 /**
  * Id del módulo (`/api/<modulo>/v1`) del repo destino. Orden: `--module` explícito, `ARG MODULE_ID` del Dockerfile
  * ya existente en el destino (si no es el valor de la plantilla), y por último el nombre del repo
@@ -302,7 +320,7 @@ export function sync({
   migrate,
 }) {
   if (!existsSync(target)) throw new Error(`No existe el destino: ${target}`);
-  const repoName = name ?? basename(target);
+  const repoName = name ?? inferRepoName(target);
   const moduleId = resolveModule(target, repoName, module);
   if (kind === 'bff' && !moduleId)
     throw new Error(
@@ -339,11 +357,16 @@ function main() {
     );
     process.exit(2);
   }
-  const { written, kept } = sync({ ...args, target: resolve(args.target) });
-  console.log(
-    `${args.dryRun ? '[dry-run] ' : ''}${written.length} archivo(s) escritos, ${kept.length} conservados (${KEEP_MARKER}).`,
-  );
-  for (const f of kept) console.log(`  conservado: ${f}`);
+  try {
+    const { written, kept } = sync({ ...args, target: resolve(args.target) });
+    console.log(
+      `${args.dryRun ? '[dry-run] ' : ''}${written.length} archivo(s) escritos, ${kept.length} conservados (${KEEP_MARKER}).`,
+    );
+    for (const f of kept) console.log(`  conservado: ${f}`);
+  } catch (error) {
+    console.error(`ERROR: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

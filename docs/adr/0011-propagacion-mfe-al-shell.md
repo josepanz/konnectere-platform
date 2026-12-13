@@ -57,6 +57,18 @@ checks, `gh pr merge` fallaba por conflicto. Ahora `mergeWithRetry` detecta ese 
 el destino vigente, espera los checks del nuevo commit y reintenta (hasta 3 intentos). Si tras el rebase el destino ya
 tiene la versión, termina sin error.
 
+### Refresco de PRs en modo `mr`
+
+`mergeWithRetry` sólo cubre `auto-merge`. Un PR en modo `mr` queda abierto para revisión y, si otro bump mergea al mismo
+destino, queda "not mergeable" (conflicto en `package.json` y lock; pasó en master del shell con dos bumps). El workflow
+`mfe-refresh.yml` (sólo shell; job `mfe-refresh` en GitLab) corre en cada push a `develop`/`qa`/`master` que toque esos
+archivos, o a mano, y ejecuta `node scripts/mfe/bump.mjs --refresh <rama> [--provider gitlab]`: lista los PRs/MRs abiertos
+hacia la rama con head `mfe/*`, detecta los que están en conflicto o atrasados (`mergeable`/`mergeStateStatus` en GitHub,
+reintentando si viene `UNKNOWN`; `has_conflicts`/`detailed_merge_status` en GitLab) y rehace cada rama con `prepareBranch`.
+Paquete y versión salen del título `chore(mfe): <paquete> <versión>` y el canal del destino. Los PRs en `auto-merge` se
+omiten (su run ya reintenta). Concurrencia por rama destino. Lógica pura en `bump.mjs` (`parseBumpTitle`,
+`selectRefreshTargets`, `isStale*`), testeada en `bump.test.mjs`.
+
 ## Por qué no se hace siempre
 
 Cada merge a `develop` produce una `-beta.N`: propagarlas todas generaría un PR por cada merge de cada MFE (ruido, minutos

@@ -1,0 +1,52 @@
+# Plantilla Konnectere (SOLO el shell, sync-templates --shell): rehace los PRs de bump que quedaron en conflicto.
+# Cuando un PR `mfe/<id>-<versión>` (modo mr) queda abierto y otro bump mergea al mismo destino, el primero choca en
+# package.json y pnpm-lock.yaml. Este workflow corre en cada push a una rama larga que toque esos archivos (o a mano)
+# y llama a `bump.mjs --refresh <rama>`, que reconstruye sobre el destino actual cada PR `mfe/*` en conflicto o atrasado.
+# Secret requerido: PACKAGES_TOKEN (scope repo), el mismo que mfe-bump.yml.
+name: MFE refresh
+
+on:
+  push:
+    branches: [develop, qa, master]
+    paths: [package.json, pnpm-lock.yaml]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Rama destino cuyos PRs de bump se refrescan
+        type: choice
+        options: [develop, qa, master]
+        default: develop
+
+# Un refresco por rama destino a la vez; los que llegan esperan (no se cancelan).
+concurrency:
+  group: mfe-refresh-${{ inputs.branch || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+      TARGET_BRANCH: ${{ inputs.branch || github.ref_name }}
+    steps:
+      # La rama por defecto trae los scripts; bump.mjs hace el checkout de cada rama de bump por su cuenta.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.PACKAGES_TOKEN }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@josepanz'
+      - name: Refrescar los PRs de bump en conflicto
+        run: node scripts/mfe/bump.mjs --refresh "$TARGET_BRANCH"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}

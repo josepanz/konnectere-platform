@@ -12,7 +12,7 @@ import { REDIS_CLIENT, SERVICE_AUTH_OPTIONS, SESSION_OPTIONS } from './constants
 import { CsrfGuard } from './csrf.guard.js';
 import { JwtSessionStore, type JwtSessionOptions } from './jwt-session.store.js';
 import { PermissionsGuard } from './permissions.guard.js';
-import { ServiceAuthGuard } from './service-auth.guard.js';
+import { ServiceAuthGuard, parseServiceApiKeys } from './service-auth.guard.js';
 import { SessionGuard } from './session.guard.js';
 import { type RedisLike, RedisSessionStore, SessionStore } from './session.store.js';
 
@@ -40,10 +40,19 @@ export interface SessionModuleOptions {
   serviceKeys?: ReadonlyMap<string, string>;
 }
 
+function parseMaxBytes(raw: string): number {
+  const value = Number(raw);
+  if (raw.trim() === '' || !Number.isInteger(value) || value <= 0) {
+    throw new Error(`SESSION_JWT_MAX_BYTES inválida: ${raw} (usar un entero positivo)`);
+  }
+  return value;
+}
+
 /**
  * Construye las opciones desde variables de entorno:
  * `SESSION_STRATEGY` (redis|jwt), `REDIS_URL`, `SESSION_JWT_KEYS` (`kid:base64,kid2:base64`),
- * `SESSION_JWT_ACTIVE_KID`, `SESSION_JWT_MAX_BYTES`.
+ * `SESSION_JWT_ACTIVE_KID`, `SESSION_JWT_MAX_BYTES` (entero positivo; si no, falla al arrancar) y
+ * `SERVICE_API_KEYS` (`id:sha256hex[,id:sha256hex]`, opcional, para `ServiceAuthGuard`).
  */
 export function sessionOptionsFromEnv(
   env: Record<string, string | undefined> = process.env,
@@ -54,7 +63,7 @@ export function sessionOptionsFromEnv(
   }
   if (strategy === 'redis') {
     if (!env.REDIS_URL) throw new Error('SESSION_STRATEGY=redis requiere REDIS_URL');
-    return { strategy, redisUrl: env.REDIS_URL };
+    return { strategy, redisUrl: env.REDIS_URL, ...serviceKeysFromEnv(env) };
   }
   const keys = (env.SESSION_JWT_KEYS ?? '')
     .split(',')
@@ -71,9 +80,16 @@ export function sessionOptionsFromEnv(
     jwt: {
       keys,
       ...(env.SESSION_JWT_ACTIVE_KID ? { activeKid: env.SESSION_JWT_ACTIVE_KID } : {}),
-      ...(env.SESSION_JWT_MAX_BYTES ? { maxBytes: Number(env.SESSION_JWT_MAX_BYTES) } : {}),
+      ...(env.SESSION_JWT_MAX_BYTES ? { maxBytes: parseMaxBytes(env.SESSION_JWT_MAX_BYTES) } : {}),
     },
+    ...serviceKeysFromEnv(env),
   };
+}
+
+function serviceKeysFromEnv(env: Record<string, string | undefined>): {
+  serviceKeys?: ReadonlyMap<string, string>;
+} {
+  return env.SERVICE_API_KEYS ? { serviceKeys: parseServiceApiKeys(env.SERVICE_API_KEYS) } : {};
 }
 
 const GUARD_PROVIDERS = (options: SessionModuleOptions): Provider[] => [

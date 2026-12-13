@@ -7,7 +7,7 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveRepos } from './lib/repos.mjs';
+import { readRepoArgs } from './lib/repos.mjs';
 
 /** Llamadas `gh api` (argumentos) que se hacen sobre un repo `owner/repo`. */
 export function planFor(fullName) {
@@ -76,17 +76,10 @@ export function secretScanningPlan(fullName, info) {
 }
 
 function main() {
-  const argv = process.argv.slice(2);
-  const dryRun = argv.includes('--dry-run');
-  const all = argv.includes('--all');
-  const repos = resolveRepos(
-    argv.filter((a) => !a.startsWith('--')),
-    all,
+  const { dryRun, repos } = readRepoArgs(
+    process.argv.slice(2),
+    'Uso: enable-security-features.mjs <repo...|--all> [--dry-run]',
   );
-  if (repos.length === 0) {
-    console.error('Uso: enable-security-features.mjs <repo...|--all> [--dry-run]');
-    process.exit(2);
-  }
   let failures = 0;
   for (const repo of repos) {
     console.log(`== ${repo}`);

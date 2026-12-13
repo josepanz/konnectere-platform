@@ -4,7 +4,6 @@ name: CI
 on:
   push:
     branches: [master, qa, develop, 'release/**', 'hotfix/**']
-    paths-ignore: ['**/*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', 'LICENSE', 'CODEOWNERS']
   pull_request:
     branches: [master, qa, develop]
 
@@ -39,6 +38,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Auditoría de dependencias
         run: pnpm audit --audit-level=high --prod=false
+      - name: Formato
+        run: pnpm format:check
       - name: Lint
         run: pnpm lint
       - name: Typecheck

@@ -43,6 +43,12 @@ describe('createFetchHttpClient', () => {
     const { client } = setup(new Response(null, { status: 204 }));
     await expect(client.delete('/contacts/1')).resolves.toBeUndefined();
   });
+  it('2xx con cuerpo no JSON lanza ProblemError y no SyntaxError', async () => {
+    const { client } = setup(new Response('<html>proxy</html>', { status: 200 }));
+    const error = await client.get('/x').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ProblemError);
+    expect((error as ProblemError).status).toBe(502);
+  });
   it('error no 2xx lanza ProblemError', async () => {
     const { client } = setup(
       new Response(JSON.stringify({ title: 'Prohibido', status: 403 }), { status: 403 }),

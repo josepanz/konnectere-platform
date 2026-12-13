@@ -1,5 +1,9 @@
 # Konnectere Platform
 
+> Guía técnica (referencia, implementación, troubleshooting y diagramas): [docs/guide/README.md](docs/guide/README.md)
+>
+> Guía maestra del ecosistema (visión, de cero a local, BFF y MFE nuevos, CI/CD, k8s, seguridad, glosario): [docs/guia/guia-implementacion.md](docs/guia/guia-implementacion.md) · PDF: `pnpm docs:pdf`
+
 [![CI](https://github.com/josepanz/konnectere-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/josepanz/konnectere-platform/actions/workflows/ci.yml)
 [![Release](https://github.com/josepanz/konnectere-platform/actions/workflows/release.yml/badge.svg)](https://github.com/josepanz/konnectere-platform/actions/workflows/release.yml)
 ![node](https://img.shields.io/badge/node-%3E%3D24-339933)
@@ -211,7 +215,7 @@ comenta (o actualiza) una tabla con la diferencia contra la última corrida verd
 ## Minutos de GitHub Actions (plan Free, 2000 min/mes)
 
 Las plantillas ya optimizan: `concurrency` con `cancel-in-progress` (excepto release y deploy), cache de pnpm y de Docker
-(`type=gha`), E2E sólo en PRs y en push a `qa`/`master`, `paths-ignore` de docs en push y sin push+PR duplicado en ramas cortas.
+(`type=gha`), E2E sólo en PRs y en push a `qa`/`master`, `verify` siempre reportado (sin `paths-ignore`, los PRs solo-docs no quedan bloqueados) y sin push+PR duplicado en ramas cortas.
 Ver el consumo: `gh api /users/josepanz/settings/billing/actions` (si responde 404 o 410, usar la página web:
 GitHub > Settings > Billing and plans > Usage).
 

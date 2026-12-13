@@ -1,10 +1,13 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   applyConditionals,
   detectMigrate,
+  inferRepoName,
   parseArgs,
   planFor,
   resolveModule,
@@ -44,6 +47,7 @@ describe('planFor', () => {
     expect(dests('web')).not.toContain('.github/workflows/mfe-bump.yml');
     const shell = dests('web', { shell: true });
     expect(shell).toContain('.github/workflows/mfe-bump.yml');
+    expect(shell).toContain('.github/workflows/mfe-refresh.yml');
     expect(shell).toContain('.github/workflows/mfe-drift-report.yml');
     expect(shell).toContain('scripts/mfe/bump.mjs');
     expect(() => planFor('lib', { shell: true })).toThrow(/--shell/);
@@ -61,6 +65,24 @@ describe('planFor', () => {
   });
 });
 
+describe('plantillas de CI', () => {
+  const tpl = (p) =>
+    readFileSync(join(fileURLToPath(new URL('../templates', import.meta.url)), p), 'utf8');
+
+  it.each(['ci-lib', 'ci-web', 'ci-bff'])(
+    '%s: verify corre format:check y no ignora rutas (check requerido)',
+    (name) => {
+      const text = tpl(`github/workflows/${name}.yml`);
+      expect(text).toContain('run: pnpm format:check');
+      expect(tpl('gitlab/.gitlab-ci.yml')).toContain('script: [pnpm format:check, pnpm lint');
+    },
+  );
+
+  it('GitLab: el job lint corre format:check', () => {
+    expect(tpl('gitlab/.gitlab-ci.yml')).toMatch(/script: \[pnpm format:check, pnpm lint/);
+  });
+});
+
 describe('parseArgs', () => {
   it('lee flags y destino', () => {
     expect(parseArgs(['repo', '--kind', 'web', '--shell', '--dry-run'])).toMatchObject({
@@ -70,6 +92,28 @@ describe('parseArgs', () => {
       mfe: false,
       dryRun: true,
     });
+  });
+});
+
+describe('inferRepoName', () => {
+  it('usa el remote origin antes que el nombre del directorio', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'knx-name-')), 'crm-bff');
+    mkdirSync(dir);
+    spawnSync('git', ['init', '-q', dir]);
+    spawnSync('git', [
+      '-C',
+      dir,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/josepanz/konnectere-crm-bff.git',
+    ]);
+    expect(inferRepoName(dir)).toBe('konnectere-crm-bff');
+  });
+  it('sin origin cae al nombre del directorio', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'knx-name-')), 'konnectere-x-web');
+    mkdirSync(dir);
+    expect(inferRepoName(dir)).toBe('konnectere-x-web');
   });
 });
 
@@ -425,5 +469,23 @@ describe('endurecimiento de plantillas', () => {
     const text = synced({ kind: 'bff', migrate: false })('.gitlab-ci.yml');
     expect(text).toContain('TARGET_ARGS=""');
     expect(text).not.toContain('--target');
+  });
+});
+
+describe('sync-templates CLI', () => {
+  it('un destino inexistente termina con mensaje y código 1, sin stack trace', () => {
+    const res = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL('./sync-templates.mjs', import.meta.url)),
+        'no-existe-xyz',
+        '--kind',
+        'lib',
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('ERROR: No existe el destino');
+    expect(res.stderr).not.toContain('at ');
   });
 });
