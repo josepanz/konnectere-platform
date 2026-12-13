@@ -95,14 +95,8 @@ describePg('DataAuditService y DataAuditRelay (PostgreSQL real)', () => {
     expect(history).toMatchObject({ source: 'crm-bff', table: 'contact', recordId: '1' });
     expect(history.versions.map((v) => v.change.audVersion)).toEqual([1, 2]);
     expect(history.versions[1]?.diff).toEqual([
-      { field: 'email', before: 'a@x.com', after: 'b@x.com', change: 'modified', redacted: false },
-      {
-        field: 'secret_key',
-        before: undefined,
-        after: undefined,
-        change: 'modified',
-        redacted: true,
-      },
+      { field: 'email', kind: 'changed', before: 'a@x.com', after: 'b@x.com' },
+      { field: 'secret_key', kind: 'redacted' },
     ]);
   });
 

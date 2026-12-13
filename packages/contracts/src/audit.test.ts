@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { AUDIT_CODE_PATTERN, AUDIT_LOCALES, diffFields, type DataChange } from './audit.js';
+import {
+  AUDIT_CODE_PATTERN,
+  AUDIT_LOCALES,
+  AUDIT_SOURCE_CAPABILITIES,
+  diffFields,
+  type AuditSourceInfo,
+  type DataChange,
+} from './audit.js';
 import { AUDIT_CODES, defineAuditCodes, isAuditCode, resolveAuditCode } from './audit-codes.js';
 
 describe('catálogo de códigos', () => {
@@ -72,34 +79,52 @@ const base: DataChange = {
 };
 
 describe('diffFields', () => {
-  it('modificados, redactados', () => {
+  it('cambiados y redactados (sin before/after)', () => {
     const diff = diffFields({
       changedColumns: ['name', 'password_hash'],
       oldData: { id: 1, name: 'a' },
       newData: { id: 1, name: 'b' },
     });
     expect(diff).toEqual([
-      { field: 'name', before: 'a', after: 'b', change: 'modified', redacted: false },
-      {
-        field: 'password_hash',
-        before: undefined,
-        after: undefined,
-        change: 'modified',
-        redacted: true,
-      },
+      { field: 'name', kind: 'changed', before: 'a', after: 'b' },
+      { field: 'password_hash', kind: 'redacted' },
     ]);
+    expect(Object.hasOwn(diff[1] as object, 'before')).toBe(false);
+    expect(Object.hasOwn(diff[1] as object, 'after')).toBe(false);
   });
-  it('insert es added y delete es removed', () => {
-    expect(diffFields({ ...base, changedColumns: ['x'], newData: { x: 1 } })[0]?.change).toBe(
-      'added',
-    );
-    expect(diffFields({ ...base, changedColumns: ['x'], oldData: { x: 1 } })[0]?.change).toBe(
-      'removed',
-    );
+  it('insert es added (sin before) y delete es removed (sin after)', () => {
+    const ins = diffFields({
+      ...base,
+      operation: 'I',
+      changedColumns: ['x'],
+      newData: { x: 1, y: null },
+    });
+    expect(ins).toEqual([
+      { field: 'x', kind: 'added', after: 1 },
+      { field: 'y', kind: 'added', after: null },
+    ]);
+    const del = diffFields({ ...base, operation: 'D', changedColumns: ['x'], oldData: { x: 1 } });
+    expect(del).toEqual([{ field: 'x', kind: 'removed', before: 1 }]);
+  });
+  it('un null presente es un valor real', () => {
+    const d = diffFields({ changedColumns: ['a'], oldData: { a: 1 }, newData: { a: null } });
+    expect(d).toEqual([{ field: 'a', kind: 'changed', before: 1, after: null }]);
   });
   it('columna que aparece o desaparece en un update', () => {
     const d = diffFields({ changedColumns: ['a', 'b'], oldData: { b: 1 }, newData: { a: 2 } });
-    expect(d.map((x) => x.change)).toEqual(['added', 'removed']);
+    expect(d.map((x) => x.kind)).toEqual(['added', 'removed']);
+  });
+});
+
+describe('fuentes de auditoría', () => {
+  it('capabilities es un array de valores conocidos', () => {
+    const info: AuditSourceInfo = {
+      id: 'crm-bff',
+      kind: 'internal',
+      status: 'up',
+      capabilities: ['data', 'verify'],
+    };
+    expect(info.capabilities.every((c) => AUDIT_SOURCE_CAPABILITIES.includes(c))).toBe(true);
   });
 });
 

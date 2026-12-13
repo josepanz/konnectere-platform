@@ -26,10 +26,30 @@ export function actorOf(request: AuditRequest): string {
   return '';
 }
 
+const RFC8187_PREFIX = /^utf-8''/i;
+
+/**
+ * Los headers HTTP no transportan UTF-8 de forma fiable: el valor se acepta crudo (ASCII), con
+ * percent-encoding (`encodeURIComponent`) o en la forma RFC 8187 `UTF-8''...`. Un valor que no se
+ * puede decodificar (p. ej. un `%` suelto) se deja tal cual.
+ */
+export function decodeReasonHeader(value: string): string {
+  const rfc8187 = RFC8187_PREFIX.test(value);
+  if (!rfc8187 && !/%[0-9a-f]{2}/i.test(value)) return value;
+  try {
+    return decodeURIComponent(rfc8187 ? value.replace(RFC8187_PREFIX, '') : value);
+  } catch {
+    return value;
+  }
+}
+
 /** Motivo del cambio: header `X-Change-Reason` o campo `reason` del cuerpo (gana el header). */
 export function reasonOf(request: AuditRequest): string | undefined {
   const header = headerValue(request.headers[CHANGE_REASON_HEADER]);
-  if (header) return header.slice(0, REASON_MAX);
+  if (header) {
+    const decoded = decodeReasonHeader(header).trim();
+    if (decoded) return decoded.slice(0, REASON_MAX);
+  }
   const body = request.body;
   if (typeof body === 'object' && body !== null && 'reason' in body) {
     const reason = (body as { reason?: unknown }).reason;

@@ -9,6 +9,8 @@ const perms = {
     'admin:roles.read',
     'admin:roles.write',
     'admin:audit.read',
+    'admin:audit.verify',
+    'admin:data-audit.read',
     'admin:permissions.read',
     'admin:permissions.write',
     'admin:settings.read',
@@ -84,7 +86,23 @@ const realm = {
         name: 'platform-admin',
         description: 'Superadministrador de la plataforma',
         composite: true,
-        composites: { client: { platform: ['platform:admin'] } },
+        composites: {
+          client: {
+            platform: ['platform:admin'],
+            admin: ['admin:audit.verify', 'admin:data-audit.read'],
+          },
+        },
+      },
+      {
+        name: 'admin-auditor',
+        description:
+          'Consulta y verifica la auditoría (eventos, cambios de datos e integridad) sin ser administrador total',
+        composite: true,
+        composites: {
+          client: {
+            admin: ['admin:audit.read', 'admin:audit.verify', 'admin:data-audit.read'],
+          },
+        },
       },
       {
         name: 'content-manager',
