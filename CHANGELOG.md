@@ -1,3 +1,16 @@
+## [1.12.0-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.11.0...v1.12.0-next.1) (2026-12-13)
+
+### Features
+
+* **compose:** permisos de auditoría en el realm de Keycloak de desarrollo ([bcaf80b](https://github.com/josepanz/konnectere-platform/commit/bcaf80b93dfb8714d6b83086a1e8355407377645))
+* **contracts:** alinear FieldDiff y AuditSourceInfo con el contrato HTTP de auditoría ([e8e672f](https://github.com/josepanz/konnectere-platform/commit/e8e672fca1500e7b1c16ac6e9a696418128064f0))
+* **templates:** plantilla integration.yml con Postgres 18 para sync-templates --kind bff ([30ed977](https://github.com/josepanz/konnectere-platform/commit/30ed9770b9665ffa8dfa24c790c5d289d4b31ad2))
+* **templates:** sync-templates omite integration.yml si falta test:integration ([98dfae3](https://github.com/josepanz/konnectere-platform/commit/98dfae3bdb4a47eb95555d416d6013b9140e8c7e))
+
+### Bug Fixes
+
+* **bff-kit:** CSRF para rutas M2M, X-Change-Reason UTF-8 y binario knx-audit en Windows ([1348761](https://github.com/josepanz/konnectere-platform/commit/13487619383bf73529c64a84fc8d60748b7cf086))
+
 ## [1.12.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.11.0...v1.12.0-beta.1) (2026-12-13)
 
 ### Features
