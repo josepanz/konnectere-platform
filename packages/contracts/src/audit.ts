@@ -16,7 +16,7 @@ export interface AuditSourceInfo {
 }
 
 /** Código de evento estable: mayúsculas, dígitos y `_`, hasta 64 caracteres. */
-export type AuditCode = string;
+export type AuditCode = string & {};
 export const AUDIT_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 
 export const AUDIT_OUTCOMES = ['success', 'failure', 'denied'] as const;
