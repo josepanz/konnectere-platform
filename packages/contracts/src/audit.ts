@@ -8,11 +8,18 @@ export type AuditSource = 'konnectere' | 'guardian' | (string & {});
 export const AUDIT_SOURCE_STATUSES = ['up', 'down', 'disabled'] as const;
 export type AuditSourceStatus = (typeof AUDIT_SOURCE_STATUSES)[number];
 
+/** Qué ofrece una fuente: eventos, cambios de datos y/o verificación de integridad. */
+export const AUDIT_SOURCE_CAPABILITIES = ['events', 'data', 'verify'] as const;
+export type AuditSourceCapability = (typeof AUDIT_SOURCE_CAPABILITIES)[number];
+
+/** Fuente de auditoría (`GET /audit/sources`). `capabilities` es un array exacto: solo lo que la fuente tiene. */
 export interface AuditSourceInfo {
   id: AuditSource;
+  kind: 'internal' | 'external';
   status: AuditSourceStatus;
-  /** Qué ofrece la fuente (las pantallas ocultan lo que no ofrece). */
-  capabilities: { events: boolean; dataChanges: boolean; verify: boolean };
+  lastSeenAt?: string | undefined;
+  /** Las pantallas ocultan lo que la fuente no declara; los BFF que solo relayan datos declaran `['data','verify']`. */
+  capabilities: AuditSourceCapability[];
 }
 
 /** Código de evento estable: mayúsculas, dígitos y `_`, hasta 64 caracteres. */
@@ -91,13 +98,19 @@ export interface DataChange {
   rowHash?: string | undefined;
 }
 
-/** Diferencia de un campo entre dos versiones. `redacted`: cambió pero su valor no se guarda. */
+export const FIELD_DIFF_KINDS = ['added', 'removed', 'changed', 'redacted'] as const;
+export type FieldDiffKind = (typeof FIELD_DIFF_KINDS)[number];
+
+/**
+ * Diferencia de un campo entre dos versiones. `redacted`: cambió pero su valor no se guarda, y NUNCA lleva
+ * `before`/`after` (propiedades ausentes). `added` no lleva `before`; `removed` no lleva `after`.
+ * Un `null` presente es un valor real.
+ */
 export interface FieldDiff {
   field: string;
-  before: unknown;
-  after: unknown;
-  change: 'added' | 'removed' | 'modified';
-  redacted: boolean;
+  kind: FieldDiffKind;
+  before?: unknown;
+  after?: unknown;
 }
 
 export interface RecordVersion {
@@ -148,22 +161,149 @@ export interface DataChangePage {
   nextBefore?: number | undefined;
 }
 
-/** Diferencias campo a campo entre `oldData` y `newData`. */
+/**
+ * Diferencias campo a campo (§9.1). Sin `operation`, se infiere: `oldData` nulo = insert, `newData` nulo = delete.
+ * Una columna sin valor en ninguno de los dos lados (redactada) es `redacted`, sin `before`/`after`.
+ */
 export function diffFields(
-  change: Pick<DataChange, 'oldData' | 'newData' | 'changedColumns'>,
+  change: Pick<DataChange, 'oldData' | 'newData' | 'changedColumns'> & {
+    operation?: DataOperation | undefined;
+  },
 ): FieldDiff[] {
   const before = change.oldData ?? {};
   const after = change.newData ?? {};
+  const op =
+    change.operation ?? (change.oldData === null ? 'I' : change.newData === null ? 'D' : 'U');
   const keys = new Set<string>(change.changedColumns);
-  return [...keys].sort().map((field) => {
-    const hasBefore = field in before;
-    const hasAfter = field in after;
-    const redacted = !hasBefore && !hasAfter;
-    const b = before[field];
-    const a = after[field];
-    let kind: FieldDiff['change'] = 'modified';
-    if (change.oldData === null || (!hasBefore && hasAfter)) kind = 'added';
-    else if (change.newData === null || (hasBefore && !hasAfter)) kind = 'removed';
-    return { field, before: b, after: a, change: kind, redacted };
+  if (op === 'I') for (const k of Object.keys(after)) keys.add(k);
+  if (op === 'D') for (const k of Object.keys(before)) keys.add(k);
+  return [...keys].sort().map((field): FieldDiff => {
+    const inOld = Object.hasOwn(before, field);
+    const inNew = Object.hasOwn(after, field);
+    if (!inOld && !inNew) return { field, kind: 'redacted' };
+    if (op === 'I') return { field, kind: 'added', after: after[field] };
+    if (op === 'D') return { field, kind: 'removed', before: before[field] };
+    if (inOld && inNew)
+      return { field, kind: 'changed', before: before[field], after: after[field] };
+    if (inNew) return { field, kind: 'added', after: after[field] };
+    return { field, kind: 'removed', before: before[field] };
   });
+}
+
+// ---- Contrato HTTP de admin-bff para la UI (`/api/admin/v1/audit/*`, spec §9 y §9.1) ----
+
+export const DATA_OPERATION_NAMES = ['insert', 'update', 'delete'] as const;
+/** Operación tal como la expone la API pública (`DataOperation` es la del log interno: I/U/D). */
+export type DataOperationName = (typeof DATA_OPERATION_NAMES)[number];
+
+/** Evento listo para la UI (textos resueltos según `lang`). */
+export interface AuditEventItem {
+  id: string;
+  source: AuditSource;
+  seq: number;
+  at: string;
+  code: AuditCode;
+  name: string;
+  description: string;
+  outcome: AuditOutcome;
+  actor: { id: string; provider?: string | undefined; display?: string | undefined };
+  module: string;
+  resource: { type: string; id?: string | undefined };
+  traceId?: string | undefined;
+  ip?: string | undefined;
+  userAgent?: string | undefined;
+  detail?: Record<string, unknown> | undefined;
+  hash?: string | undefined;
+  dataChangesCount: number;
+}
+
+/** Cambio de datos listo para la UI. `version` es la versión resultante (insert = 1). */
+export interface DataChangeItem {
+  id: string;
+  source: AuditSource;
+  module: string;
+  table: string;
+  recordId: string;
+  operation: DataOperationName;
+  version: number;
+  at: string;
+  actor: string;
+  reason?: string | undefined;
+  traceId?: string | undefined;
+  changedColumns: string[];
+  fields: FieldDiff[];
+  checksum?: string | undefined;
+}
+
+/** `GET /audit/events/:source/:id`: el evento y los cambios de su traza (tope 200). */
+export interface AuditEventDetail extends AuditEventItem {
+  dataChanges?: DataChangeItem[] | undefined;
+  dataChangesTruncated?: boolean | undefined;
+}
+
+/** `GET /audit/records/:source/:table/:recordId/history` (el resumen abarca todo el registro, en cada página). */
+export interface RecordHistoryResponse {
+  record: {
+    source: AuditSource;
+    module: string;
+    table: string;
+    recordId: string;
+    currentVersion: number;
+    createdAt: string;
+    createdBy: string;
+    lastChangedAt: string;
+    lastChangedBy: string;
+    deleted: boolean;
+  };
+  summary: {
+    changes: number;
+    fieldsTouched: number;
+    additions: number;
+    deletions: number;
+    contributors: { actor: string; count: number }[];
+  };
+  /** Más reciente primero. */
+  items: DataChangeItem[];
+  nextCursor: string | null;
+}
+
+/** `GET /audit/records/.../compare?from=&to=`: estado reconstruido por versión. */
+export interface RecordComparison {
+  from: number;
+  to: number;
+  fields: FieldDiff[];
+}
+
+/** `GET /audit/traces/:traceId`. */
+export interface AuditTrace {
+  traceId: string;
+  events: AuditEventItem[];
+  dataChanges: DataChangeItem[];
+  logsUrl?: string | undefined;
+}
+
+export type VerifyScope = 'events' | 'data' | 'all';
+
+/** Un resultado por fuente y ámbito (`all` se desglosa en `events` y `data`). */
+export interface VerifyItem {
+  source: AuditSource;
+  scope: Exclude<VerifyScope, 'all'>;
+  ok: boolean;
+  checked: number;
+  brokenAt?: { seq: number; code: string } | undefined;
+  verifiedAt: string;
+  /** `unavailable`: la fuente no respondió (no es una cadena rota). */
+  error?: 'unavailable' | undefined;
+}
+
+/** `GET /audit/config`. */
+export interface AuditConfig {
+  logsUrlTemplate?: string | undefined;
+  guardian: { enabled: boolean; url?: string | undefined };
+}
+
+/** Página por cursor del contrato HTTP. */
+export interface CursorPage<T> {
+  items: T[];
+  nextCursor: string | null;
 }

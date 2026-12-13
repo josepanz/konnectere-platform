@@ -144,6 +144,8 @@ function webPlan({ mfe, shell, migrate }) {
 function bffPlan(migrate) {
   return [
     [`${WF}/ci-bff.yml`, `${GH_WF}/ci.yml`],
+    // Postgres real sin skips (auditoría de datos). Un archivo con `konnectere:keep` no se pisa.
+    [`${WF}/integration.yml`, `${GH_WF}/integration.yml`],
     ['docker/Dockerfile.bff', 'Dockerfile'],
     ['repo/pnpm-workspace.bff.yaml', PNPM_WS, CREATE_ONLY],
     [DEPENDABOT, DEPENDABOT_DEST],
@@ -312,6 +314,35 @@ function expandEntry(from, to) {
   return [...walk(source)].map((file) => [file, join(to, relative(source, file))]);
 }
 
+const INTEGRATION_WF = `${GH_WF}/integration.yml`;
+
+/** ¿El package.json del destino define el script `test:integration`? */
+function hasIntegrationScript(target) {
+  try {
+    const pkg = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'));
+    return typeof pkg?.scripts?.['test:integration'] === 'string';
+  } catch {
+    return false;
+  }
+}
+
+/** `integration.yml` solo se agrega a un bff que define `test:integration`. */
+function omitIntegration({ kind, relPosix, target }) {
+  return kind === 'bff' && relPosix === INTEGRATION_WF && !hasIntegrationScript(target);
+}
+
+/** Valida el destino y resuelve el nombre del repo y el módulo (obligatorio en bff). */
+function resolveIdentity({ target, kind, name, module }) {
+  if (!existsSync(target)) throw new Error(`No existe el destino: ${target}`);
+  const repoName = name ?? inferRepoName(target);
+  const moduleId = resolveModule(target, repoName, module);
+  if (kind === 'bff' && !moduleId)
+    throw new Error(
+      `No se pudo inferir el módulo de "${repoName}": pasar --module <id> (la plantilla usa /api/mod/ como marcador)`,
+    );
+  return { repoName, moduleId };
+}
+
 /** Copia las plantillas al destino. Devuelve las rutas escritas y las conservadas (keep / create-only). */
 export function sync({
   target,
@@ -323,15 +354,10 @@ export function sync({
   shell = false,
   migrate,
 }) {
-  if (!existsSync(target)) throw new Error(`No existe el destino: ${target}`);
-  const repoName = name ?? inferRepoName(target);
-  const moduleId = resolveModule(target, repoName, module);
-  if (kind === 'bff' && !moduleId)
-    throw new Error(
-      `No se pudo inferir el módulo de "${repoName}": pasar --module <id> (la plantilla usa /api/mod/ como marcador)`,
-    );
+  const { repoName, moduleId } = resolveIdentity({ target, kind, name, module });
   const written = [];
   const kept = [];
+  const skipped = [];
   const withMigrate = kind === 'bff' && (migrate ?? detectMigrate(target));
   const ctx = { name: repoName, module: moduleId, mfe, shell, migrate: withMigrate };
 
@@ -339,6 +365,13 @@ export function sync({
     for (const [file, rel] of expandEntry(from, to)) {
       const dest = join(target, rel);
       const relPosix = rel.split('\\').join('/');
+      if (omitIntegration({ kind, relPosix, target })) {
+        skipped.push({
+          file: relPosix,
+          reason: 'integration.yml omitido: falta el script test:integration',
+        });
+        continue;
+      }
       if (isKept({ mode, relPosix, dest, shell })) {
         kept.push(relPosix);
         continue;
@@ -350,7 +383,7 @@ export function sync({
       written.push(relPosix);
     }
   }
-  return { written, kept };
+  return { written, kept, skipped };
 }
 
 function main() {
@@ -362,11 +395,12 @@ function main() {
     process.exit(2);
   }
   try {
-    const { written, kept } = sync({ ...args, target: resolve(args.target) });
+    const { written, kept, skipped } = sync({ ...args, target: resolve(args.target) });
     console.log(
       `${args.dryRun ? '[dry-run] ' : ''}${written.length} archivo(s) escritos, ${kept.length} conservados (${KEEP_MARKER}).`,
     );
     for (const f of kept) console.log(`  conservado: ${f}`);
+    for (const f of skipped) console.log(`  AVISO: ${f.reason} (package.json del repo destino)`);
   } catch (error) {
     console.error(`ERROR: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);

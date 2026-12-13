@@ -306,7 +306,7 @@ Ejemplo completo en la referencia (`src/contacts.module.ts`). Pasos:
 
 1. Importar `SessionModule.forRoot(sessionOptions)` en el módulo raíz, con `sessionOptionsFromEnv()`. Si hay M2M, añadir `serviceKeys: parseServiceApiKeys(process.env.SERVICE_API_KEYS)`.
 2. Registrar `SessionGuard` como `APP_GUARD` para que toda ruta quede autenticada por defecto; marcar las públicas con `@Public()`.
-3. Registrar `CsrfGuard` para mutaciones desde el browser. Las rutas M2M con `POST` necesitan un controlador aparte o excluirlas (ver limitaciones).
+3. Registrar `CsrfGuard` para mutaciones desde el browser. Las rutas M2M con `POST` (por ejemplo `/internal/*`) se anotan con `@Public() @ServiceToService()`: `CsrfGuard` las exime solo con `X-Api-Key` y sin cookie de sesión (ver limitación 5 de la referencia).
 4. Registrar `PermissionsGuard` después de `SessionGuard` y anotar cada handler con `@RequirePermissions(...)`.
 5. Aplicar `RequestIdMiddleware` y `serviceVersionMiddleware(readPackageVersion(...))` con `consumer.apply(...).forRoutes('*')`.
 6. Registrar el filtro de errores: `app.useGlobalFilters(new ProblemDetailsFilter(app.get(HttpAdapterHost)))` en `main.ts`.

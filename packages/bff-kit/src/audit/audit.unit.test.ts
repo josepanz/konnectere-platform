@@ -25,6 +25,7 @@ import {
   actorOf,
   contextOf,
   reasonOf,
+  decodeReasonHeader,
   type AuditRequest,
 } from './data-audit.interceptor.js';
 import { DataAuditModule } from './data-audit.module.js';
@@ -854,5 +855,29 @@ describe('temporizadores del relay y del despachador', () => {
     expect((failed.tx.$queryRawUnsafe.mock.calls as unknown as string[][])[1]?.[0]).toContain(
       'attempts = attempts + 1',
     );
+  });
+});
+
+describe('X-Change-Reason con UTF-8', () => {
+  const req = (value: string) => ({ headers: { 'x-change-reason': value }, method: 'POST' });
+  it('acepta percent-encoding (encodeURIComponent)', () => {
+    const reason = 'Corrección de año y teléfono: niño';
+    expect(reasonOf(req(encodeURIComponent(reason)) as never)).toBe(reason);
+  });
+  it("acepta la forma RFC 8187 UTF-8''...", () => {
+    expect(
+      reasonOf(req(`UTF-8''${encodeURIComponent('Reversión por señalización')}`) as never),
+    ).toBe('Reversión por señalización');
+    expect(decodeReasonHeader("utf-8''a%20%C3%B1")).toBe('a ñ');
+  });
+  it('deja intacto el texto ASCII y lo que no se puede decodificar', () => {
+    expect(decodeReasonHeader('ajuste de precio')).toBe('ajuste de precio');
+    expect(decodeReasonHeader('descuento 100%')).toBe('descuento 100%');
+    expect(decodeReasonHeader('malo %E0%A4%A')).toBe('malo %E0%A4%A');
+  });
+  it('un valor vacío tras decodificar cae al campo reason del cuerpo', () => {
+    expect(
+      reasonOf({ headers: { 'x-change-reason': "UTF-8''" }, body: { reason: 'cuerpo' } } as never),
+    ).toBe('cuerpo');
   });
 });

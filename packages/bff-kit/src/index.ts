@@ -13,5 +13,6 @@ export * from './problem-details.filter.js';
 export * from './current-session.decorator.js';
 export { PROBLEM_JSON } from './problem.js';
 export * from './service-auth.guard.js';
+export { ServiceToService, SERVICE_TO_SERVICE_KEY } from './service-to-service.js';
 export { SERVICE_AUTH_OPTIONS } from './constants.js';
 export * from './audit/index.js';
