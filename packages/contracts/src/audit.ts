@@ -84,6 +84,8 @@ export interface DataChange {
   traceId: string | null;
   ip: string | null;
   userAgent: string | null;
+  /** Origen del cambio dentro del servicio (`http`, `m2m`, `job`...), de `knx.source`. */
+  origin?: string | null | undefined;
   at: string;
   prevRowHash?: string | undefined;
   rowHash?: string | undefined;
@@ -118,6 +120,7 @@ export const VERIFY_FAILURES = [
   'VERSION_GAP',
   'LIVE_ROW_MISMATCH',
   'LIVE_ROW_UNLOGGED',
+  'ANCHOR_MISMATCH',
 ] as const;
 export type VerifyFailure = (typeof VERIFY_FAILURES)[number];
 
@@ -132,6 +135,8 @@ export interface VerifyResult {
   failure?: VerifyFailure | undefined;
   table?: string | undefined;
   recordId?: string | undefined;
+  /** Id del ancla global que no coincide (`failure: 'ANCHOR_MISMATCH'`). */
+  anchorId?: number | undefined;
   verifiedAt: string;
   /** La fuente no pudo consultarse (guardian caído, etc.). */
   unavailable?: boolean | undefined;
