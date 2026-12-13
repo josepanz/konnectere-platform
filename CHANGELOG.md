@@ -1,3 +1,9 @@
+## [1.8.0-beta.2](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.1...v1.8.0-beta.2) (2026-12-13)
+
+### Bug Fixes
+
+* bus de eventos sin this, validaciones de bff-kit, http no JSON, flags de scripts y docs ([c66a137](https://github.com/josepanz/konnectere-platform/commit/c66a137bfb071444d207edc6e5b366060ce4d651))
+
 ## [1.8.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.7.0...v1.8.0-beta.1) (2026-12-13)
 
 ### Features
