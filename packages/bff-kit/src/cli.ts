@@ -4,8 +4,16 @@
 //                       [--redact contact.notes] [--dir prisma/migrations] [--name data_audit]
 //                       [--base | --no-base] [--stdout]
 //   knx-audit fields      imprime los campos de Prisma para cada modelo auditado
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   type AuditedTable,
   PRISMA_AUDIT_FIELDS,
@@ -115,10 +123,21 @@ export function runCli(argv: readonly string[], now: Date = new Date()): string 
   return `Migración escrita en ${join(target, 'migration.sql')} (${base ? 'completa' : 'solo tablas'}).\nAgregá a cada modelo auditado de schema.prisma los campos de \`knx-audit fields\`.\n`;
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === new URL(`file://${process.argv[1].replaceAll('\\', '/')}`).href
-) {
+/**
+ * ¿Este módulo es el punto de entrada? Compara URLs de archivo reales: en Windows `argv[1]` es
+ * `C:\ruta\cli.js` (no una URL válida si se le antepone `file://`) y en Linux/macOS el bin suele ser un
+ * symlink, por eso se resuelve con `realpathSync` antes de convertir con `pathToFileURL`.
+ */
+export function isMainModule(metaUrl: string, argv1: string | undefined): boolean {
+  if (!argv1) return false;
+  try {
+    return metaUrl === pathToFileURL(realpathSync(argv1)).href;
+  } catch {
+    return metaUrl === pathToFileURL(argv1).href;
+  }
+}
+
+if (isMainModule(import.meta.url, process.argv[1])) {
   try {
     process.stdout.write(runCli(process.argv.slice(2)));
   } catch (error) {

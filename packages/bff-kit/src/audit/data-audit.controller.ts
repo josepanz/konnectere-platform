@@ -1,16 +1,7 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  Param,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import type { DataChangePage, RecordHistory, VerifyResult } from '@josepanz/konnectere-contracts';
 import { Public } from '../session.guard.js';
-import { ServiceAuthGuard } from '../service-auth.guard.js';
+import { ServiceToService } from '../service-to-service.js';
 import { DataAuditService } from './data-audit.service.js';
 
 export interface DataAuditQuery {
@@ -60,7 +51,7 @@ async function bad<T>(work: () => Promise<T>): Promise<T> {
  */
 @Controller('internal/data-audit')
 @Public()
-@UseGuards(ServiceAuthGuard)
+@ServiceToService()
 export class DataAuditController {
   constructor(private readonly service: DataAuditService) {}
 
