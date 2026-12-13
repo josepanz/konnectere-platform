@@ -1,3 +1,9 @@
+## [1.8.0-beta.6](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.5...v1.8.0-beta.6) (2026-12-13)
+
+### Bug Fixes
+
+* **sync-templates:** infiere el nombre del repo desde el remote origin antes que del directorio ([87f8a42](https://github.com/josepanz/konnectere-platform/commit/87f8a42305be588f767abe14294c8e2b10e6a8ff))
+
 ## [1.8.0-beta.5](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.4...v1.8.0-beta.5) (2026-12-13)
 
 ### Bug Fixes
