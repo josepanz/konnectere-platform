@@ -1,3 +1,9 @@
+## [1.8.0-beta.4](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.3...v1.8.0-beta.4) (2026-12-13)
+
+### Bug Fixes
+
+* **platform:** formatea docs y infra y agrega format:check al CI ([86534e9](https://github.com/josepanz/konnectere-platform/commit/86534e93b1a4c0084aa0263578d6cbd96898a16b))
+
 ## [1.8.0-beta.3](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.2...v1.8.0-beta.3) (2026-12-13)
 
 ### Bug Fixes
