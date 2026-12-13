@@ -147,6 +147,24 @@ Las versiones salen de `package.json` (`engines`, `packageManager`), de `.nvmrc`
 | kubectl con kustomize                   | Referencia: `alpine/k8s:1.33.5` (imagen del job de deploy en GitLab) | `templates/gitlab/.gitlab-ci.yml`, job `.deploy`                    | Validar overlays en local. El deploy de GitHub usa `kustomize edit set image` y `kubectl apply -k` |
 | GitHub CLI (`gh`)                       | Autenticada con scope `read:packages`                                | README de `konnectere-platform`                                     | Instalar paquetes privados `@josepanz/*`, crear repos y secrets                                    |
 
+### Versiones estables de referencia
+
+Versiones publicadas en el canal `latest` (rama `master`) al cierre de la fase de i18n y marca propia. Las ramas `qa` y `develop` de las librerías y los MFE llevan la misma versión; las del shell difieren a propósito (ver [Promoción del shell entre ramas largas](#promoción-del-shell-entre-ramas-largas)): `1.3.0-next.5` en `qa` y `1.3.0-beta.4` en `develop`.
+
+| Repo / paquete                                                                                                              | Versión estable | Novedad relevante                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `@josepanz/konnectere-contracts`, `bff-kit`, `eslint-config`, `prettier-config`, `tsconfig`, `commitlint-config` (platform) | 1.10.1          | Contratos y configs compartidas (`ModuleContext.i18n.locale` opcional)                                                         |
+| `@josepanz/konnectere-ui`                                                                                                   | 1.1.0           | i18n (`es`/`en`), `LocaleSwitcher`, `brandFromConfig` y `applyBrand`                                                           |
+| `@josepanz/konnectere-auth-web`                                                                                             | 1.1.0           | Sin provider propio; exporta `authMessages`, `useAuthT`, `authText`                                                            |
+| `@josepanz/konnectere-admin-web`                                                                                            | 1.1.0           | Namespace `admin`; exporta `adminMessages`, `useAdminT`, `adminText`                                                           |
+| `@josepanz/konnectere-crm-web`                                                                                              | 1.1.0           | Namespace `crm`; exporta `crmMessages`, `useCrmT`, `crmText`                                                                   |
+| `@josepanz/konnectere-content-web`                                                                                          | 1.4.0           | Namespace `content`; exporta `contentMessages`, `useContentT`, `contentText`                                                   |
+| `konnectere-shell` (imagen `ghcr.io/josepanz/konnectere-shell`)                                                             | 1.5.0           | `BRAND`/`BRAND_URL`, `DEFAULT_LOCALE`, `SUPPORTED_LOCALES`, `I18N_OVERRIDES_URL`; selector de idioma; navegación re-traducible |
+| `konnectere-auth-bff`                                                                                                       | 1.5.0           | —                                                                                                                              |
+| `konnectere-admin-bff`                                                                                                      | 1.3.0           | —                                                                                                                              |
+| `konnectere-crm-bff`                                                                                                        | 1.3.4           | —                                                                                                                              |
+| `konnectere-content`                                                                                                        | 1.6.0           | —                                                                                                                              |
+
 Notas:
 
 - Las imágenes de BFF usan `node:${NODE_VERSION}-alpine` con `NODE_VERSION=24` y `PNPM_VERSION=12.29.0` como `ARG` ([`templates/docker/Dockerfile.bff`](../../templates/docker/Dockerfile.bff)).
@@ -328,6 +346,7 @@ El `package.json` del MFE publica el paquete con scope `@josepanz` y exporta el 
   "peerDependencies": {
     "@konnectere/contracts": "^1.3.1",
     "@konnectere/ui": "^1.1.0",
+    "@konnectere/auth-web": "^1.1.0",
     "react": "^19.2.0",
     "react-router": "^8.5.0"
   }
@@ -1028,7 +1047,7 @@ flowchart LR
 
 ### Integración en el shell
 
-Desde `konnectere-shell` 1.4.0 el shell monta los componentes de `konnectere-content-web` 1.3.0 en lugar de un panel propio: `ContentInboxProvider`, `NotificationBell` (campana con SSE, `actionLabel`/`actionUrl` e imagen firmada), `LoginAnnouncements` (popups al login con prioridad y tope diario) y `NotificationPreferences` (ruta `/notifications/preferences`, desde el menú de usuario). El shell conserva el registro de Web Push. Al cerrar sesión llama a `POST /api/content/v1/push/subscriptions/unsubscribe` con `scope: "session"` antes de destruir la sesión, con un tope de 3 s; si falla, el logout sigue.
+Desde `konnectere-shell` 1.4.0 el shell monta los componentes de `konnectere-content-web` (desde la 1.3.0; hoy la 1.4.0) en lugar de un panel propio: `ContentInboxProvider`, `NotificationBell` (campana con SSE, `actionLabel`/`actionUrl` e imagen firmada), `LoginAnnouncements` (popups al login con prioridad y tope diario) y `NotificationPreferences` (ruta `/notifications/preferences`, desde el menú de usuario). El shell conserva el registro de Web Push. Al cerrar sesión llama a `POST /api/content/v1/push/subscriptions/unsubscribe` con `scope: "session"` antes de destruir la sesión, con un tope de 3 s; si falla, el logout sigue.
 
 `konnectere-auth-bff` 1.5.0 informa a content, en forma best-effort, el login desde un dispositivo (`POST /internal/security/device-seen`), el cambio de contraseña (`security.password-changed`) y, si se configuran las rutas de claims, los atributos de jerarquía (`PUT /internal/users/attributes`). `CONTENT_SECURITY_EVENTS=false` lo apaga.
 
