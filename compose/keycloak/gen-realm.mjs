@@ -21,6 +21,12 @@ const perms = {
     'content:messages.read',
     'content:messages.read-content',
     'content:notifications.send',
+    'content:broadcasts.read',
+    'content:broadcasts.write',
+    'content:announcements.read',
+    'content:announcements.write',
+    'content:events.read',
+    'content:events.write',
   ],
   crm: [
     'crm:contacts.read',
@@ -82,7 +88,8 @@ const realm = {
       },
       {
         name: 'content-manager',
-        description: 'Gestiona plantillas, mensajes y notificaciones del servicio de contenido',
+        description:
+          'Gestiona plantillas, mensajes, broadcasts, anuncios y eventos del servicio de contenido',
         composite: true,
         composites: { client: { content: perms.content } },
       },
@@ -162,7 +169,7 @@ const realm = {
       firstName: 'Demo',
       lastName: 'Admin',
       credentials: [{ type: 'password', value: 'DevOnly-Admin-1234', temporary: false }],
-      realmRoles: ['platform-admin'],
+      realmRoles: ['platform-admin', 'content-manager'],
     },
     {
       username: 'demo.viewer',

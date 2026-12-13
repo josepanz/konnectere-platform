@@ -1,3 +1,9 @@
+## [1.10.1-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.10.0...v1.10.1-beta.1) (2026-12-13)
+
+### Bug Fixes
+
+* **scripts:** timeouts robustos en promote.test y permisos de mensajeria en el realm ([06112f6](https://github.com/josepanz/konnectere-platform/commit/06112f6aa1b57b9846ffb577bc4f510945f31fa9))
+
 ## [1.10.0](https://github.com/josepanz/konnectere-platform/compare/v1.9.0...v1.10.0) (2026-12-13)
 
 ### Features

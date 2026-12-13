@@ -24,7 +24,7 @@
       },
       {
         "name": "content-manager",
-        "description": "Gestiona plantillas, mensajes y notificaciones del servicio de contenido",
+        "description": "Gestiona plantillas, mensajes, broadcasts, anuncios y eventos del servicio de contenido",
         "composite": true,
         "composites": {
           "client": {
@@ -33,7 +33,13 @@
               "content:templates.write",
               "content:messages.read",
               "content:messages.read-content",
-              "content:notifications.send"
+              "content:notifications.send",
+              "content:broadcasts.read",
+              "content:broadcasts.write",
+              "content:announcements.read",
+              "content:announcements.write",
+              "content:events.read",
+              "content:events.write"
             ]
           }
         }
@@ -172,6 +178,36 @@
         {
           "name": "content:notifications.send",
           "description": "Permiso content:notifications.send",
+          "clientRole": true
+        },
+        {
+          "name": "content:broadcasts.read",
+          "description": "Permiso content:broadcasts.read",
+          "clientRole": true
+        },
+        {
+          "name": "content:broadcasts.write",
+          "description": "Permiso content:broadcasts.write",
+          "clientRole": true
+        },
+        {
+          "name": "content:announcements.read",
+          "description": "Permiso content:announcements.read",
+          "clientRole": true
+        },
+        {
+          "name": "content:announcements.write",
+          "description": "Permiso content:announcements.write",
+          "clientRole": true
+        },
+        {
+          "name": "content:events.read",
+          "description": "Permiso content:events.read",
+          "clientRole": true
+        },
+        {
+          "name": "content:events.write",
+          "description": "Permiso content:events.write",
           "clientRole": true
         }
       ],
@@ -355,7 +391,8 @@
         }
       ],
       "realmRoles": [
-        "platform-admin"
+        "platform-admin",
+        "content-manager"
       ]
     },
     {
