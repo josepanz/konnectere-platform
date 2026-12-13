@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import type { DataChange } from '@josepanz/konnectere-contracts';
 import type { DataAuditConfig } from './config.js';
-import { DataAuditService } from './data-audit.service.js';
+import { DataAuditService, type RelayCursor } from './data-audit.service.js';
 import {
   AUDIT_FETCH,
   DATA_AUDIT_CLIENT,
@@ -25,8 +25,8 @@ export type FetchLike = (
 export interface RelayResult {
   /** Filas enviadas en esta pasada. */
   sent: number;
-  /** Cursor persistido tras la pasada. */
-  cursor: number;
+  /** Cursor `(tx_id, seq)` persistido tras la pasada. */
+  cursor: RelayCursor;
   /** `false` si otra réplica tenía el lock. */
   locked: boolean;
 }
@@ -85,38 +85,41 @@ export class DataAuditRelay implements OnModuleInit, OnModuleDestroy {
   /** Una pasada: lee el cursor, envía el siguiente lote y lo avanza si admin-bff respondió 2xx. */
   async relayOnce(): Promise<RelayResult> {
     const { url, apiKey, batchSize, timeoutMs } = this.config.relay;
-    if (!url) return { sent: 0, cursor: 0, locked: true };
+    if (!url) return { sent: 0, cursor: { txId: 0, seq: 0 }, locked: true };
     return this.client.$transaction(
       async (tx) => {
         const lock = await tx.$queryRawUnsafe<Array<{ ok: boolean }>>(
           'SELECT pg_try_advisory_xact_lock(hashtext($1)) AS ok',
           LOCK_KEY,
         );
-        if (!lock[0]?.ok) return { sent: 0, cursor: 0, locked: false };
+        if (!lock[0]?.ok) return { sent: 0, cursor: { txId: 0, seq: 0 }, locked: false };
         const cursor = await this.readCursor(tx);
-        const changes = await this.service.changesAfter(cursor, batchSize, tx);
-        const last = changes[changes.length - 1];
-        if (!last) return { sent: 0, cursor, locked: true };
+        const { changes, last } = await this.service.changesAfter(cursor, batchSize, tx);
+        if (changes.length === 0) return { sent: 0, cursor, locked: true };
         await this.post(url, apiKey, timeoutMs, changes);
         await tx.$queryRawUnsafe(
-          `INSERT INTO data_audit_relay_cursor (source, last_seq, updated_at)
-           VALUES ($1, $2::bigint, CURRENT_TIMESTAMP)
-           ON CONFLICT (source) DO UPDATE SET last_seq = EXCLUDED.last_seq, updated_at = CURRENT_TIMESTAMP`,
+          `INSERT INTO data_audit_relay_cursor (source, last_tx_id, last_seq, updated_at)
+           VALUES ($1, $2::bigint, $3::bigint, CURRENT_TIMESTAMP)
+           ON CONFLICT (source) DO UPDATE SET last_tx_id = EXCLUDED.last_tx_id,
+             last_seq = EXCLUDED.last_seq, updated_at = CURRENT_TIMESTAMP`,
           this.config.source,
+          last.txId,
           last.seq,
         );
-        return { sent: changes.length, cursor: last.seq, locked: true };
+        return { sent: changes.length, cursor: last, locked: true };
       },
       { timeout: timeoutMs + 10_000, maxWait: 5000 },
     );
   }
 
-  private async readCursor(tx: RawQueryClient): Promise<number> {
-    const rows = await tx.$queryRawUnsafe<Array<{ last_seq: bigint | number | string }>>(
-      'SELECT last_seq FROM data_audit_relay_cursor WHERE source = $1',
+  private async readCursor(tx: RawQueryClient): Promise<RelayCursor> {
+    const rows = await tx.$queryRawUnsafe<
+      Array<{ last_tx_id: bigint | number | string; last_seq: bigint | number | string }>
+    >(
+      'SELECT last_tx_id, last_seq FROM data_audit_relay_cursor WHERE source = $1',
       this.config.source,
     );
-    return Number(rows[0]?.last_seq ?? 0);
+    return { txId: Number(rows[0]?.last_tx_id ?? 0), seq: Number(rows[0]?.last_seq ?? 0) };
   }
 
   private async post(

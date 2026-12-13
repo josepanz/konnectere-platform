@@ -8,7 +8,7 @@ import {
   type Type,
 } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
-import { HttpAuditEventSink, NoopAuditEventSink } from './audit-events.js';
+import { AuditEventDispatcher, NoopAuditEventSink, OutboxAuditEventSink } from './audit-events.js';
 import { type DataAuditConfig, dataAuditConfigFromEnv } from './config.js';
 import { DataAuditController } from './data-audit.controller.js';
 import { DataAuditInterceptor } from './data-audit.interceptor.js';
@@ -57,12 +57,13 @@ export class DataAuditModule {
         : { provide: DATA_AUDIT_CLIENT, useValue: options.client },
       DataAuditService,
       config.events.enabled
-        ? { provide: AUDIT_EVENT_SINK, useClass: HttpAuditEventSink }
+        ? { provide: AUDIT_EVENT_SINK, useClass: OutboxAuditEventSink }
         : { provide: AUDIT_EVENT_SINK, useClass: NoopAuditEventSink },
     ];
     if (config.enabled)
       providers.push({ provide: APP_INTERCEPTOR, useClass: DataAuditInterceptor });
     if (config.relay.enabled) providers.push(DataAuditRelay);
+    if (config.events.enabled) providers.push(AuditEventDispatcher);
 
     return {
       module: DataAuditModule,

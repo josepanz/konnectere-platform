@@ -79,10 +79,11 @@ export class PermissionsGuard implements CanActivate {
 
   /** Evento `PERMISSION_DENIED` (best-effort: un fallo del sink nunca cambia la respuesta 403). */
   private emitDenied(request: RequestLike, requirement: PermissionsRequirement): void {
-    if (!this.auditSink) return;
+    const sink = this.auditSink;
+    if (!sink) return;
     try {
       const path = (request.url ?? '').split('?')[0] ?? '';
-      this.auditSink.emit({
+      const pending = sink.emit({
         code: 'PERMISSION_DENIED',
         outcome: 'denied',
         actor: actorOf(request as AuditRequest) || 'anonymous',
@@ -97,6 +98,8 @@ export class PermissionsGuard implements CanActivate {
           mode: requirement.mode,
         },
       });
+      // El outbox inserta en la base: sin transacción propia, un fallo no debe llegar al llamador.
+      void Promise.resolve(pending).catch(() => undefined);
     } catch {
       // La auditoría no puede romper el control de acceso.
     }

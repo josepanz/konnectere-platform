@@ -20,6 +20,10 @@ export interface DataAuditConfig {
     url?: string | undefined;
     apiKey?: string | undefined;
     timeoutMs: number;
+    /** Cada cuánto despacha el outbox (`AUDIT_EVENTS_INTERVAL_MS`). */
+    intervalMs: number;
+    /** Intentos antes de marcar un evento como `dead` (`AUDIT_EVENTS_MAX_ATTEMPTS`). */
+    maxAttempts: number;
   };
   /** Avisos de configuración incompleta (se loguean; no impiden arrancar). */
   warnings: string[];
@@ -80,6 +84,8 @@ export function dataAuditConfigFromEnv(env: Env = process.env): DataAuditConfig 
       url: eventsUrl,
       apiKey: text(env, 'AUDIT_EVENTS_API_KEY'),
       timeoutMs: positiveInt(env, 'AUDIT_EVENTS_TIMEOUT_MS', 3000),
+      intervalMs: positiveInt(env, 'AUDIT_EVENTS_INTERVAL_MS', 5000),
+      maxAttempts: positiveInt(env, 'AUDIT_EVENTS_MAX_ATTEMPTS', 10),
     },
     warnings,
   };

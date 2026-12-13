@@ -8,7 +8,12 @@ import {
   type VerifyResult,
   diffFields,
 } from '@josepanz/konnectere-contracts';
-import { type AuditContext, applyAuditContext, currentAuditContext } from './context.js';
+import {
+  type AuditContext,
+  applyAuditContext,
+  currentAuditContext,
+  runInAuditTransaction,
+} from './context.js';
 import { type DataAuditConfig } from './config.js';
 import {
   DATA_AUDIT_CLIENT,
@@ -34,6 +39,17 @@ export interface DataChangeFilters {
   limit?: number | undefined;
 }
 
+export interface RelayCursor {
+  txId: number;
+  seq: number;
+}
+
+export interface RelayBatch {
+  changes: DataChange[];
+  /** Cursor tras el lote (el mismo `cursor` recibido si no hay filas). */
+  last: RelayCursor;
+}
+
 interface LogRow {
   seq: bigint | number | string;
   table_name: string;
@@ -51,13 +67,16 @@ interface LogRow {
   trace_id: string | null;
   ip: string | null;
   user_agent: string | null;
+  source: string | null;
+  tx_id: bigint | number | string;
   at: Date | string;
   prev_row_hash: string;
   row_hash: string;
 }
 
 const COLUMNS = `seq, table_name, record_id, operation, aud_version, changed_columns, old_data, new_data,
-  checksum, prev_signature, change_signature, actor, reason, trace_id, ip, user_agent, "at", prev_row_hash, row_hash`;
+  checksum, prev_signature, change_signature, actor, reason, trace_id, ip, user_agent, source, tx_id,
+  "at", prev_row_hash, row_hash`;
 
 function toSeq(value: bigint | number | string): number {
   const n = Number(value);
@@ -84,6 +103,7 @@ export function rowToChange(row: LogRow, source: string): DataChange {
     traceId: row.trace_id,
     ip: row.ip,
     userAgent: row.user_agent,
+    origin: row.source,
     at: new Date(row.at).toISOString(),
     prevRowHash: row.prev_row_hash,
     rowHash: row.row_hash,
@@ -120,7 +140,7 @@ export class DataAuditService {
     const ctx: AuditContext = { actor: '', ...currentAuditContext(), ...override };
     return this.client.$transaction(async (tx) => {
       if (this.config.enabled) await applyAuditContext(tx, ctx);
-      return fn(tx);
+      return runInAuditTransaction(tx, () => fn(tx));
     });
   }
 
@@ -148,14 +168,26 @@ export class DataAuditService {
     return rows.length > limit && last ? { items: page, nextBefore: last.seq } : { items: page };
   }
 
-  /** Cambios con `seq` mayor a `after`, del más antiguo al más nuevo (lo usa el relay). */
-  async changesAfter(after: number, limit: number, tx?: RawQueryClient): Promise<DataChange[]> {
+  /**
+   * Cambios posteriores a `cursor` en orden `(tx_id, seq)`, solo de transacciones ya cerradas
+   * (`tx_id < xmin` del snapshot): `seq` no sigue el orden de commit, así que avanzar por `seq`
+   * podría saltear filas de transacciones lentas. Lo usa el relay.
+   */
+  async changesAfter(cursor: RelayCursor, limit: number, tx?: RawQueryClient): Promise<RelayBatch> {
     const rows = await (tx ?? this.client).$queryRawUnsafe<LogRow[]>(
-      `SELECT ${COLUMNS} FROM data_audit_log WHERE seq > $1::bigint ORDER BY seq ASC LIMIT $2`,
-      after,
+      `SELECT ${COLUMNS} FROM data_audit_log
+        WHERE (tx_id, seq) > ($1::bigint, $2::bigint)
+          AND tx_id < pg_snapshot_xmin(pg_current_snapshot())::text::bigint
+        ORDER BY tx_id, seq LIMIT $3`,
+      cursor.txId,
+      cursor.seq,
       clampLimit(limit),
     );
-    return rows.map((row) => rowToChange(row, this.source));
+    const last = rows[rows.length - 1];
+    return {
+      changes: rows.map((row) => rowToChange(row, this.source)),
+      last: last ? { txId: toSeq(last.tx_id), seq: toSeq(last.seq) } : cursor,
+    };
   }
 
   /** Historial completo de un registro con el diff campo a campo de cada versión. */
@@ -171,6 +203,21 @@ export class DataAuditService {
       return { change, diff: diffFields(change) };
     });
     return { source: this.source, table, recordId, versions };
+  }
+
+  /** Crea un ancla global con las transacciones cerradas desde la anterior (job periódico). */
+  async anchor(): Promise<{ id: number; rows: number; digest: string } | null> {
+    const rows = await this.client.$queryRawUnsafe<Array<{ result: unknown }>>(
+      'SELECT fn_knx_data_audit_anchor() AS result',
+    );
+    const raw = rows[0]?.result;
+    if (raw === null || raw === undefined) return null;
+    const value = (typeof raw === 'string' ? JSON.parse(raw) : raw) as {
+      id: number | string;
+      rows: number | string;
+      digest: string;
+    };
+    return { id: Number(value.id), rows: Number(value.rows), digest: value.digest };
   }
 
   /**
@@ -200,6 +247,7 @@ export class DataAuditService {
       ok: boolean;
       checked: number | string;
       brokenAtSeq?: number | string | null;
+      anchorId?: number | string | null;
       failure?: VerifyFailure | null;
       table?: string | null;
       recordId?: string | null;
@@ -213,6 +261,7 @@ export class DataAuditService {
       ...(result.failure ? { failure: result.failure } : {}),
       ...(result.table ? { table: result.table } : {}),
       ...(result.recordId ? { recordId: result.recordId } : {}),
+      ...(result.anchorId != null ? { anchorId: Number(result.anchorId) } : {}),
       verifiedAt: new Date().toISOString(),
     };
   }
