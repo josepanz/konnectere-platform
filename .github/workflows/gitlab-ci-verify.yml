@@ -119,6 +119,11 @@ jobs:
           for job in release trivy:image deploy:develop deploy:qa deploy:production; do
             grep -q "^${job}:" ../preview.yml || { echo "::error::falta el job ${job} en el preview"; exit 1; }
           done
+          if [ "${{ matrix.repo }}" = konnectere-shell ]; then
+            for job in mfe-promote mfe-channel-guard; do
+              grep -q "^${job}:" ../preview.yml || { echo "::error::falta el job ${job} en el preview"; exit 1; }
+            done
+          fi
       - name: Jobs de seguridad (gitleaks, trivy:fs, jscpd)
         working-directory: target
         run: |
