@@ -1,3 +1,17 @@
+## [1.7.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.6.0...v1.7.0-beta.1) (2026-12-13)
+
+### Features
+
+* **templates:** platform-verify para el shell (gitlab-ci-local y kind con PACKAGES_TOKEN del repo) ([d59bfa1](https://github.com/josepanz/konnectere-platform/commit/d59bfa1af047a81f97fb62e3afaa4608e4b8d89b))
+
+### Bug Fixes
+
+* **templates:** el deploy espera el Deployment, no rollout status -k (exit 1 en kubectl reciente) ([4885b16](https://github.com/josepanz/konnectere-platform/commit/4885b16860897cb3e86d7dd2fd91e362648df2fd))
+* **templates:** el job deploy de GitLab usa alpine/k8s y falla sin glob; docker build con secret npm; verificación con gitlab-ci-local ([09e008c](https://github.com/josepanz/konnectere-platform/commit/09e008c475aa72faf49f519caaddd961bb1955a5))
+* **templates:** HUSKY=0 en GitLab; verify respeta extensions.yml del repo ([9cc4f7b](https://github.com/josepanz/konnectere-platform/commit/9cc4f7baff64cf84d2970f3b7ccb2e748659aa8f))
+* **templates:** NetworkPolicy con matchExpressions; smoke del shell desde ingress-nginx ([4adeda3](https://github.com/josepanz/konnectere-platform/commit/4adeda369688a4000ae64c0b0b75dbfff0f775a2))
+* **templates:** serviceAccountName usa el nombre del repo en el Deployment y el Job ([8ea7ea5](https://github.com/josepanz/konnectere-platform/commit/8ea7ea59533873cac74ed0f4f771e802eb335065))
+
 ## [1.6.0](https://github.com/josepanz/konnectere-platform/compare/v1.5.1...v1.6.0) (2026-12-12)
 
 ### Features
