@@ -18,6 +18,24 @@
           "client": {
             "platform": [
               "platform:admin"
+            ],
+            "admin": [
+              "admin:audit.verify",
+              "admin:data-audit.read"
+            ]
+          }
+        }
+      },
+      {
+        "name": "admin-auditor",
+        "description": "Consulta y verifica la auditoría (eventos, cambios de datos e integridad) sin ser administrador total",
+        "composite": true,
+        "composites": {
+          "client": {
+            "admin": [
+              "admin:audit.read",
+              "admin:audit.verify",
+              "admin:data-audit.read"
             ]
           }
         }
@@ -126,6 +144,16 @@
         {
           "name": "admin:audit.read",
           "description": "Permiso admin:audit.read",
+          "clientRole": true
+        },
+        {
+          "name": "admin:audit.verify",
+          "description": "Permiso admin:audit.verify",
+          "clientRole": true
+        },
+        {
+          "name": "admin:data-audit.read",
+          "description": "Permiso admin:data-audit.read",
           "clientRole": true
         },
         {
