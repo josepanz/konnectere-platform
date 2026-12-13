@@ -21,9 +21,10 @@ Versión en PDF: `pnpm docs:pdf` genera `docs/guia/guia-implementacion.pdf` a pa
 11. [Docker](#docker)
 12. [Despliegue en Kubernetes](#despliegue-en-kubernetes)
 13. [Seguridad de la plataforma](#seguridad-de-la-plataforma)
-14. [Guías por repositorio](#guías-por-repositorio)
-15. [Resolución de problemas](#resolución-de-problemas)
-16. [Glosario](#glosario)
+14. [Mensajería y notificaciones (content)](#mensajería-y-notificaciones-content)
+15. [Guías por repositorio](#guías-por-repositorio)
+16. [Resolución de problemas](#resolución-de-problemas)
+17. [Glosario](#glosario)
 
 ---
 
@@ -809,6 +810,70 @@ La sesión expone solo `provider` (id de la instancia) y `authMethod` (`oidc` o 
 
 ---
 
+## Mensajería y notificaciones (content)
+
+`konnectere-content` es el servicio de mensajería del ecosistema y `konnectere-content-web` su MFE de administración. Esta sección resume qué hacen, cómo se integran los demás BFF y el shell, y qué hay que configurar. El detalle de cada endpoint, variable y pantalla está en la guía de cada repo ([content](https://github.com/josepanz/konnectere-content/tree/develop/docs/guide), [content-web](https://github.com/josepanz/konnectere-content-web/tree/develop/docs/guide)).
+
+### Capacidades
+
+| Capacidad                      | Qué resuelve                                                                                                                                                                                                          |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inbox del usuario              | Notificaciones por usuario con tiempo real (SSE), contador de no leídas, `actionLabel`/`actionUrl` validados y, opcionalmente, una imagen servida por URL firmada de corta duración.                                  |
+| Broadcast administrable        | Listar, ver, editar con `If-Match` (428/409), activar/desactivar y baja lógica. La autoría (`createdBy`/`updatedBy`) sale de la sesión autenticada, nunca del cuerpo ni de headers.                                   |
+| Segmentación jerárquica        | Destino `ALL`, `TENANT`, `GROUP`, `UNIT` o `USER`, más segmentación por permiso (intersección). Carga de destinatarios por CSV con validación, reporte de filas inválidas y límite configurable (5000 por defecto).   |
+| Publicación diferida           | `publishAt` y `expireAt` con un scheduler seguro entre réplicas (advisory lock de Postgres + reclamo atómico + idempotencia por usuario).                                                                             |
+| Anuncios al login              | Popups con prioridad y tope diario configurable por anuncio (1 a 5); el estado "ya se mostró" es por usuario y por día.                                                                                               |
+| Catálogo de eventos de sistema | Eventos con canales por defecto y plantilla por canal que otros BFF disparan por M2M (`POST /internal/notify-user/event`, idempotente). Preferencias de canal por usuario; los eventos de seguridad son obligatorios. |
+| Dispositivo nuevo              | `POST /internal/security/device-seen` registra la huella (sólo su HMAC) y alerta con `security.new-device` ante un dispositivo no visto.                                                                              |
+| Push                           | Web Push (VAPID) y FCM opcional con tópicos; las suscripciones se desvinculan al cerrar sesión y un `endpoint` nunca se reasigna en silencio a otro usuario.                                                          |
+| Estado de entrega de SMS       | Consulta periódica o webhook, según el proveedor, que actualiza el ledger (`deliveryState`).                                                                                                                          |
+
+### Cómo participa cada pieza
+
+```mermaid
+flowchart LR
+    subgraph productores[BFF productores M2M]
+        AUTH[auth-bff]
+        CRM[crm-bff]
+        ADM[admin-bff]
+    end
+    subgraph content[konnectere-content]
+        API[API M2M y admin]
+        RES{{Puerto RecipientResolver<br/>claims o http}}
+        SCH[Scheduler publishAt<br/>advisory lock]
+        LED[(Ledger + inbox + catálogo)]
+    end
+    AUTH -- notify-user/event, device-seen --> API
+    CRM -- messages, broadcast --> API
+    ADM -- users/attributes --> API
+    API --> RES --> LED
+    SCH --> LED
+    LED --> CH[Canales: email, SMS, push, inbox SSE]
+    CWEB[content-web<br/>backoffice] -- admin/* --> API
+    SHELL[Shell<br/>campana + popups] -- notifications/me/* --> API
+    IMG[(Storage S3/MinIO)] -. URL prefirmada .- CWEB
+    IMG -. URL firmada .- SHELL
+```
+
+### Qué debe configurar quien despliega
+
+- **Migración:** `20261213100000_messaging_v2` es aditiva y compatible con la versión anterior ([ADR 0013](../adr/0013-migraciones-como-job-e-imagen-minima.md)): corre como Job antes del rollout y los pods viejos siguen funcionando.
+- **Permisos nuevos** a otorgar a los roles: `content:broadcasts.read|write`, `content:announcements.read|write`, `content:events.read|write`. `content:notifications.send` sigue habilitando el alta de broadcasts.
+- **Variables** (ConfigMap/Secret de content): `RECIPIENT_RESOLVER`, `BROADCAST_CSV_MAX_ROWS`, `BROADCAST_CSV_COLUMNS`, `BROADCAST_SCHEDULER_*`, `ACTION_URL_ALLOWED_HOSTS`, `ANNOUNCEMENT_*`, `STORAGE_DRIVER` y `S3_*` (secretos), `IMAGE_*`, `DEVICE_*` (el pepper es secreto), `SMS_STATUS_*` y `SMS_HTTP_STATUS_*`. Valores por defecto y ejemplos en la sección 15 de la guía de configuración de content.
+- **Resolución por jerarquía:** el modelo de identidad de auth-bff no tiene tenant, grupo ni unidad, por eso content incluye el adaptador `claims` (otro BFF informa los atributos con `PUT /internal/users/attributes`) y el adaptador `http` (directorio propio). Ver la decisión completa en la guía de implementación de content (sección 7.1).
+- **Imágenes:** con `STORAGE_DRIVER=s3` el bucket necesita CORS que permita `PUT` desde el origen del backoffice y la NetworkPolicy debe permitir el puerto del endpoint S3/MinIO.
+
+### Integración en el shell
+
+El shell ya trae un panel de notificaciones propio (SSE y push). `konnectere-content-web` exporta, para que el shell los monte, `NotificationBell` (campana con SSE, `actionLabel`/`actionUrl` e imagen firmada), `LoginAnnouncements` (popups al login con prioridad y tope diario) y `NotificationPreferences` (preferencias de canal). **Montarlos en el shell está pendiente y lo hace el orquestador**; el ejemplo de montaje está en la guía de implementación de content-web. Al cerrar sesión el shell debe llamar a `POST /api/content/v1/push/subscriptions/unsubscribe` (`scope: "session"` o `"all"`) antes de destruir la sesión.
+
+### Pendientes conocidos
+
+- El disparo de `device-seen` desde el login de `konnectere-auth-bff` no está implementado: el endpoint y la detección viven en content y están documentados.
+- Las imágenes admiten un único adjunto por broadcast o anuncio.
+
+---
+
 ## Guías por repositorio
 
 Las guías técnicas de cada repo están en `docs/guide/` de su rama `develop`. Donde un repo no tiene guía propia, el enlace lleva a su README.
@@ -824,7 +889,7 @@ Las guías técnicas de cada repo están en `docs/guide/` de su rama `develop`. 
 | `konnectere-auth-bff`    | [README](https://github.com/josepanz/konnectere-auth-bff)                                                                                                  | Sin guía propia en `develop`. Variables, proveedores y ejemplos en el README |
 | `konnectere-admin-bff`   | [README](https://github.com/josepanz/konnectere-admin-bff)                                                                                                 | Sin guía propia en `develop`                                                 |
 | `konnectere-crm-bff`     | [README](https://github.com/josepanz/konnectere-crm-bff)                                                                                                   | Sin guía propia en `develop`. Variables y desarrollo local en el README      |
-| `konnectere-content`     | [README](https://github.com/josepanz/konnectere-content)                                                                                                   | Sin guía propia en `develop`                                                 |
+| `konnectere-content`     | [docs/guide](https://github.com/josepanz/konnectere-content/tree/develop/docs/guide): endpoints, configuración, implementación y diagramas                 | Mergeada                                                                     |
 | `konnectere-ui`          | [README](https://github.com/josepanz/konnectere-ui)                                                                                                        | Sin guía propia en `develop`                                                 |
 
 ---
@@ -870,6 +935,8 @@ Las guías técnicas de cada repo están en `docs/guide/` de su rama `develop`. 
 | **Propagación**          | Llevar un release de MFE al shell mediante palabras clave (`[auto-merge]`, `[mr]`, `[skip]`).     |
 | **Job de migración**     | Job de k8s que corre `prisma migrate deploy` antes del rollout.                                   |
 | **M2M**                  | Comunicación servicio a servicio con `X-Api-Key`.                                                 |
+| **Broadcast**            | Notificación administrable a un destino (todos, tenant, grupo, unidad, usuarios o permiso).       |
+| **RecipientResolver**    | Puerto de content que resuelve los usuarios de un destino jerárquico (`claims` o `http`).         |
 | **knx_sid**              | Cookie de sesión (httpOnly, Secure, SameSite=Lax).                                                |
 | **knx_csrf**             | Cookie CSRF legible por el front (double submit con `X-CSRF-Token`).                              |
 | **OIDC**                 | OpenID Connect. Flujo Authorization Code con PKCE.                                                |
