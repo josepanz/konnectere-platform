@@ -1,0 +1,6 @@
+# Configuración de Trivy fs de este repo (la leen trivy-action y la CLI desde la raíz).
+# compose/k8s/infra.yaml es infraestructura DEV-ONLY (Postgres, Redis y Keycloak de la verificación en kind): usa las imágenes
+# oficiales tal cual (corren como root y escriben en su filesystem), no son manifiestos de producción ni plantillas.
+scan:
+  skip-dirs:
+    - compose/k8s

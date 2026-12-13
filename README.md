@@ -181,6 +181,15 @@ CI: `pnpm audit --audit-level=high --prod=false` antes del build. `pnpm-workspac
 minor/patch, ignora `@josepanz/*` y `@konnectere/*`) y auto-merge de patch/minor con merge commit: ver
 [ADR 0012](./docs/adr/0012-cadena-de-suministro.md).
 
+## Verificación real de GitLab CI y Kubernetes
+
+Dos workflows reutilizables ejecutan de verdad lo que las plantillas solo describían:
+
+- `gitlab-ci-verify.yml`: corre `templates/gitlab/.gitlab-ci.yml` con [gitlab-ci-local](https://github.com/firecow/gitlab-ci-local) contra un repo de cada tipo (ui, crm-web, shell, crm-bff, content): lint, audit, gitleaks, trivy:fs, jscpd, test, build y los `docker build` del job `docker`. Se omiten (y se validan con `--preview`) release, push a registry, trivy:image, sonarcloud, deploy y mfe-notify/mfe-bump: necesitan credenciales o un registry real.
+- `k8s-verify.yml`: cluster kind (con Calico) + Postgres, Redis y Keycloak con el realm del ecosistema; despliega con el paso de `deploy.yml` de cada repo (kustomize real, imágenes de ghcr, Job de migración borrado y reaplicado), valida limits, probes y NetworkPolicy, y hace smoke HTTP y login OIDC.
+
+Las dependencias `@josepanz` y las imágenes de ghcr son privadas y el `GITHUB_TOKEN` de este repo no lee los paquetes de otros repos: hace falta el secret `PACKAGES_TOKEN` (PAT con `read:packages`) en este repo o heredado de quien llame. La plantilla `platform-verify.yml` (solo en el shell) los invoca con el secret del shell (`workflow_dispatch`). Sin credencial los jobs se omiten.
+
 ## Propagación de un MFE al shell
 
 Por defecto un release de MFE **no** toca el shell. Se pide en el PR del MFE (título, descripción o cualquier commit),

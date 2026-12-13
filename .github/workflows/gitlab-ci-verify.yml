@@ -1,0 +1,159 @@
+# Ejecuta de verdad templates/gitlab/.gitlab-ci.yml con gitlab-ci-local (https://github.com/firecow/gitlab-ci-local) dentro de
+# GitHub Actions, contra checkouts reales de un repo de cada tipo. No hay cuenta de GitLab: este es el sustituto del runner.
+# Corren: lint, audit, gitleaks, trivy:fs, jscpd, test, build y (si hay Dockerfile) los `docker build` del job `docker`.
+# Se omiten con justificación (necesitan registry/credenciales reales; se validan con --preview): release (semantic-release
+# publica tags/commits), docker push, trivy:image (necesita la imagen publicada), sonarcloud (SONAR_TOKEN), deploy:*
+# (KUBE_CONFIG_B64; el flujo de deploy se ejecuta contra kind en k8s-verify.yml) y mfe-notify/mfe-bump (tokens de GitLab).
+name: GitLab CI (gitlab-ci-local)
+
+# Credenciales: las dependencias @josepanz y las imágenes de ghcr son privadas y el GITHUB_TOKEN de este repo no puede leer los
+# paquetes de otros repos. Hace falta el secret PACKAGES_TOKEN (PAT con read:packages): en este repo, o heredado de quien llame
+# a este workflow (workflow_call; ver templates/github/workflows/platform-verify.yml, que usa el secret del repo del shell).
+# Sin credencial el job se omite (no falla) y lo deja anotado.
+on:
+  workflow_call:
+    inputs:
+      platform_ref:
+        type: string
+        default: develop
+    secrets:
+      PACKAGES_TOKEN:
+        required: false
+  workflow_dispatch:
+  pull_request:
+    branches: [develop]
+    paths: ['templates/gitlab/**', '.github/workflows/gitlab-ci-verify.yml']
+
+concurrency:
+  group: gitlab-ci-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GITLAB_CI_LOCAL_VERSION: 4.78.0
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      has_token: ${{ steps.t.outputs.has_token }}
+    steps:
+      - id: t
+        env:
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          if [ -n "$PACKAGES_TOKEN" ]; then echo "has_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Sin PACKAGES_TOKEN: la verificación con gitlab-ci-local se omite (ver el encabezado del workflow)."
+          fi
+  verify:
+    needs: gate
+    if: needs.gate.outputs.has_token == 'true'
+    name: ${{ matrix.repo }} (${{ matrix.kind }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { repo: konnectere-ui, kind: lib, flags: '' }
+          - { repo: konnectere-crm-web, kind: lib, flags: '--mfe' }
+          - { repo: konnectere-shell, kind: web, flags: '--shell' }
+          - { repo: konnectere-crm-bff, kind: bff, flags: '' }
+          - { repo: konnectere-content, kind: bff, flags: '--migrate' }
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: josepanz/konnectere-platform
+          ref: ${{ inputs.platform_ref || github.head_ref || github.ref_name }}
+          path: platform
+      - uses: actions/checkout@v7
+        with:
+          repository: josepanz/${{ matrix.repo }}
+          ref: develop
+          fetch-depth: 0
+          path: target
+          token: ${{ secrets.PACKAGES_TOKEN }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Instalar gitlab-ci-local
+        run: npm install -g gitlab-ci-local@${GITLAB_CI_LOCAL_VERSION}
+      - name: Renderizar la plantilla en el repo destino
+        run: |
+          # Se renderiza en un directorio vacío y se copia SÓLO la parte de GitLab: el repo destino queda como está.
+          mkdir rendered
+          node platform/scripts/sync-templates.mjs rendered --kind "${{ matrix.kind }}" ${{ matrix.flags }} --name "${{ matrix.repo }}" >/dev/null
+          cd target
+          if ! diff -q ../rendered/.gitlab-ci.yml .gitlab-ci.yml >/dev/null; then
+            echo "::warning::${{ matrix.repo }}/.gitlab-ci.yml difiere de la plantilla (aún no propagada); se prueba la plantilla."
+          fi
+          cp ../rendered/.gitlab-ci.yml .gitlab-ci.yml
+          mkdir -p .gitlab/ci
+          # extensions.yml es del repo (create-only): se respeta el que ya tiene; el resto de .gitlab/ci/ es de la plantilla.
+          for f in ../rendered/.gitlab/ci/*.yml; do
+            [ "$(basename "$f")" = extensions.yml ] && [ -f .gitlab/ci/extensions.yml ] && continue
+            cp "$f" ".gitlab/ci/$(basename "$f")"
+          done
+          git status --short
+          # gitlab-ci-local expande el glob del include sólo con archivos versionados: se confirma localmente (no se publica).
+          git add -A
+          git diff --cached --quiet || git -c user.name=verify -c user.email=verify@example.invalid commit -qm 'chore: plantilla de GitLab a verificar'
+      - name: Comprobar acceso a GitHub Packages
+        run: |
+          code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${NODE_AUTH_TOKEN}" 'https://npm.pkg.github.com/@josepanz%2Fkonnectere-ui')"
+          echo "GitHub Packages (@josepanz/konnectere-ui): HTTP ${code}"
+          [ "$code" = 200 ] || { echo "::error::PACKAGES_TOKEN sin acceso de lectura a los paquetes"; exit 1; }
+      - name: Listar y renderizar (--list / --preview)
+        working-directory: target
+        run: |
+          gitlab-ci-local --list
+          gitlab-ci-local --preview > ../preview.yml
+          # Todos los jobs deben seguir renderizando (también los que no se ejecutan): release, deploy, mfe-*.
+          grep -c '^[a-z].*:$' ../preview.yml || true
+          for job in release trivy:image deploy:develop deploy:qa deploy:production; do
+            grep -q "^${job}:" ../preview.yml || { echo "::error::falta el job ${job} en el preview"; exit 1; }
+          done
+      - name: Jobs de seguridad (gitleaks, trivy:fs, jscpd)
+        working-directory: target
+        run: |
+          rc=0
+          for job in gitleaks trivy:fs jscpd; do
+            echo "::group::${job}"
+            gitlab-ci-local --variable "NODE_AUTH_TOKEN=${NODE_AUTH_TOKEN}" "$job" || { echo "::error::falló ${job}"; rc=1; }
+            echo "::endgroup::"
+          done
+          exit $rc
+      - name: Jobs de calidad (lint, audit, test, build)
+        working-directory: target
+        run: |
+          rc=0
+          for job in lint audit test build; do
+            echo "::group::${job}"
+            gitlab-ci-local --variable "NODE_AUTH_TOKEN=${NODE_AUTH_TOKEN}" "$job" || { echo "::error::falló ${job}"; rc=1; }
+            echo "::endgroup::"
+          done
+          exit $rc
+      - name: Job docker (docker build reales, sin login ni push)
+        working-directory: target
+        run: |
+          if [ ! -f Dockerfile ]; then echo "Sin Dockerfile: el job docker no aplica a este tipo de repo."; exit 0; fi
+          # gitlab-ci-local no puede hacer docker-in-docker contra un registry real: se extraen los pasos del job `docker`
+          # renderizado y se ejecutan en el runner SIN `docker login` ni `docker push` (no hay registry).
+          yq -r '.docker.script[] | select(test("docker (login|push)") | not)' ../preview.yml > ../docker-job.sh
+          cat ../docker-job.sh
+          export IMAGE="verify/${{ matrix.repo }}" VERSION=0.0.0-verify CI_COMMIT_BRANCH=develop NODE_AUTH_TOKEN
+          bash -euo pipefail ../docker-job.sh
+          docker image ls "verify/${{ matrix.repo }}"
+      - name: Subir preview
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: preview-${{ matrix.repo }}
+          path: preview.yml
+          retention-days: 7
