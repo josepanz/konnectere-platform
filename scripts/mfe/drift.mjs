@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Reporte de atraso de MFEs (shell). Para cada MFE registrado y cada rama larga compara la versión instalada con la
-// del dist-tag de su canal (develop->beta, qa->next, master->latest) y mantiene UN issue con el label `mfe-drift`:
-// lo crea o actualiza si hay atraso y lo cierra si no hay.
+// versión efectiva de su canal (develop->beta, qa->next, master->latest; ver newestForChannel: la más nueva entre el
+// dist-tag del canal y los más estables) y mantiene UN issue con el label `mfe-drift`: lo crea o actualiza si hay atraso y lo cierra si no hay.
 // Uso: node scripts/mfe/drift.mjs [--dry-run]   (en el shell, con las ramas remotas disponibles: fetch-depth 0)
 // Entorno: GH_TOKEN, GITHUB_REPOSITORY, NODE_AUTH_TOKEN (read:packages para `npm view`).
 import { spawnSync } from 'node:child_process';
@@ -47,6 +47,26 @@ export function compareSemver(a, b) {
     if (diff !== 0) return diff;
   }
   return 0;
+}
+
+/** Canales que satisfacen a cada canal: uno más estable que el pedido también cuenta (beta <- next <- latest). */
+export const CHANNEL_CHAIN = {
+  beta: ['beta', 'next', 'latest'],
+  next: ['next', 'latest'],
+  latest: ['latest'],
+};
+
+/**
+ * Versión efectiva de un canal: la más nueva por semver entre su dist-tag y los de los canales más estables.
+ * Un `next` 1.0.4-next.1 detrás de un `latest` 1.0.4 no es el objetivo del canal next. Devuelve { version, tag } o undefined.
+ */
+export function newestForChannel(distTags, channel) {
+  let best;
+  for (const tag of CHANNEL_CHAIN[channel] ?? []) {
+    const version = distTags?.[tag];
+    if (version && (!best || compareSemver(version, best.version) > 0)) best = { version, tag };
+  }
+  return best;
 }
 
 /** MFEs registrados en un package.json: { alias, pkg, installed }. */
@@ -112,7 +132,8 @@ function collectRows() {
     }
     for (const mfe of registeredMfes(JSON.parse(show.out))) {
       if (!tagCache.has(mfe.pkg)) tagCache.set(mfe.pkg, distTags(mfe.pkg));
-      rows.push({ branch, ...mfe, tagVersion: tagCache.get(mfe.pkg)[CHANNEL_BY_BRANCH[branch]] });
+      const target = newestForChannel(tagCache.get(mfe.pkg), CHANNEL_BY_BRANCH[branch]);
+      rows.push({ branch, ...mfe, tagVersion: target?.version });
     }
   }
   return rows;

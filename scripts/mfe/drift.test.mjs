@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { compareSemver, computeDrift, registeredMfes, renderIssueBody } from './drift.mjs';
+import {
+  compareSemver,
+  computeDrift,
+  newestForChannel,
+  registeredMfes,
+  renderIssueBody,
+} from './drift.mjs';
 
 const BETA = '1.2.0-beta.1';
 const STABLE = '1.2.0';
@@ -71,5 +77,40 @@ describe('computeDrift', () => {
     expect(drift).toHaveLength(1);
     expect(drift[0]).toMatchObject({ branch: 'develop', channel: 'beta' });
     expect(renderIssueBody(drift, '2026-12-14')).toContain('1.2.0-beta.3');
+  });
+});
+
+describe('newestForChannel', () => {
+  const tags = { beta: '1.0.4-beta.2', next: '1.0.4-next.1', latest: '1.0.4' };
+
+  it('un canal detrás de la estable resuelve a la estable', () => {
+    expect(newestForChannel(tags, 'next')).toEqual({ version: '1.0.4', tag: 'latest' });
+    expect(newestForChannel(tags, 'beta')).toEqual({ version: '1.0.4', tag: 'latest' });
+    expect(newestForChannel(tags, 'latest')).toEqual({ version: '1.0.4', tag: 'latest' });
+  });
+
+  it('un canal por delante de la estable se queda con el suyo', () => {
+    const ahead = { beta: '1.1.0-beta.1', next: '1.0.5-next.2', latest: '1.0.4' };
+    expect(newestForChannel(ahead, 'beta')).toEqual({ version: '1.1.0-beta.1', tag: 'beta' });
+    expect(newestForChannel(ahead, 'next')).toEqual({ version: '1.0.5-next.2', tag: 'next' });
+  });
+
+  it('beta toma next si es más nuevo que beta y latest', () => {
+    expect(
+      newestForChannel({ beta: '1.0.5-beta.1', next: '1.0.5-next.1', latest: '1.0.4' }, 'beta'),
+    ).toEqual({
+      version: '1.0.5-next.1',
+      tag: 'next',
+    });
+  });
+
+  it('tolera dist-tags ausentes y canales desconocidos', () => {
+    expect(newestForChannel({ latest: '2.0.0' }, 'beta')).toEqual({
+      version: '2.0.0',
+      tag: 'latest',
+    });
+    expect(newestForChannel({ beta: '1.0.0-beta.1' }, 'latest')).toBeUndefined();
+    expect(newestForChannel(undefined, 'next')).toBeUndefined();
+    expect(newestForChannel(tags, 'otro')).toBeUndefined();
   });
 });
