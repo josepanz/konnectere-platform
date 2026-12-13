@@ -8,26 +8,26 @@ Convenciones: `<ruta-platform>` es la carpeta local de `konnectere-platform`; `<
 
 ## 1. Prerrequisitos
 
-| Requisito | Para qué | Cómo verificar |
-| --- | --- | --- |
-| Node 24 (`.nvmrc` = `24`; `engines.node` `>=24`) | Todos los scripts | `node -v` |
-| pnpm (`packageManager` = `pnpm@12.29.0`) | Tests del tooling y `pnpm build` en el repo consumidor | `pnpm -v` |
-| `gh` CLI autenticado | apply-rulesets, enable-security-features, notify y bump en GitHub, drift | `gh auth status` (muestra el estado; no imprime el token completo) |
-| git | bump (crea ramas, hace push) | `git --version` |
-| Permiso de administración en el repo destino | apply-rulesets, enable-security-features | Lo confirma GitHub al primer intento |
+| Requisito                                        | Para qué                                                                 | Cómo verificar                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Node 24 (`.nvmrc` = `24`; `engines.node` `>=24`) | Todos los scripts                                                        | `node -v`                                                          |
+| pnpm (`packageManager` = `pnpm@12.29.0`)         | Tests del tooling y `pnpm build` en el repo consumidor                   | `pnpm -v`                                                          |
+| `gh` CLI autenticado                             | apply-rulesets, enable-security-features, notify y bump en GitHub, drift | `gh auth status` (muestra el estado; no imprime el token completo) |
+| git                                              | bump (crea ramas, hace push)                                             | `git --version`                                                    |
+| Permiso de administración en el repo destino     | apply-rulesets, enable-security-features                                 | Lo confirma GitHub al primer intento                               |
 
 Variables de entorno (**sólo nombres**; sus valores se configuran en el entorno o en los secrets del CI):
 
-| Variable | Dónde se define | Usada por |
-| --- | --- | --- |
-| `GH_TOKEN` | Entorno local o secret del workflow | `gh` en notify, bump, drift |
-| `PACKAGES_TOKEN` | Secret de GitHub (PAT con scope `repo`, y `read:packages` para consultar el registro) | Workflows `mfe-notify`, `mfe-bump`, `drift` |
-| `NODE_AUTH_TOKEN` | Workflows (lo toma pnpm y el paso de npm) | bump (pnpm install), drift (consulta de dist-tags), publish |
-| `MFE_BUMP_TOKEN` | Variable de CI de GitLab (scope `api`; bump además `write_repository`) | notify y bump en GitLab |
-| `MFE_SHELL_REPO` | Variable de repo (opcional, default en código) | notify (GitHub) |
-| `MFE_SHELL_PROJECT`, `MFE_SHELL_REF` | Variables de CI de GitLab | notify (GitLab) |
-| `MFE_DRIFT_REPORT` | Variable de repo del shell (`true` para activar) | `mfe-drift-report.yml` |
-| `MFE_REQUIRED_CHECKS` | Opcional, en el workflow del shell | bump |
+| Variable                             | Dónde se define                                                                       | Usada por                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `GH_TOKEN`                           | Entorno local o secret del workflow                                                   | `gh` en notify, bump, drift                                 |
+| `PACKAGES_TOKEN`                     | Secret de GitHub (PAT con scope `repo`, y `read:packages` para consultar el registro) | Workflows `mfe-notify`, `mfe-bump`, `drift`                 |
+| `NODE_AUTH_TOKEN`                    | Workflows (lo toma pnpm y el paso de npm)                                             | bump (pnpm install), drift (consulta de dist-tags), publish |
+| `MFE_BUMP_TOKEN`                     | Variable de CI de GitLab (scope `api`; bump además `write_repository`)                | notify y bump en GitLab                                     |
+| `MFE_SHELL_REPO`                     | Variable de repo (opcional, default en código)                                        | notify (GitHub)                                             |
+| `MFE_SHELL_PROJECT`, `MFE_SHELL_REF` | Variables de CI de GitLab                                                             | notify (GitLab)                                             |
+| `MFE_DRIFT_REPORT`                   | Variable de repo del shell (`true` para activar)                                      | `mfe-drift-report.yml`                                      |
+| `MFE_REQUIRED_CHECKS`                | Opcional, en el workflow del shell                                                    | bump                                                        |
 
 Instalación de dependencias del tooling (sólo para los tests; sync-templates y check-bundle-size usan módulos de Node y no lo necesitan):
 
@@ -81,12 +81,12 @@ node <ruta-platform>/scripts/sync-templates.mjs <ruta-repo> --kind web --mfe --n
 
 **Paso 3.** Pedir la propagación en el PR de origen (título, descripción o cualquier commit, sin distinguir mayúsculas):
 
-| Palabra clave | Efecto |
-| --- | --- |
-| `[auto-merge]` | El shell mergea el PR solo cuando pasan los checks. En `master` se degrada a `[mr]`. |
-| `[mr]` o `[pr]` | El shell abre el PR para revisión manual. |
-| `[skip]` o `[no-install]` | No se propaga, aunque haya otras palabras. |
-| (ninguna) | No se propaga. |
+| Palabra clave             | Efecto                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| `[auto-merge]`            | El shell mergea el PR solo cuando pasan los checks. En `master` se degrada a `[mr]`. |
+| `[mr]` o `[pr]`           | El shell abre el PR para revisión manual.                                            |
+| `[skip]` o `[no-install]` | No se propaga, aunque haya otras palabras.                                           |
+| (ninguna)                 | No se propaga.                                                                       |
 
 Si hay `[mr]` y `[auto-merge]` a la vez, gana `[mr]`. Detalle en [flujos-scripts.md](./flujos-scripts.md).
 

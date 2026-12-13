@@ -363,9 +363,9 @@ Todas las salidas de error van con prefijo `[mfe-bump] ERROR:` y salen con códi
 
 Derivados del código; no son mensajes del script.
 
-| Síntoma | Causa | Solución |
-| --- | --- | --- |
-| `gh` no se encuentra o falla sin texto | `gh` no está en el PATH del runner o del equipo | `gh --version` y `gh auth status` |
-| Error de módulo no encontrado (`ERR_MODULE_NOT_FOUND`) al correr `pnpm test:scripts` | No se instalaron las dependencias del repo | `pnpm install --frozen-lockfile` |
-| Scripts fallan en Node menor de 24 | El repo pide Node 24 (`.nvmrc`, `engines`) | `nvm use` o instalar Node 24 |
-| Salida 2 con `Uso: ...` | Falta un argumento posicional o `--kind` | Ver la sección del script en [referencia-scripts.md](./referencia-scripts.md) |
+| Síntoma                                                                              | Causa                                           | Solución                                                                      |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| `gh` no se encuentra o falla sin texto                                               | `gh` no está en el PATH del runner o del equipo | `gh --version` y `gh auth status`                                             |
+| Error de módulo no encontrado (`ERR_MODULE_NOT_FOUND`) al correr `pnpm test:scripts` | No se instalaron las dependencias del repo      | `pnpm install --frozen-lockfile`                                              |
+| Scripts fallan en Node menor de 24                                                   | El repo pide Node 24 (`.nvmrc`, `engines`)      | `nvm use` o instalar Node 24                                                  |
+| Salida 2 con `Uso: ...`                                                              | Falta un argumento posicional o `--kind`        | Ver la sección del script en [referencia-scripts.md](./referencia-scripts.md) |

@@ -11,19 +11,19 @@ Convenciones:
 
 ## Resumen
 
-| Script | Propósito | Dónde corre | Tests |
-| --- | --- | --- | --- |
-| `scripts/sync-templates.mjs` | Copia y personaliza plantillas en un repo consumidor | Local (dev); CI de verificación de plantillas en `platform` | `scripts/sync-templates.test.mjs` |
-| `scripts/mfe/notify.mjs` | Decide si un release de MFE se propaga al shell y dispara el aviso | CI del MFE (GitHub `mfe-notify.yml`, GitLab `.gitlab/ci/mfe-notify.yml`) | No hay test propio |
-| `scripts/mfe/bump.mjs` | Instala la versión de un MFE en el shell y abre o mergea el PR | CI del shell (GitHub `mfe-bump.yml`, GitLab `.gitlab/ci/mfe-bump.yml`) | `scripts/mfe/bump.test.mjs` |
-| `scripts/mfe/drift.mjs` | Reporte semanal de atraso de MFEs (issue `mfe-drift`) | CI del shell (`mfe-drift-report.yml`, apagado por variable) | `scripts/mfe/drift.test.mjs` |
-| `scripts/mfe/lib.mjs` | Lógica compartida de la propagación (sin CLI) | Importado por notify, bump, drift y por las plantillas | `scripts/mfe/lib.test.mjs` |
-| `scripts/apply-rulesets.mjs` | Crea o actualiza rulesets de rama vía `gh api` | Local, por un administrador del repo | No hay test |
-| `scripts/enable-security-features.mjs` | Habilita alertas, security fixes, Actions y merge settings | Local, por un administrador del repo | `scripts/enable-security-features.test.mjs` |
-| `scripts/check-bundle-size.mjs` | Mide gzip y brotli contra `bundle-budget.json` | CI de apps `lib` y `web` (GitHub y GitLab); local | `scripts/check-bundle-size.test.mjs` |
-| `scripts/publish-with-retry.mjs` | `pnpm publish` con reintento y backoff | Dentro de `semantic-release` en CI de release | No hay test |
-| `scripts/set-version.mjs` | Fija la misma versión en `packages/*/package.json` | Dentro de `semantic-release` en CI de release (root) | No hay test |
-| `scripts/lib/repos.mjs` | Owner por defecto, lista del ecosistema y resolución de `--all` | Importado por apply-rulesets y enable-security-features | No hay test |
+| Script                                 | Propósito                                                          | Dónde corre                                                              | Tests                                       |
+| -------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------- |
+| `scripts/sync-templates.mjs`           | Copia y personaliza plantillas en un repo consumidor               | Local (dev); CI de verificación de plantillas en `platform`              | `scripts/sync-templates.test.mjs`           |
+| `scripts/mfe/notify.mjs`               | Decide si un release de MFE se propaga al shell y dispara el aviso | CI del MFE (GitHub `mfe-notify.yml`, GitLab `.gitlab/ci/mfe-notify.yml`) | No hay test propio                          |
+| `scripts/mfe/bump.mjs`                 | Instala la versión de un MFE en el shell y abre o mergea el PR     | CI del shell (GitHub `mfe-bump.yml`, GitLab `.gitlab/ci/mfe-bump.yml`)   | `scripts/mfe/bump.test.mjs`                 |
+| `scripts/mfe/drift.mjs`                | Reporte semanal de atraso de MFEs (issue `mfe-drift`)              | CI del shell (`mfe-drift-report.yml`, apagado por variable)              | `scripts/mfe/drift.test.mjs`                |
+| `scripts/mfe/lib.mjs`                  | Lógica compartida de la propagación (sin CLI)                      | Importado por notify, bump, drift y por las plantillas                   | `scripts/mfe/lib.test.mjs`                  |
+| `scripts/apply-rulesets.mjs`           | Crea o actualiza rulesets de rama vía `gh api`                     | Local, por un administrador del repo                                     | No hay test                                 |
+| `scripts/enable-security-features.mjs` | Habilita alertas, security fixes, Actions y merge settings         | Local, por un administrador del repo                                     | `scripts/enable-security-features.test.mjs` |
+| `scripts/check-bundle-size.mjs`        | Mide gzip y brotli contra `bundle-budget.json`                     | CI de apps `lib` y `web` (GitHub y GitLab); local                        | `scripts/check-bundle-size.test.mjs`        |
+| `scripts/publish-with-retry.mjs`       | `pnpm publish` con reintento y backoff                             | Dentro de `semantic-release` en CI de release                            | No hay test                                 |
+| `scripts/set-version.mjs`              | Fija la misma versión en `packages/*/package.json`                 | Dentro de `semantic-release` en CI de release (root)                     | No hay test                                 |
+| `scripts/lib/repos.mjs`                | Owner por defecto, lista del ecosistema y resolución de `--all`    | Importado por apply-rulesets y enable-security-features                  | No hay test                                 |
 
 ---
 
@@ -43,16 +43,16 @@ node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [-
 
 **Opciones.**
 
-| Nombre | Tipo | Default | Descripción | Fuente |
-| --- | --- | --- | --- | --- |
-| `<repoPath>` | string posicional | (obligatorio) | Carpeta destino. Debe existir. Es el primer argumento que no es flag. | `scripts/sync-templates.mjs:36`, `:304` |
-| `--kind` | `web` \| `lib` \| `bff` | (obligatorio) | Tipo de repo. Sin él sale con código 2. Otro valor lanza error. | `:27`, `:162`, `:336` |
-| `--name` | string | `basename(<repoPath>)` | Nombre del repo: reemplaza `{{REPO_NAME}}` y los nombres de recursos k8s e imágenes ghcr. | `:28`, `:305`, `:260-266` |
-| `--module` | string | Inferido (ver nota) | Id del módulo para `/api/<id>/v1` (sólo afecta k8s y workflows). | `:29`, `:232-240` |
-| `--mfe` | boolean | `false` | El repo es un MFE (`lib` o `web`). Agrega `mfe-notify.yml` (GitHub y GitLab) y `scripts/mfe/notify.mjs` y `lib.mjs`. | `:31`, `:78-83`, `:151` |
-| `--shell` | boolean | `false` | El repo es el shell (sólo `web`). Agrega `mfe-bump.yml`, `mfe-drift-report.yml`, `platform-verify.yml`, `scripts/mfe/{bump,drift,lib}.mjs`. Protege `k8s/` existente. | `:32`, `:84-92`, `:152`, `:281` |
-| `--migrate` | boolean | Detectado | Activa Job de migraciones (sólo `bff`). Si no se pasa, se detecta por target `migrate` en el Dockerfile o por `job-migrate.yaml` bajo `k8s/`. | `:33`, `:243-252`, `:313` |
-| `--dry-run` | boolean | `false` | Lista qué escribiría sin escribir. | `:30`, `:324` |
+| Nombre       | Tipo                    | Default                | Descripción                                                                                                                                                           | Fuente                                  |
+| ------------ | ----------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `<repoPath>` | string posicional       | (obligatorio)          | Carpeta destino. Debe existir. Es el primer argumento que no es flag.                                                                                                 | `scripts/sync-templates.mjs:36`, `:304` |
+| `--kind`     | `web` \| `lib` \| `bff` | (obligatorio)          | Tipo de repo. Sin él sale con código 2. Otro valor lanza error.                                                                                                       | `:27`, `:162`, `:336`                   |
+| `--name`     | string                  | `basename(<repoPath>)` | Nombre del repo: reemplaza `{{REPO_NAME}}` y los nombres de recursos k8s e imágenes ghcr.                                                                             | `:28`, `:305`, `:260-266`               |
+| `--module`   | string                  | Inferido (ver nota)    | Id del módulo para `/api/<id>/v1` (sólo afecta k8s y workflows).                                                                                                      | `:29`, `:232-240`                       |
+| `--mfe`      | boolean                 | `false`                | El repo es un MFE (`lib` o `web`). Agrega `mfe-notify.yml` (GitHub y GitLab) y `scripts/mfe/notify.mjs` y `lib.mjs`.                                                  | `:31`, `:78-83`, `:151`                 |
+| `--shell`    | boolean                 | `false`                | El repo es el shell (sólo `web`). Agrega `mfe-bump.yml`, `mfe-drift-report.yml`, `platform-verify.yml`, `scripts/mfe/{bump,drift,lib}.mjs`. Protege `k8s/` existente. | `:32`, `:84-92`, `:152`, `:281`         |
+| `--migrate`  | boolean                 | Detectado              | Activa Job de migraciones (sólo `bff`). Si no se pasa, se detecta por target `migrate` en el Dockerfile o por `job-migrate.yaml` bajo `k8s/`.                         | `:33`, `:243-252`, `:313`               |
+| `--dry-run`  | boolean                 | `false`                | Lista qué escribiría sin escribir.                                                                                                                                    | `:30`, `:324`                           |
 
 **Nota sobre `--module`.** Orden de resolución: `--module`; luego `ARG MODULE_ID=<id>` del Dockerfile destino si existe y no es `mod`; luego el nombre del repo con el patrón `konnectere-<id>` (con sufijo `-bff` o `-web` opcional). Para `--kind bff` si no se resuelve, falla (`:307-310`).
 
@@ -62,11 +62,11 @@ node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [-
 
 **Códigos de salida.**
 
-| Código | Condición | Fuente |
-| --- | --- | --- |
-| 0 | Sincronización completa | `:342-346` |
-| 2 | Falta `<repoPath>` o `--kind` (imprime uso) | `:336-340` |
-| 1 | Excepción no capturada: destino inexistente, `--kind` inválido, combinaciones de flags inválidas, módulo no inferible. `main()` no tiene try/catch, así que imprime stack trace. | `:304`, `:151-162`, `:307-310` |
+| Código | Condición                                                                                                                                                                        | Fuente                         |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| 0      | Sincronización completa                                                                                                                                                          | `:342-346`                     |
+| 2      | Falta `<repoPath>` o `--kind` (imprime uso)                                                                                                                                      | `:336-340`                     |
+| 1      | Excepción no capturada: destino inexistente, `--kind` inválido, combinaciones de flags inválidas, módulo no inferible. `main()` no tiene try/catch, así que imprime stack trace. | `:304`, `:151-162`, `:307-310` |
 
 **Salida.** Una línea `N archivo(s) escritos, M conservados (konnectere:keep).` (con prefijo `[dry-run] ` si aplica) y, por cada conservado, `  conservado: <ruta>`.
 
@@ -103,40 +103,40 @@ node scripts/mfe/notify.mjs [--dry-run] [--provider gitlab]
 
 **Opciones (flags).**
 
-| Nombre | Tipo | Default | Descripción | Fuente |
-| --- | --- | --- | --- | --- |
-| `--dry-run` | boolean | `false` | No despacha. Imprime el payload JSON. | `scripts/mfe/notify.mjs:124`, `:107` |
-| `--provider gitlab` | valor | GitHub | Usa la variante GitLab (API v4 y pipeline del shell). Cualquier otro valor usa GitHub. | `:174-178` |
+| Nombre              | Tipo    | Default | Descripción                                                                            | Fuente                               |
+| ------------------- | ------- | ------- | -------------------------------------------------------------------------------------- | ------------------------------------ |
+| `--dry-run`         | boolean | `false` | No despacha. Imprime el payload JSON.                                                  | `scripts/mfe/notify.mjs:124`, `:107` |
+| `--provider gitlab` | valor   | GitHub  | Usa la variante GitLab (API v4 y pipeline del shell). Cualquier otro valor usa GitHub. | `:174-178`                           |
 
 **Variables de entorno.**
 
-| Nombre | Obligatoria | Uso | Fuente |
-| --- | --- | --- | --- |
-| `MFE_BRANCH` | Sí (GitHub) | Rama que publicó: `develop`, `qa` o `master`. | `:127`, `:135` |
-| `MFE_RELEASED` | Sí | `true` si la versión cambió en el release. | `:128` |
-| `MFE_VERSION` | Sí | Versión nueva (semver). | `:137` |
-| `MFE_SHA` | Sí (GitHub, salvo `MFE_MODE`) | Commit que disparó el workflow, para encontrar el PR. | `:131` |
-| `MFE_MODE` | No | Fuerza `auto-merge`, `mr` o `skip`. Salta la lectura de textos. | `:129` |
-| `MFE_SHELL_REPO` | No (default `josepanz/konnectere-shell`) | Repo del shell que recibe el dispatch. | `:153` |
-| `GITHUB_REPOSITORY` | Sí (GitHub) | Repo del MFE, para leer commit y PR. | `:127` |
-| `GH_TOKEN` | Sí (GitHub, sin `--dry-run`) | Lo usa `gh`. Sin él, el dispatch falla. | `:23-30` |
-| `CI_API_V4_URL` | Sí (GitLab) | Base de la API. | `:56` |
-| `CI_PROJECT_ID` | Sí (GitLab) | Proyecto del MFE. | `:69`, `:75` |
-| `CI_COMMIT_SHA` | Sí (GitLab) | Commit para buscar el MR. | `:69` |
-| `CI_COMMIT_BRANCH` | Sí (GitLab) | Rama: define canal y filtra el MR. | `:71`, `:93` |
-| `CI_COMMIT_MESSAGE` | No (GitLab) | Primer texto a buscar. | `:66` |
-| `MFE_BUMP_TOKEN` | Sí (GitLab, sin `MFE_MODE`) | Token de API. | `:58` |
-| `MFE_SHELL_PROJECT` | Sí (GitLab) | Proyecto del shell (ruta URL-encoded). | `:114` |
-| `MFE_SHELL_REF` | No (default `develop`) | Rama del shell para el pipeline. | `:117` |
+| Nombre              | Obligatoria                              | Uso                                                             | Fuente         |
+| ------------------- | ---------------------------------------- | --------------------------------------------------------------- | -------------- |
+| `MFE_BRANCH`        | Sí (GitHub)                              | Rama que publicó: `develop`, `qa` o `master`.                   | `:127`, `:135` |
+| `MFE_RELEASED`      | Sí                                       | `true` si la versión cambió en el release.                      | `:128`         |
+| `MFE_VERSION`       | Sí                                       | Versión nueva (semver).                                         | `:137`         |
+| `MFE_SHA`           | Sí (GitHub, salvo `MFE_MODE`)            | Commit que disparó el workflow, para encontrar el PR.           | `:131`         |
+| `MFE_MODE`          | No                                       | Fuerza `auto-merge`, `mr` o `skip`. Salta la lectura de textos. | `:129`         |
+| `MFE_SHELL_REPO`    | No (default `josepanz/konnectere-shell`) | Repo del shell que recibe el dispatch.                          | `:153`         |
+| `GITHUB_REPOSITORY` | Sí (GitHub)                              | Repo del MFE, para leer commit y PR.                            | `:127`         |
+| `GH_TOKEN`          | Sí (GitHub, sin `--dry-run`)             | Lo usa `gh`. Sin él, el dispatch falla.                         | `:23-30`       |
+| `CI_API_V4_URL`     | Sí (GitLab)                              | Base de la API.                                                 | `:56`          |
+| `CI_PROJECT_ID`     | Sí (GitLab)                              | Proyecto del MFE.                                               | `:69`, `:75`   |
+| `CI_COMMIT_SHA`     | Sí (GitLab)                              | Commit para buscar el MR.                                       | `:69`          |
+| `CI_COMMIT_BRANCH`  | Sí (GitLab)                              | Rama: define canal y filtra el MR.                              | `:71`, `:93`   |
+| `CI_COMMIT_MESSAGE` | No (GitLab)                              | Primer texto a buscar.                                          | `:66`          |
+| `MFE_BUMP_TOKEN`    | Sí (GitLab, sin `MFE_MODE`)              | Token de API.                                                   | `:58`          |
+| `MFE_SHELL_PROJECT` | Sí (GitLab)                              | Proyecto del shell (ruta URL-encoded).                          | `:114`         |
+| `MFE_SHELL_REF`     | No (default `develop`)                   | Rama del shell para el pipeline.                                | `:117`         |
 
 **Lectura de textos (cuándo se mira el PR).** Sólo si `MFE_RELEASED=true` y no hay `MFE_MODE`. GitHub: mensaje del commit, título, cuerpo y todos los commits del PR mergeado hacia la rama (`collectTexts`, `:32-50`). GitLab: mensaje del commit, título, descripción y commits del MR mergeado (`collectTextsGitLab`, `~62-80`).
 
 **Códigos de salida.**
 
-| Código | Condición | Fuente |
-| --- | --- | --- |
-| 0 | Sin propagación por motivo normal (rama no larga, sin release, sin palabra clave, `[skip]`), o dispatch enviado | `:101-103`, `:143-145` |
-| 1 | `plan.error` (paquete no soportado o versión inválida) o excepción (`gh`, HTTP de GitLab, JSON) | `:102`, `:144`, `:182-184` |
+| Código | Condición                                                                                                       | Fuente                     |
+| ------ | --------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 0      | Sin propagación por motivo normal (rama no larga, sin release, sin palabra clave, `[skip]`), o dispatch enviado | `:101-103`, `:143-145`     |
+| 1      | `plan.error` (paquete no soportado o versión inválida) o excepción (`gh`, HTTP de GitLab, JSON)                 | `:102`, `:144`, `:182-184` |
 
 **Efecto del dispatch.**
 
@@ -178,25 +178,25 @@ node scripts/mfe/bump.mjs [--dry-run] [--provider gitlab]
 
 **Opciones (flags).**
 
-| Nombre | Tipo | Default | Descripción | Fuente |
-| --- | --- | --- | --- | --- |
-| `--dry-run` | boolean | `false` | Valida y muestra el plan. Retorna antes de cualquier comando `git`, `gh` o `pnpm`. | `scripts/mfe/bump.mjs:251`, `:260-264` |
-| `--provider gitlab` | valor | GitHub | Variante GitLab: MR por push options y auto-merge con `merge_when_pipeline_succeeds`. | `:265-267`, `:188-200` |
+| Nombre              | Tipo    | Default | Descripción                                                                           | Fuente                                 |
+| ------------------- | ------- | ------- | ------------------------------------------------------------------------------------- | -------------------------------------- |
+| `--dry-run`         | boolean | `false` | Valida y muestra el plan. Retorna antes de cualquier comando `git`, `gh` o `pnpm`.    | `scripts/mfe/bump.mjs:251`, `:260-264` |
+| `--provider gitlab` | valor   | GitHub  | Variante GitLab: MR por push options y auto-merge con `merge_when_pipeline_succeeds`. | `:265-267`, `:188-200`                 |
 
 **Variables de entorno (entradas del plan).**
 
-| Nombre | Obligatoria | Validación y uso | Fuente |
-| --- | --- | --- | --- |
-| `MFE_PACKAGE` | Sí | Debe cumplir `@josepanz/konnectere-<id>-web`. | `lib.mjs:12`, `:78-79` |
-| `MFE_VERSION` | Sí | Semver `x.y.z` con prerelease opcional. | `lib.mjs:11`, `:80` |
-| `MFE_CHANNEL` | Sí | `beta` (develop), `next` (qa) o `latest` (master). | `lib.mjs:82` |
-| `MFE_MODE` | No (default `mr`) | `mr` o `auto-merge`. En `latest`, `auto-merge` pasa a `mr`. | `lib.mjs:93` |
-| `GITHUB_REPOSITORY` | Sí (GitHub) | Repo del shell para checks y merge. | `bump.mjs:258` |
-| `GH_TOKEN` | Sí (GitHub) | Lo usa `gh` para PR y checks. | `:22-29` |
-| `NODE_AUTH_TOKEN` | Sí | Lo lee `pnpm install --lockfile-only` vía registro. Lo define el workflow. | `workflows/mfe-bump.yml` |
-| `MFE_REQUIRED_CHECKS` | No | Lista separada por comas de checks requeridos. | `:49-53` |
-| `CI_API_V4_URL`, `CI_PROJECT_ID`, `CI_PROJECT_PATH`, `CI_SERVER_HOST` | Sí (GitLab) | API, proyecto y host para listar MRs y para el remoto con token. | `:155-163` |
-| `MFE_BUMP_TOKEN` | Sí (GitLab) | Token de API y de push. | `:156`, `:163` |
+| Nombre                                                                | Obligatoria       | Validación y uso                                                           | Fuente                   |
+| --------------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------- | ------------------------ |
+| `MFE_PACKAGE`                                                         | Sí                | Debe cumplir `@josepanz/konnectere-<id>-web`.                              | `lib.mjs:12`, `:78-79`   |
+| `MFE_VERSION`                                                         | Sí                | Semver `x.y.z` con prerelease opcional.                                    | `lib.mjs:11`, `:80`      |
+| `MFE_CHANNEL`                                                         | Sí                | `beta` (develop), `next` (qa) o `latest` (master).                         | `lib.mjs:82`             |
+| `MFE_MODE`                                                            | No (default `mr`) | `mr` o `auto-merge`. En `latest`, `auto-merge` pasa a `mr`.                | `lib.mjs:93`             |
+| `GITHUB_REPOSITORY`                                                   | Sí (GitHub)       | Repo del shell para checks y merge.                                        | `bump.mjs:258`           |
+| `GH_TOKEN`                                                            | Sí (GitHub)       | Lo usa `gh` para PR y checks.                                              | `:22-29`                 |
+| `NODE_AUTH_TOKEN`                                                     | Sí                | Lo lee `pnpm install --lockfile-only` vía registro. Lo define el workflow. | `workflows/mfe-bump.yml` |
+| `MFE_REQUIRED_CHECKS`                                                 | No                | Lista separada por comas de checks requeridos.                             | `:49-53`                 |
+| `CI_API_V4_URL`, `CI_PROJECT_ID`, `CI_PROJECT_PATH`, `CI_SERVER_HOST` | Sí (GitLab)       | API, proyecto y host para listar MRs y para el remoto con token.           | `:155-163`               |
+| `MFE_BUMP_TOKEN`                                                      | Sí (GitLab)       | Token de API y de push.                                                    | `:156`, `:163`           |
 
 **Comportamiento (orden de ejecución).**
 
@@ -209,10 +209,10 @@ node scripts/mfe/bump.mjs [--dry-run] [--provider gitlab]
 
 **Códigos de salida.**
 
-| Código | Condición | Fuente |
-| --- | --- | --- |
-| 0 | Éxito, `--dry-run`, versión ya presente, PR listo para revisión o mergeado | `:251-285` |
-| 1 | Cualquier error (validación, git, gh, checks fallidos, timeout, archivos inesperados) | `:287-290` |
+| Código | Condición                                                                             | Fuente     |
+| ------ | ------------------------------------------------------------------------------------- | ---------- |
+| 0      | Éxito, `--dry-run`, versión ya presente, PR listo para revisión o mergeado            | `:251-285` |
+| 1      | Cualquier error (validación, git, gh, checks fallidos, timeout, archivos inesperados) | `:287-290` |
 
 **Ejemplo.**
 
@@ -249,8 +249,8 @@ node scripts/mfe/drift.mjs [--dry-run]
 
 **Opciones.**
 
-| Nombre | Tipo | Default | Descripción | Fuente |
-| --- | --- | --- | --- | --- |
+| Nombre      | Tipo    | Default | Descripción                                                  | Fuente                                  |
+| ----------- | ------- | ------- | ------------------------------------------------------------ | --------------------------------------- |
 | `--dry-run` | boolean | `false` | Imprime el cuerpo del issue o "Sin atraso" sin tocar issues. | `scripts/mfe/drift.mjs:202`, `:207-210` |
 
 **Constantes fijas.** Label `mfe-drift` (`:12`), título `Atraso de MFEs respecto a su canal` (`:13`), registro de GitHub Packages (constante `REGISTRY`, `:14`), alias válidos `@konnectere/*-web` (`:15`). Mapeo rama a canal: `develop` a `beta`, `qa` a `next`, `master` a `latest` (`lib.mjs:4`).
@@ -259,11 +259,11 @@ node scripts/mfe/drift.mjs [--dry-run]
 
 **Variables de entorno.**
 
-| Nombre | Obligatoria | Uso | Fuente |
-| --- | --- | --- | --- |
-| `GH_TOKEN` | Sí (sin `--dry-run`) | Lo usa `gh` (label, issue). Workflow: `github.token`. | `:22`, `:133-199` |
-| `GITHUB_REPOSITORY` | Sí (sin `--dry-run`) | Repo para las operaciones de issue. | `:211` |
-| `NODE_AUTH_TOKEN` | Sí en la práctica | Autenticación del registro para la consulta de dist-tags (lo define el workflow). | cabecera `:6`, `:103-111` |
+| Nombre              | Obligatoria          | Uso                                                                               | Fuente                    |
+| ------------------- | -------------------- | --------------------------------------------------------------------------------- | ------------------------- |
+| `GH_TOKEN`          | Sí (sin `--dry-run`) | Lo usa `gh` (label, issue). Workflow: `github.token`.                             | `:22`, `:133-199`         |
+| `GITHUB_REPOSITORY` | Sí (sin `--dry-run`) | Repo para las operaciones de issue.                                               | `:211`                    |
+| `NODE_AUTH_TOKEN`   | Sí en la práctica    | Autenticación del registro para la consulta de dist-tags (lo define el workflow). | cabecera `:6`, `:103-111` |
 
 **Códigos de salida.** 0 en operación normal. 1 si se produce una excepción no capturada (`main()` no tiene try/catch, `:201-217`). Los fallos de `gh` y de `npm view` **no** cortan la ejecución (ver limitaciones).
 
@@ -286,15 +286,15 @@ Consulta el registro, por eso requiere red y `NODE_AUTH_TOKEN` configurado en el
 
 **Exports relevantes.**
 
-| Export | Función | Fuente |
-| --- | --- | --- |
-| `CHANNEL_BY_BRANCH`, `TARGET_BY_CHANNEL`, `CHANNELS` | Mapeos rama, canal y destino | `:4-8` |
-| `parseKeywords(text)` | Detecta `[auto-merge]`, `[mr]`/`[pr]`, `[skip]`/`[no-install]` (sin distinguir mayúsculas) | `:23-31` |
-| `decideMode(texts, channel)` | Decide `skip`, `mr`, `auto-merge` o `none` | `:39-52` |
-| `planNotify(...)` | Decisión completa de notify | `:54-72` |
-| `planBump(...)` | Valida payload y calcula destino, alias, spec, rama, título y URL de release | `:76-98` |
-| `replaceDependency(source, alias, spec)` | Reemplaza el valor de un alias sin re-serializar el JSON | `:102-111` |
-| `installedVersion(spec)` | Extrae la versión de un spec `npm:` | `:114-117` |
+| Export                                               | Función                                                                                    | Fuente     |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------- |
+| `CHANNEL_BY_BRANCH`, `TARGET_BY_CHANNEL`, `CHANNELS` | Mapeos rama, canal y destino                                                               | `:4-8`     |
+| `parseKeywords(text)`                                | Detecta `[auto-merge]`, `[mr]`/`[pr]`, `[skip]`/`[no-install]` (sin distinguir mayúsculas) | `:23-31`   |
+| `decideMode(texts, channel)`                         | Decide `skip`, `mr`, `auto-merge` o `none`                                                 | `:39-52`   |
+| `planNotify(...)`                                    | Decisión completa de notify                                                                | `:54-72`   |
+| `planBump(...)`                                      | Valida payload y calcula destino, alias, spec, rama, título y URL de release               | `:76-98`   |
+| `replaceDependency(source, alias, spec)`             | Reemplaza el valor de un alias sin re-serializar el JSON                                   | `:102-111` |
+| `installedVersion(spec)`                             | Extrae la versión de un spec `npm:`                                                        | `:114-117` |
 
 ---
 
@@ -314,11 +314,11 @@ node scripts/apply-rulesets.mjs <repo...|--all> [--dry-run]
 
 **Opciones.**
 
-| Nombre | Tipo | Default | Descripción | Fuente |
-| --- | --- | --- | --- | --- |
-| `<repo...>` | string posicional (varios) | (obligatorio salvo `--all`) | Nombre (owner por defecto) o `owner/repo`. | `scripts/apply-rulesets.mjs:111-114`, `scripts/lib/repos.mjs:18-25` |
-| `--all` | boolean | `false` | Usa `ECOSYSTEM_REPOS` e ignora los posicionales. | `:113`, `scripts/lib/repos.mjs:23-25` |
-| `--dry-run` | boolean | `false` | Muestra las llamadas planificadas sin consultar ni escribir. | `:110`, `:97-99` |
+| Nombre      | Tipo                       | Default                     | Descripción                                                  | Fuente                                                              |
+| ----------- | -------------------------- | --------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `<repo...>` | string posicional (varios) | (obligatorio salvo `--all`) | Nombre (owner por defecto) o `owner/repo`.                   | `scripts/apply-rulesets.mjs:111-114`, `scripts/lib/repos.mjs:18-25` |
+| `--all`     | boolean                    | `false`                     | Usa `ECOSYSTEM_REPOS` e ignora los posicionales.             | `:113`, `scripts/lib/repos.mjs:23-25`                               |
+| `--dry-run` | boolean                    | `false`                     | Muestra las llamadas planificadas sin consultar ni escribir. | `:110`, `:97-99`                                                    |
 
 **Owner por defecto.** `DEFAULT_OWNER` en `scripts/lib/repos.mjs:2`.
 
@@ -330,11 +330,11 @@ node scripts/apply-rulesets.mjs <repo...|--all> [--dry-run]
 
 **Códigos de salida.**
 
-| Código | Condición | Fuente |
-| --- | --- | --- |
-| 0 | Todo aplicado, o repo omitido por plan 403 | `:121` |
-| 1 | Algún ruleset o listado falló (no-403) | `:120-121`, `:53`, `:81` |
-| 2 | Sin repos ni `--all` (imprime uso) | `:115-118` |
+| Código | Condición                                  | Fuente                   |
+| ------ | ------------------------------------------ | ------------------------ |
+| 0      | Todo aplicado, o repo omitido por plan 403 | `:121`                   |
+| 1      | Algún ruleset o listado falló (no-403)     | `:120-121`, `:53`, `:81` |
+| 2      | Sin repos ni `--all` (imprime uso)         | `:115-118`               |
 
 **Ejemplos.**
 
@@ -377,31 +377,31 @@ node scripts/enable-security-features.mjs <repo...|--all> [--dry-run]
 
 **Opciones.**
 
-| Nombre | Tipo | Default | Descripción | Fuente |
-| --- | --- | --- | --- | --- |
-| `<repo...>` | string posicional | (obligatorio salvo `--all`) | Nombre (owner por defecto) o `owner/repo`. | `scripts/enable-security-features.mjs:82-85` |
-| `--all` | boolean | `false` | Todo `ECOSYSTEM_REPOS`. | `:81` |
-| `--dry-run` | boolean | `false` | Imprime `[dry-run] gh ...` sin escribir. Sí hace una lectura (`gh api repos/<repo>`) para conocer la visibilidad. | `:80`, `:95-103` |
+| Nombre      | Tipo              | Default                     | Descripción                                                                                                       | Fuente                                       |
+| ----------- | ----------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `<repo...>` | string posicional | (obligatorio salvo `--all`) | Nombre (owner por defecto) o `owner/repo`.                                                                        | `scripts/enable-security-features.mjs:82-85` |
+| `--all`     | boolean           | `false`                     | Todo `ECOSYSTEM_REPOS`.                                                                                           | `:81`                                        |
+| `--dry-run` | boolean           | `false`                     | Imprime `[dry-run] gh ...` sin escribir. Sí hace una lectura (`gh api repos/<repo>`) para conocer la visibilidad. | `:80`, `:95-103`                             |
 
 **Pasos (planFor, `:13-52`).**
 
-| Paso | Llamada | Fuente |
-| --- | --- | --- |
-| Vulnerability alerts | `PUT repos/<repo>/vulnerability-alerts` | `:16` |
-| Automated security fixes | `PUT repos/<repo>/automated-security-fixes` | `:18-20` |
-| Actions habilitadas | `PUT repos/<repo>/actions/permissions` con `enabled=true`, `allowed_actions=all` | `:22-33` |
-| Sólo merge commit | `PATCH repos/<repo>` con `allow_merge_commit=true`, `allow_squash_merge=false`, `allow_rebase_merge=false`, `delete_branch_on_merge=false` | `:35-50`, `:48` |
-| Secret scanning y push protection (sólo públicos, sólo lo que falte) | `PATCH repos/<repo>` con `security_and_analysis` | `secretScanningPlan`, `:58-76` |
+| Paso                                                                 | Llamada                                                                                                                                    | Fuente                         |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
+| Vulnerability alerts                                                 | `PUT repos/<repo>/vulnerability-alerts`                                                                                                    | `:16`                          |
+| Automated security fixes                                             | `PUT repos/<repo>/automated-security-fixes`                                                                                                | `:18-20`                       |
+| Actions habilitadas                                                  | `PUT repos/<repo>/actions/permissions` con `enabled=true`, `allowed_actions=all`                                                           | `:22-33`                       |
+| Sólo merge commit                                                    | `PATCH repos/<repo>` con `allow_merge_commit=true`, `allow_squash_merge=false`, `allow_rebase_merge=false`, `delete_branch_on_merge=false` | `:35-50`, `:48`                |
+| Secret scanning y push protection (sólo públicos, sólo lo que falte) | `PATCH repos/<repo>` con `security_and_analysis`                                                                                           | `secretScanningPlan`, `:58-76` |
 
 **Variables de entorno.** Ninguna propia. `gh` debe estar autenticado con permiso de administración.
 
 **Códigos de salida.**
 
-| Código | Condición | Fuente |
-| --- | --- | --- |
-| 0 | Todos los pasos OK (o dry-run) | `:115` |
-| 1 | Algún paso falló, incluida la lectura de visibilidad (continúa con los demás repos) | `:97-100`, `:111`, `:115` |
-| 2 | Sin repos (imprime uso) | `:86-89` |
+| Código | Condición                                                                           | Fuente                    |
+| ------ | ----------------------------------------------------------------------------------- | ------------------------- |
+| 0      | Todos los pasos OK (o dry-run)                                                      | `:115`                    |
+| 1      | Algún paso falló, incluida la lectura de visibilidad (continúa con los demás repos) | `:97-100`, `:111`, `:115` |
+| 2      | Sin repos (imprime uso)                                                             | `:86-89`                  |
 
 **Ejemplo.**
 
@@ -429,14 +429,14 @@ node scripts/check-bundle-size.mjs [--budget bundle-budget.json] [--root .] [--j
 
 **Opciones.**
 
-| Nombre | Tipo | Default | Descripción | Fuente |
-| --- | --- | --- | --- | --- |
-| `--budget` | string (ruta) | `bundle-budget.json` | Presupuesto, relativo a `--root`. | `scripts/check-bundle-size.mjs:173`, `:176`, `:193` |
-| `--root` | string (ruta) | `.` | Raíz; `dist` se resuelve desde aquí. | `:174`, `:177`, `:192` |
-| `--json` | boolean | `false` | Texto a stderr y JSON a stdout. | `:178`, `:211-213` |
-| `--out` | string (ruta) | (no escribe) | Guarda el resultado JSON. Lo usa la CI para comparar con la rama base. | `:179`, `:209` |
-| `--base` | string (ruta) | (sin base) | JSON de la rama base. Si no se puede leer, avisa y sigue sin diferencia. | `:180`, `:200-208` |
-| `--markdown-out` | string (ruta) | (no escribe) | Tabla markdown con marcador `<!-- konnectere-bundle-size -->`. | `:181`, `:210`, `:16` |
+| Nombre           | Tipo          | Default              | Descripción                                                              | Fuente                                              |
+| ---------------- | ------------- | -------------------- | ------------------------------------------------------------------------ | --------------------------------------------------- |
+| `--budget`       | string (ruta) | `bundle-budget.json` | Presupuesto, relativo a `--root`.                                        | `scripts/check-bundle-size.mjs:173`, `:176`, `:193` |
+| `--root`         | string (ruta) | `.`                  | Raíz; `dist` se resuelve desde aquí.                                     | `:174`, `:177`, `:192`                              |
+| `--json`         | boolean       | `false`              | Texto a stderr y JSON a stdout.                                          | `:178`, `:211-213`                                  |
+| `--out`          | string (ruta) | (no escribe)         | Guarda el resultado JSON. Lo usa la CI para comparar con la rama base.   | `:179`, `:209`                                      |
+| `--base`         | string (ruta) | (sin base)           | JSON de la rama base. Si no se puede leer, avisa y sigue sin diferencia. | `:180`, `:200-208`                                  |
+| `--markdown-out` | string (ruta) | (no escribe)         | Tabla markdown con marcador `<!-- konnectere-bundle-size -->`.           | `:181`, `:210`, `:16`                               |
 
 Cualquier otro argumento causa `argumento desconocido` y salida 2 (`:182`).
 
@@ -446,11 +446,11 @@ Cualquier otro argumento causa `argumento desconocido` y salida 2 (`:182`).
 
 **Códigos de salida.**
 
-| Código | Condición | Fuente |
-| --- | --- | --- |
-| 0 | Todas las entradas dentro de presupuesto | `:215` |
-| 1 | Alguna entrada excede, o no tiene archivos y no es `optional` | `:215`, `:93` |
-| 2 | Argumento desconocido, presupuesto ilegible o inválido | `:195-198`, `:182` |
+| Código | Condición                                                     | Fuente             |
+| ------ | ------------------------------------------------------------- | ------------------ |
+| 0      | Todas las entradas dentro de presupuesto                      | `:215`             |
+| 1      | Alguna entrada excede, o no tiene archivos y no es `optional` | `:215`, `:93`      |
+| 2      | Argumento desconocido, presupuesto ilegible o inválido        | `:195-198`, `:182` |
 
 **Salida.** Por entrada: `OK  <name>: <gzip> KB gzip, <brotli> KB brotli (presupuesto <g> / <b> KB)` o `FAIL ...`. Si no hay archivos: `- ningún archivo coincide con "include"`.
 
@@ -484,12 +484,12 @@ node scripts/publish-with-retry.mjs <dist-tag> [--recursive] [--attempts N] [--b
 
 **Opciones.**
 
-| Nombre | Tipo | Default | Descripción | Fuente |
-| --- | --- | --- | --- | --- |
-| `<dist-tag>` | string posicional | (obligatorio) | Tag de publicación: `beta`, `next` o `latest`. | `scripts/publish-with-retry.mjs:22-31`, `:41-44` |
-| `--recursive` | boolean | `false` | Publica `packages/*` con `pnpm -r --filter ./packages/* publish`. | `:26`, `:34-37` |
-| `--attempts` | número | `5` | Intentos máximos. | `:23`, `:27` |
-| `--base-delay-ms` | número | `5000` | Base del backoff: `base * 2^(intento-1)`. | `:23`, `:28`, `:18-20` |
+| Nombre            | Tipo              | Default       | Descripción                                                       | Fuente                                           |
+| ----------------- | ----------------- | ------------- | ----------------------------------------------------------------- | ------------------------------------------------ |
+| `<dist-tag>`      | string posicional | (obligatorio) | Tag de publicación: `beta`, `next` o `latest`.                    | `scripts/publish-with-retry.mjs:22-31`, `:41-44` |
+| `--recursive`     | boolean           | `false`       | Publica `packages/*` con `pnpm -r --filter ./packages/* publish`. | `:26`, `:34-37`                                  |
+| `--attempts`      | número            | `5`           | Intentos máximos.                                                 | `:23`, `:27`                                     |
+| `--base-delay-ms` | número            | `5000`        | Base del backoff: `base * 2^(intento-1)`.                         | `:23`, `:28`, `:18-20`                           |
 
 **Comando interno.** `pnpm publish --no-git-checks --tag <dist-tag>` (o la variante recursiva). Se ejecuta con `shell: true` en Windows (`:52-55`).
 
@@ -499,11 +499,11 @@ node scripts/publish-with-retry.mjs <dist-tag> [--recursive] [--attempts N] [--b
 
 **Códigos de salida.**
 
-| Código | Condición | Fuente |
-| --- | --- | --- |
-| 0 | Publicado; o paquete `private` sin `--recursive`; o "ya publicado" en un reintento | `:45-48`, `:58`, `:61` |
-| 2 | Falta `<dist-tag>` | `:41-44` |
-| `status` de pnpm | Error no reintentable, o último intento | `:62` |
+| Código           | Condición                                                                          | Fuente                 |
+| ---------------- | ---------------------------------------------------------------------------------- | ---------------------- |
+| 0                | Publicado; o paquete `private` sin `--recursive`; o "ya publicado" en un reintento | `:45-48`, `:58`, `:61` |
+| 2                | Falta `<dist-tag>`                                                                 | `:41-44`               |
+| `status` de pnpm | Error no reintentable, o último intento                                            | `:62`                  |
 
 **Ejemplo.** No ejecutar fuera de CI. Ejemplo de la forma en que lo invoca `semantic-release`:
 
@@ -529,8 +529,8 @@ node scripts/set-version.mjs <semver>
 
 **Opciones.**
 
-| Nombre | Tipo | Default | Descripción | Fuente |
-| --- | --- | --- | --- | --- |
+| Nombre     | Tipo              | Default       | Descripción                        | Fuente                         |
+| ---------- | ----------------- | ------------- | ---------------------------------- | ------------------------------ |
 | `<semver>` | string posicional | (obligatorio) | Regex `^\d+\.\d+\.\d+(-[\w.]+)?$`. | `scripts/set-version.mjs:6-10` |
 
 **Variables de entorno.** Ninguna.
@@ -551,12 +551,12 @@ node scripts/set-version.mjs 1.2.0-beta.1
 
 **Propósito.** Owner por defecto, lista de repos del ecosistema y resolución de argumentos.
 
-| Export | Descripción | Fuente |
-| --- | --- | --- |
-| `DEFAULT_OWNER` | Owner para nombres sin `/` | `:2` |
-| `ECOSYSTEM_REPOS` | Lista de 11 repos (`konnectere-platform`, `konnectere-ui`, `konnectere-shell`, `konnectere-auth-web`, `konnectere-auth-bff`, `konnectere-admin-web`, `konnectere-admin-bff`, `konnectere-crm-web`, `konnectere-crm-bff`, `konnectere-content`, `konnectere-content-web`) | `:3-15` |
-| `qualify(repo, owner)` | `repo` a `owner/repo`; respeta si ya tiene `/` | `:18-20` |
-| `resolveRepos(positional, all)` | Si `all`, devuelve la lista del ecosistema ignorando posicionales | `:23-25` |
+| Export                          | Descripción                                                                                                                                                                                                                                                              | Fuente   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| `DEFAULT_OWNER`                 | Owner para nombres sin `/`                                                                                                                                                                                                                                               | `:2`     |
+| `ECOSYSTEM_REPOS`               | Lista de 11 repos (`konnectere-platform`, `konnectere-ui`, `konnectere-shell`, `konnectere-auth-web`, `konnectere-auth-bff`, `konnectere-admin-web`, `konnectere-admin-bff`, `konnectere-crm-web`, `konnectere-crm-bff`, `konnectere-content`, `konnectere-content-web`) | `:3-15`  |
+| `qualify(repo, owner)`          | `repo` a `owner/repo`; respeta si ya tiene `/`                                                                                                                                                                                                                           | `:18-20` |
+| `resolveRepos(positional, all)` | Si `all`, devuelve la lista del ecosistema ignorando posicionales                                                                                                                                                                                                        | `:23-25` |
 
 ---
 

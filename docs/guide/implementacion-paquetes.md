@@ -23,11 +23,11 @@ No poner el token en este archivo. El README del repo indica que pnpm no interpo
 
 ## Paso 2. Credencial (sólo nombres de variables)
 
-| Contexto | Variable | Dónde se define | Fuente |
-| --- | --- | --- | --- |
-| Local | variable de auth de npm para el registry (`npm_config_` seguido del host y `:_authToken`; el nombre exacto está en el README del repo) | Variable de entorno de la sesión de shell, no un archivo | `README.md` sección "Consumir los paquetes" |
-| GitHub Actions | `NODE_AUTH_TOKEN` | `secrets` del repo; según el caso `PACKAGES_TOKEN` (PAT con `read:packages`) o `GITHUB_TOKEN` si el repo consumidor tiene acceso al paquete | `.github/workflows/release.yml:41`, `.github/workflows/gitlab-ci-verify.yml:68` |
-| GitLab CI | `NODE_AUTH_TOKEN` | Variable de CI; el job la escribe como `_authToken` en `$HOME/.npmrc` | `.gitlab-ci.yml:55` |
+| Contexto       | Variable                                                                                                                               | Dónde se define                                                                                                                             | Fuente                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Local          | variable de auth de npm para el registry (`npm_config_` seguido del host y `:_authToken`; el nombre exacto está en el README del repo) | Variable de entorno de la sesión de shell, no un archivo                                                                                    | `README.md` sección "Consumir los paquetes"                                     |
+| GitHub Actions | `NODE_AUTH_TOKEN`                                                                                                                      | `secrets` del repo; según el caso `PACKAGES_TOKEN` (PAT con `read:packages`) o `GITHUB_TOKEN` si el repo consumidor tiene acceso al paquete | `.github/workflows/release.yml:41`, `.github/workflows/gitlab-ci-verify.yml:68` |
+| GitLab CI      | `NODE_AUTH_TOKEN`                                                                                                                      | Variable de CI; el job la escribe como `_authToken` en `$HOME/.npmrc`                                                                       | `.gitlab-ci.yml:55`                                                             |
 
 Comprobar que la variable está definida sin mostrar su valor:
 
@@ -259,7 +259,9 @@ export const crmModule = defineModule({
   displayName: 'CRM',
   version: '1.0.0',
   basePath: '/crm',
-  navigation: [{ id: 'contacts', label: 'Contactos', path: '/crm/contacts', permission: 'crm:contacts.read' }],
+  navigation: [
+    { id: 'contacts', label: 'Contactos', path: '/crm/contacts', permission: 'crm:contacts.read' },
+  ],
   routes: { private: [{ path: 'contacts' }] },
   permissions: ['crm:contacts.read'],
 });
@@ -275,14 +277,14 @@ Registro de remotes en Module Federation (si aplica): `parseRemoteRegistry` vali
 
 Leídas por `sessionOptionsFromEnv()` (salvo `SERVICE_API_KEYS`, que se lee en el código del consumidor). Los valores son placeholders:
 
-| Variable | Obligatoria | Valor esperado | Fuente |
-| --- | --- | --- | --- |
-| `SESSION_STRATEGY` | no (default `redis`) | `redis` o `jwt` | `packages/bff-kit/src/session.module.ts:51` |
-| `REDIS_URL` | sí, con `redis` | URL de Redis, por ejemplo `redis://localhost:6379` | `session.module.ts:56` |
-| `SESSION_JWT_KEYS` | sí, con `jwt` | `<kid>:<clave-base64url-32-bytes>[,<kid2>:<clave2>]` | `session.module.ts:59-68` |
-| `SESSION_JWT_ACTIVE_KID` | no | `kid` de la clave que cifra; por defecto la primera | `session.module.ts:73` |
-| `SESSION_JWT_MAX_BYTES` | no | entero; por defecto 3500 (ver limitación de valores no numéricos) | `session.module.ts:74` |
-| `SERVICE_API_KEYS` | sólo si hay M2M | `<id>:<sha256-hex>[,<id2>:<sha256-hex2>]` | `service-auth.guard.ts:35-45` |
+| Variable                 | Obligatoria          | Valor esperado                                                    | Fuente                                      |
+| ------------------------ | -------------------- | ----------------------------------------------------------------- | ------------------------------------------- |
+| `SESSION_STRATEGY`       | no (default `redis`) | `redis` o `jwt`                                                   | `packages/bff-kit/src/session.module.ts:51` |
+| `REDIS_URL`              | sí, con `redis`      | URL de Redis, por ejemplo `redis://localhost:6379`                | `session.module.ts:56`                      |
+| `SESSION_JWT_KEYS`       | sí, con `jwt`        | `<kid>:<clave-base64url-32-bytes>[,<kid2>:<clave2>]`              | `session.module.ts:59-68`                   |
+| `SESSION_JWT_ACTIVE_KID` | no                   | `kid` de la clave que cifra; por defecto la primera               | `session.module.ts:73`                      |
+| `SESSION_JWT_MAX_BYTES`  | no                   | entero; por defecto 3500 (ver limitación de valores no numéricos) | `session.module.ts:74`                      |
+| `SERVICE_API_KEYS`       | sólo si hay M2M      | `<id>:<sha256-hex>[,<id2>:<sha256-hex2>]`                         | `service-auth.guard.ts:35-45`               |
 
 Generar una clave de 32 bytes para `SESSION_JWT_KEYS` (comando de Node, no forma parte del paquete). Debe ser la misma en el BFF de autenticación y en los BFF de dominio:
 
