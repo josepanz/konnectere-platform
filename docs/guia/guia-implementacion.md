@@ -150,21 +150,21 @@ Las versiones salen de `package.json` (`engines`, `packageManager`), de `.nvmrc`
 
 ### Versiones estables de referencia
 
-Versiones publicadas en el canal `latest` (rama `master`) al cierre de la fase de i18n y marca propia. Las ramas `qa` y `develop` de las librerías y los MFE llevan la misma versión; las del shell difieren a propósito (ver [Promoción del shell entre ramas largas](#promoción-del-shell-entre-ramas-largas)): `1.3.0-next.5` en `qa` y `1.3.0-beta.4` en `develop`.
+Versiones publicadas en el canal `latest` (rama `master`) al cierre de la fase de auditoría (eventos, datos y logs); `ui` y las webs no tocadas siguen en las de la fase de i18n y marca propia. Las ramas `qa` y `develop` de las librerías y los MFE llevan la misma versión; las del shell difieren a propósito (ver [Promoción del shell entre ramas largas](#promoción-del-shell-entre-ramas-largas)): `1.3.0-next.7` en `qa` y `1.3.0-beta.5` en `develop` (todas con admin-web 1.2.0).
 
-| Repo / paquete                                                                                                              | Versión estable | Novedad relevante                                                                                                              |
-| --------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `@josepanz/konnectere-contracts`, `bff-kit`, `eslint-config`, `prettier-config`, `tsconfig`, `commitlint-config` (platform) | 1.10.1          | Contratos y configs compartidas (`ModuleContext.i18n.locale` opcional)                                                         |
-| `@josepanz/konnectere-ui`                                                                                                   | 1.1.0           | i18n (`es`/`en`), `LocaleSwitcher`, `brandFromConfig` y `applyBrand`                                                           |
-| `@josepanz/konnectere-auth-web`                                                                                             | 1.1.0           | Sin provider propio; exporta `authMessages`, `useAuthT`, `authText`                                                            |
-| `@josepanz/konnectere-admin-web`                                                                                            | 1.1.0           | Namespace `admin`; exporta `adminMessages`, `useAdminT`, `adminText`                                                           |
-| `@josepanz/konnectere-crm-web`                                                                                              | 1.1.0           | Namespace `crm`; exporta `crmMessages`, `useCrmT`, `crmText`                                                                   |
-| `@josepanz/konnectere-content-web`                                                                                          | 1.4.0           | Namespace `content`; exporta `contentMessages`, `useContentT`, `contentText`                                                   |
-| `konnectere-shell` (imagen `ghcr.io/josepanz/konnectere-shell`)                                                             | 1.5.0           | `BRAND`/`BRAND_URL`, `DEFAULT_LOCALE`, `SUPPORTED_LOCALES`, `I18N_OVERRIDES_URL`; selector de idioma; navegación re-traducible |
-| `konnectere-auth-bff`                                                                                                       | 1.5.0           | —                                                                                                                              |
-| `konnectere-admin-bff`                                                                                                      | 1.3.0           | —                                                                                                                              |
-| `konnectere-crm-bff`                                                                                                        | 1.3.4           | —                                                                                                                              |
-| `konnectere-content`                                                                                                        | 1.6.0           | —                                                                                                                              |
+| Repo / paquete                                                                                                              | Versión estable      | Novedad relevante                                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@josepanz/konnectere-contracts`, `bff-kit`, `eslint-config`, `prettier-config`, `tsconfig`, `commitlint-config` (platform) | 1.12.0 (este cierre) | Auditoría: `DataAuditModule`, `knx-audit`, `@ServiceToService()`, `X-Change-Reason` UTF-8, `FieldDiff.kind` y tipos del contrato de auditoría                             |
+| `@josepanz/konnectere-ui`                                                                                                   | 1.1.0                | i18n (`es`/`en`), `LocaleSwitcher`, `brandFromConfig` y `applyBrand`                                                                                                      |
+| `@josepanz/konnectere-auth-web`                                                                                             | 1.1.0                | Sin provider propio; exporta `authMessages`, `useAuthT`, `authText`                                                                                                       |
+| `@josepanz/konnectere-admin-web`                                                                                            | 1.2.0                | Pantallas de auditoría (eventos, cambios, historial, integridad, rutas lazy), `RecordHistoryButton`. Namespace `admin`; exporta `adminMessages`, `useAdminT`, `adminText` |
+| `@josepanz/konnectere-crm-web`                                                                                              | 1.1.0                | Namespace `crm`; exporta `crmMessages`, `useCrmT`, `crmText`                                                                                                              |
+| `@josepanz/konnectere-content-web`                                                                                          | 1.4.0                | Namespace `content`; exporta `contentMessages`, `useContentT`, `contentText`                                                                                              |
+| `konnectere-shell` (imagen `ghcr.io/josepanz/konnectere-shell`)                                                             | 1.5.2                | `BRAND`/`BRAND_URL`, `DEFAULT_LOCALE`, `SUPPORTED_LOCALES`, `I18N_OVERRIDES_URL`; selector de idioma; navegación re-traducible                                            |
+| `konnectere-auth-bff`                                                                                                       | 1.6.0                | Eventos de seguridad, data-audit de identidad                                                                                                                             |
+| `konnectere-admin-bff`                                                                                                      | 1.4.0                | Centro de auditoría: `/audit/*`, ingest, fuente guardian                                                                                                                  |
+| `konnectere-crm-bff`                                                                                                        | 1.4.0                | Data-audit, relay y `PERMISSION_DENIED`                                                                                                                                   |
+| `konnectere-content`                                                                                                        | 1.7.0                | Data-audit, relay y `PERMISSION_DENIED`                                                                                                                                   |
 
 Notas:
 
@@ -1180,23 +1180,74 @@ Integridad sin lock global: la cadena de hashes y de firmas es **por registro** 
    DataAuditModule.forRoot({ clientToken: PrismaService, config: dataAuditConfigFromEnv() });
    ```
 
-   `auditPrisma` envuelve las escrituras de modelo y `$transaction` (interactivo y por lote) con los `set_config` del contexto de la request. En jobs y consumidores M2M usá `withAuditContext(prisma, { actor: 'job:reindex', source: 'job' }, (tx) => ...)`. El motivo del cambio llega por el header `X-Change-Reason` o el campo `reason` del cuerpo.
+   `auditPrisma` envuelve las escrituras de modelo y `$transaction` (interactivo y por lote) con los `set_config` del contexto de la request. En jobs y consumidores M2M usá `withAuditContext(prisma, { actor: 'job:reindex', source: 'job' }, async (tx) => await tx.contact.update(...))`. **Siempre `async` + `await`:** las `PrismaPromise` son perezosas y, si el callback devuelve la consulta sin esperarla, el contexto se cierra antes de ejecutarla y la fila queda con actor `system:<app>`. El motivo del cambio llega por el header `X-Change-Reason` (ASCII, percent-encoding o RFC 8187 `UTF-8''...` para tildes y ñ) o el campo `reason` del cuerpo.
 
-5. **Montar los endpoints internos** (los monta `DataAuditModule`; requieren `SessionModule` y una clave M2M de admin-bff en `SERVICE_API_KEYS`): `GET /internal/data-audit`, `GET /internal/data-audit/records/:table/:id/history` y `POST /internal/data-audit/verify`.
+5. **Montar los endpoints internos** (los monta `DataAuditModule`; requieren `SessionModule` y una clave M2M de admin-bff en `SERVICE_API_KEYS`; el controlador usa `@Public() @ServiceToService()`, así que funcionan aunque el BFF registre `CsrfGuard` como `APP_GUARD`): `GET /internal/data-audit`, `GET /internal/data-audit/records/:table/:id/history` y `POST /internal/data-audit/verify`.
 6. **Activar relay y eventos** si se quiere centralizar: `DATA_AUDIT_RELAY_*` y `AUDIT_EVENTS_*`. Programar un job periódico que llame a `DataAuditService.anchor()` (por ejemplo cada hora).
 7. **Verificar:** hacer un cambio con `X-Change-Reason`, consultar `GET /internal/data-audit?table=contacts` y ejecutar `POST /internal/data-audit/verify` (`{"ok": true}`). Para probar la detección: modificar una fila con el trigger desactivado debe devolver `LIVE_ROW_MISMATCH`.
 
 Retención: `SELECT fn_knx_data_audit_purge(now() - interval '1 year')` borra filas viejas, conserva la última versión de cada registro vivo y elimina las anclas que cubren filas purgadas.
 
+### Tablas auditadas por servicio
+
+Opt-in por tabla (`data_audit_table`); las migraciones de cada BFF las registran con `fn_knx_data_audit_sync`. Las columnas volátiles (`updatedAt`, `failed_attempts`, `locked_until`) no generan versión por sí solas.
+
+| Servicio    | Tablas auditadas                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------ |
+| `auth-bff`  | `user`, `user_identity`, `role`, `permission`, `role_permission`, `user_role`                    |
+| `crm-bff`   | `company`, `contact`, `pipeline`, `stage`, `deal`, `activity`, `tag`                             |
+| `content`   | `layout`, `template`, `broadcast`, `announcement`, `event_definition`, `notification_preference` |
+| `admin-bff` | `setting`                                                                                        |
+
+### Qué no se audita y por qué
+
+- **Lecturas (`GET`):** la auditoría de datos registra cambios. El acceso denegado sí queda como evento `PERMISSION_DENIED`.
+- **Sesiones (Redis) y `password_reset_token`:** son efímeras y llevan secretos; los hechos relevantes quedan como eventos (`LOGIN_*`, `PASSWORD_*`, `SESSION_*`).
+- **`login_event`, `audit_event`, `data_change`, `setting_history`:** ya son registros de auditoría o historial propio; auditarlos duplicaría el volumen sin aportar información.
+- **Colas técnicas (`outbox_event`, `audit_event_outbox`, cursores del relay):** infraestructura de entrega, sin significado de negocio.
+- **Entregas y cachés de `content` (`message`, `notification`, `push_subscription`, `known_user`, `known_device`, `announcement_view`):** alto volumen, contenido personal o credenciales de dispositivo; se auditan las definiciones (`template`, `broadcast`, `announcement`...), no cada envío o lectura.
+- **Valores sensibles:** las columnas `*_hash`, `*_encrypted`, `*secret*`, `password*` y `token*` aparecen como `redacted` (cambió, pero sin valor).
+- **Cambios sin efecto:** un `UPDATE` que no modifica ninguna columna no genera versión.
+
+### Hallazgos de la integración y su solución
+
+| Hallazgo                                                                                                       | Solución (bff-kit 1.12.0)                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| El binario `knx-audit` no imprimía ni escribía nada en Windows (detección de "módulo principal" mal comparada) | Se compara `import.meta.url` con `pathToFileURL(realpathSync(argv[1])).href` (`isMainModule`), también con symlinks y rutas con espacios                                    |
+| Los endpoints internos M2M devolvían 403 si el BFF usaba `CsrfGuard` como `APP_GUARD`                          | `@ServiceToService()`: aplica `ServiceAuthGuard` y exime del CSRF solo con `X-Api-Key` y sin cookie de sesión; con cookie el CSRF se exige. No se usa `@Public()` para esto |
+| `X-Change-Reason` con tildes o ñ llegaba roto                                                                  | El interceptor decodifica percent-encoding y RFC 8187 (`UTF-8''...`)                                                                                                        |
+| Cambios con actor `system:<app>` dentro de `withAuditContext`: la `PrismaPromise` es perezosa                  | Regla documentada: `async () => await prisma.x...` siempre; el callback no debe devolver la consulta sin esperarla                                                          |
+
+### API de auditoría de admin-bff
+
+Base `/api/admin/v1`, sesión + CSRF de bff-kit, errores RFC 9457, paginación por cursor y textos de catálogo según `?lang=es|en`. Tipos en `@konnectere/contracts` (`AuditEventItem`, `DataChangeItem`, `RecordHistoryResponse`, `VerifyItem`...).
+
+| Endpoint                                                           | Permiso                 | Devuelve                                                                                           |
+| ------------------------------------------------------------------ | ----------------------- | -------------------------------------------------------------------------------------------------- |
+| `GET /audit/sources`                                               | `admin:audit.read`      | Fuentes: `id`, `kind`, `status` (`up\|down\|disabled`), `capabilities`                             |
+| `GET /audit/events`, `GET /audit/events/export` (CSV, máx. 10 000) | `admin:audit.read`      | Eventos con filtros (`source`, `code`, `module`, `actor`, `outcome`, `traceId`, `from`, `to`, `q`) |
+| `GET /audit/events/:source/:id`                                    | `admin:audit.read`      | Evento y cambios de su traza (tope 200; sin `admin:data-audit.read` no los incluye)                |
+| `GET /audit/data-changes`                                          | `admin:data-audit.read` | Cambios de datos con `fields` (`FieldDiff`)                                                        |
+| `GET /audit/records/:source/:table/:recordId/history`              | `admin:data-audit.read` | `record`, `summary` (de todo el registro) e `items`                                                |
+| `GET /audit/records/:source/:table/:recordId/compare?from=&to=`    | `admin:data-audit.read` | Diferencias entre dos versiones (estado reconstruido)                                              |
+| `GET /audit/traces/:traceId`                                       | `admin:audit.read`      | Eventos y cambios de una traza, y `logsUrl` si hay `LOGS_URL_TEMPLATE`                             |
+| `POST /audit/verify`                                               | `admin:audit.verify`    | Un resultado por fuente y ámbito (`events`/`data`); fuente caída = `ok:false, error:'unavailable'` |
+| `GET /audit/config`                                                | `admin:audit.read`      | `logsUrlTemplate` y estado de guardian                                                             |
+
+`GET /audit-events` (versión anterior de admin-web) se mantiene **deprecado** hasta la próxima major. Los BFF envían por M2M a `POST /internal/audit-events` y `POST /internal/data-changes` (idempotentes). Permisos: `admin:audit.read`, `admin:audit.verify` y `admin:data-audit.read`; en el realm de desarrollo los tiene `platform-admin` y el rol `admin-auditor` (`gen-realm.mjs`), y en auth-bff el seed (`platform-admin` y `admin-auditor`).
+
 ### guardian como fuente de auditoría (opcional)
 
-[guardian](https://github.com/josepanz/guardian) puede sumarse como fuente de auditoría de admin-bff, sin cambiar nada del resto. Su documentación: [`docs/guide/04b-api-administracion.md` §13 Auditoría](https://github.com/josepanz/guardian/blob/master/docs/guide/04b-api-administracion.md) y [`docs/guide/06-pantallas.md`](https://github.com/josepanz/guardian/blob/master/docs/guide/06-pantallas.md). La integración del lado de admin-bff se implementa en su propio repo; estas son las variables acordadas:
+[guardian](https://github.com/josepanz/guardian) puede sumarse como fuente de auditoría de admin-bff, sin cambiar nada del resto. Su documentación: [`docs/guide/04b-api-administracion.md` §13 Auditoría](https://github.com/josepanz/guardian/blob/master/docs/guide/04b-api-administracion.md) y [`docs/guide/06-pantallas.md`](https://github.com/josepanz/guardian/blob/master/docs/guide/06-pantallas.md). Las variables son las de `src/config/app-config.ts` de admin-bff (detalle en su `docs/guide/guardian.md`):
 
-| Variable                                       | Efecto                                                         |
-| ---------------------------------------------- | -------------------------------------------------------------- |
-| `AUDIT_EXTERNAL_SOURCES`                       | Vacío (default) = sin guardian. `guardian` lo suma como fuente |
-| `GUARDIAN_ISSUER`, `GUARDIAN_TENANT_ID`        | Base URL de guardian y tenant a auditar                        |
-| `GUARDIAN_CLIENT_ID`, `GUARDIAN_CLIENT_SECRET` | Client credentials de guardian (el secreto va en un Secret)    |
+| Variable                                                                | Efecto                                                                                          |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `AUDIT_EXTERNAL_SOURCES`                                                | Vacío (default) = sin guardian. `guardian` lo suma como fuente                                  |
+| `GUARDIAN_ISSUER`, `GUARDIAN_TENANT_ID`                                 | Base URL de guardian y tenant a auditar                                                         |
+| `GUARDIAN_CLIENT_ID`, `GUARDIAN_CLIENT_SECRET`                          | Client credentials de guardian (el secreto va en un Secret)                                     |
+| `GUARDIAN_SCOPE`                                                        | Scope pedido en el token (opcional)                                                             |
+| `GUARDIAN_TIMEOUT_MS` (5000)                                            | Timeout por llamada                                                                             |
+| `GUARDIAN_BREAKER_FAILURES` (3), `GUARDIAN_BREAKER_COOLDOWN_MS` (30000) | Circuit breaker: tras N fallos la fuente queda `down` hasta el enfriamiento, sin bloquear la UI |
 
 Pasos: (1) en la consola de guardian crear un cliente confidencial con `client_credentials` y darle los permisos `audit:read`, `audit:verify`, `data-audit:read` y `data-audit:verify` en el tenant; (2) cargar las variables en admin-bff; (3) abrir admin-web: `GET /audit/sources` muestra `guardian` como `up`; (4) ejecutar "Verificar integridad" para esa fuente. Si guardian no responde, la fuente figura como `down` y el resto de la UI sigue funcionando; sin configuración figura como `disabled` y no se muestran sus filtros ni badges. guardian también puede ser el proveedor de identidad (ver abajo), pero la auditoría es independiente de eso.
 
@@ -1238,6 +1289,8 @@ Pasos: (1) en guardian registrar un cliente OAuth con `authorization_code` y com
 - El outbox de eventos y el relay avanzan solo con transacciones cerradas: una transacción muy larga en cualquier base del clúster retrasa la entrega (no la pierde).
 - Las escrituras al mismo registro se serializan por un lock de ese registro; las de registros distintos no.
 - El verify global recorre todas las tablas auditadas: en tablas grandes conviene usarlo fuera de hora pico o por registro.
+- crm-bff usa su propio `CsrfGuardExceptInternal` para eximir las rutas `/internal/*` del CSRF. Desde bff-kit 1.12 el camino recomendado es `@ServiceToService()` (exime solo con `X-Api-Key` y sin cookie de sesión) sobre un `CsrfGuard` global estándar.
+- `sync-templates --kind bff` agrega `integration.yml` solo si el `package.json` del repo tiene el script `test:integration`; si no, lo omite con un aviso.
 
 ---
 
