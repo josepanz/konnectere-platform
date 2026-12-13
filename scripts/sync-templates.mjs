@@ -2,7 +2,7 @@
 // Copia/actualiza las plantillas de Konnectere en un repo destino.
 // Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--migrate] [--dry-run]
 //   --mfe    el repo es un MFE (kind lib|web): agrega mfe-notify.yml y scripts/mfe/notify.mjs (ADR 0011)
-//   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-refresh.yml, mfe-drift-report.yml, platform-verify.yml y scripts/mfe/*
+//   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-refresh.yml, mfe-drift-report.yml, mfe-promote.yml, mfe-channel-guard.yml, platform-verify.yml y scripts/mfe/* (ADR 0015)
 // docs/CONTRIBUTING.md usa bloques `<!-- konnectere:if mfe|shell -->...<!-- konnectere:end -->` según --mfe/--shell.
 // --migrate (o detección automática) activa los bloques `# konnectere:if migrate` de las plantillas y el componente k8s
 // `migrate` (Job de migraciones de Prisma, ADR 0013). Se detecta si el Dockerfile destino tiene el target `migrate`
@@ -87,9 +87,13 @@ const SHELL_FILES = [
   [`${WF}/mfe-refresh.yml`, `${GH_WF}/mfe-refresh.yml`],
   [`${WF}/mfe-drift-report.yml`, `${GH_WF}/mfe-drift-report.yml`],
   [`${WF}/platform-verify.yml`, `${GH_WF}/platform-verify.yml`],
+  [`${WF}/mfe-promote.yml`, `${GH_WF}/mfe-promote.yml`],
+  [`${WF}/mfe-channel-guard.yml`, `${GH_WF}/mfe-channel-guard.yml`],
   ['gitlab/mfe-bump.yml', '.gitlab/ci/mfe-bump.yml'],
   ['../scripts/mfe/bump.mjs', 'scripts/mfe/bump.mjs'],
   ['../scripts/mfe/drift.mjs', 'scripts/mfe/drift.mjs'],
+  ['../scripts/mfe/promote.mjs', 'scripts/mfe/promote.mjs'],
+  ['../scripts/mfe/channel-guard.mjs', 'scripts/mfe/channel-guard.mjs'],
   [MFE_LIB, MFE_LIB_DEST],
 ];
 

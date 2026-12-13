@@ -1,0 +1,45 @@
+# Plantilla Konnectere (SOLO el shell, sync-templates --shell): promoción entre ramas largas (ADR 0015).
+# Un PR normal develop->qa o qa->master arrastra package.json, pnpm-lock.yaml y CHANGELOG.md de la rama origen. Este workflow
+# corta prom/<from>-to-<to> desde el destino, mergea el origen, restaura esos tres archivos del destino y abre el PR.
+# También hace el back-merge (master->qa, qa->develop). Mergear el PR resultante con merge commit.
+# Secret requerido: PACKAGES_TOKEN (scope repo): un PR abierto con GITHUB_TOKEN no dispararía el CI.
+name: MFE promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      promotion:
+        description: Promoción (origen a destino)
+        type: choice
+        options: [develop-to-qa, qa-to-master, master-to-qa, qa-to-develop]
+        default: develop-to-qa
+
+concurrency:
+  group: mfe-promote-${{ inputs.promotion }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+      PROMOTION: ${{ inputs.promotion }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.PACKAGES_TOKEN }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Configurar git
+        run: |
+          git config user.name konnectere-bot
+          git config user.email konnectere-bot@users.noreply.github.com
+      - name: Preparar la rama y abrir el PR
+        run: node scripts/mfe/promote.mjs --from "${PROMOTION%%-to-*}" --to "${PROMOTION##*-to-}"

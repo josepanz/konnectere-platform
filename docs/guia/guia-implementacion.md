@@ -459,6 +459,15 @@ Las imágenes Docker usan la misma convención: cada push publica el tag del can
 
 Las versiones antiguas con `-rc.N` y `-dev.N` quedan como histórico (ADR 0007, revisión 2026-12-12).
 
+### Promoción del shell entre ramas largas
+
+En el shell, `develop`, `qa` y `master` difieren a propósito en `package.json`, `pnpm-lock.yaml` y `CHANGELOG.md` (versión, MFE del canal y notas de release). Un PR normal de promoción arrastra esos tres archivos del origen y mete betas en qa y master. Por eso el shell **no promueve con un PR a mano** ([ADR 0015](../adr/0015-promocion-del-shell-y-guarda-de-canal.md)):
+
+- Workflow `MFE promote` (`mfe-promote.yml`, `workflow_dispatch`): elegir `develop-to-qa`, `qa-to-master`, `master-to-qa` o `qa-to-develop`. Corta `prom/<origen>-to-<destino>` desde el destino, mergea el origen, restaura los tres archivos del destino y abre el PR. Se mergea con merge commit. Local: `node scripts/mfe/promote.mjs --from develop --to qa`.
+- Check `MFE channel guard` (`mfe-channel-guard.yml`) en PRs hacia `qa` y `master`: falla si el PR cambia un `@konnectere/*-web` a otro canal (`qa` no acepta `-beta`; `master` sólo estables). No es check requerido del ruleset.
+- Ambos salen de `sync-templates --kind web --shell`. Un merge driver `ours` no sirve: GitHub hace el merge en el servidor y no lo respeta.
+- `pnpm mfe:sync-channel` y el reporte de atraso eligen la versión **más nueva por semver** entre el canal pedido y los más estables (`beta` = max(beta, next, latest), `next` = max(next, latest), `latest`), para no bajar a un `next` viejo frente a un `latest` más nuevo.
+
 ### Primer release de un paquete nuevo
 
 El primer release crea el paquete en GitHub Packages. Si `master`, `qa` y `develop` publican a la vez, GitHub responde `409`. Por eso se pushea **`master` primero**, y `qa` y `develop` después. El paso de publicación reintenta con backoff exponencial (`scripts/publish-with-retry.mjs`).
