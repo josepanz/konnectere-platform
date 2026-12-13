@@ -6,3 +6,12 @@ data:
   LOG_LEVEL: info
   # web: API_UPSTREAM (opcional, proxy /api/). bff: variables no sensibles (REDIS_URL va en un Secret).
   API_UPSTREAM: ''
+  # bff: auditoría (opcional, ver docs/guia "Auditoría: eventos, datos y logs"). Las claves M2M
+  # (DATA_AUDIT_RELAY_API_KEY, AUDIT_EVENTS_API_KEY) van en un Secret, nunca acá.
+  # Default: activa fuera de producción; en producción hay que habilitarla explícitamente.
+  DATA_AUDIT_ENABLED: 'true'
+  # Sin URL el relay y los eventos quedan desactivados (no impiden arrancar).
+  DATA_AUDIT_RELAY_ENABLED: 'false'
+  DATA_AUDIT_RELAY_URL: ''
+  AUDIT_EVENTS_ENABLED: 'false'
+  AUDIT_EVENTS_INGEST_URL: ''

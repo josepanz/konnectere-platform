@@ -328,3 +328,15 @@ Rotar claves: añadir la nueva clave con otro `kid` a `SESSION_JWT_KEYS`, cambia
 - `pnpm exec eslint .` pasa (o sólo warnings de los presets).
 - `pnpm exec prettier --check .` pasa.
 - En BFF: el arranque falla con el mensaje esperado si falta `REDIS_URL` o `SESSION_JWT_KEYS` (ver troubleshooting), y arranca con las variables correctas.
+
+---
+
+## Paso 9. Auditar una tabla (opcional)
+
+1. `pnpm exec knx-audit migration --tables <tabla> [--redact <tabla>.<columna>]` genera `prisma/migrations/<ts>_data_audit/migration.sql` (la primera vez completa; después solo agrega tablas).
+2. Copiar a cada `model` auditado los campos de `pnpm exec knx-audit fields` y aplicar `prisma migrate deploy`.
+3. Crear el cliente auditado: `const prisma = auditPrisma(new PrismaClient({ adapter }))` y registrar `DataAuditModule.forRoot({ clientToken: PrismaService, config: dataAuditConfigFromEnv() })` después de `SessionModule`.
+4. Definir `DATA_AUDIT_ENABLED` (en producción hay que habilitarlo) y, si se centraliza, `DATA_AUDIT_RELAY_*` y `AUDIT_EVENTS_*` (las claves M2M van en un Secret).
+5. Comprobar: un `PATCH` con `X-Change-Reason` produce una fila en `GET /internal/data-audit?table=<tabla>` y `POST /internal/data-audit/verify` devuelve `ok: true`.
+
+Detalle y diagramas: [guía maestra, sección Auditoría](../guia/guia-implementacion.md#auditoría-eventos-datos-y-logs).

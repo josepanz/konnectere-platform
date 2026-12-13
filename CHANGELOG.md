@@ -1,3 +1,19 @@
+## [1.11.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.10.1...v1.11.0-beta.1) (2026-12-13)
+
+### Features
+
+* **bff-kit:** cadena por registro sin lock global, source, tx_id y anclas ([e1e796d](https://github.com/josepanz/konnectere-platform/commit/e1e796d70a74469580ba40d321a0011da31114d7))
+* **bff-kit:** DataAuditModule, generador de migración SQL y knx-audit ([eef33ba](https://github.com/josepanz/konnectere-platform/commit/eef33ba6a69bcc4b9dddc1b70502ab802b594e5f))
+* **bff-kit:** extensión auditPrisma con contexto automático en escrituras ([2e40643](https://github.com/josepanz/konnectere-platform/commit/2e4064367258f3cb94e364f36404fb7a318499f1))
+* **bff-kit:** outbox de eventos con despachador SKIP LOCKED y relay por (tx_id, seq) ([14e05c3](https://github.com/josepanz/konnectere-platform/commit/14e05c3d9b6b9c623167382d1ffb121e294dcd55))
+* **contracts:** origen del cambio, ancla global y ANCHOR_MISMATCH en la verificación ([fcf582a](https://github.com/josepanz/konnectere-platform/commit/fcf582a6592270fe4e5db84229aa08a230e62d12))
+* **contracts:** tipos de auditoría y catálogo base de códigos es/en ([696c53f](https://github.com/josepanz/konnectere-platform/commit/696c53f1c7d42a52b609755bdf8dfd53c04db324))
+* **templates:** variables de auditoría en el configmap, egress de guardian y regla de auditoría ([855b949](https://github.com/josepanz/konnectere-platform/commit/855b949af1ebe70960a1d63fdcc7a4259a48c415))
+
+### Bug Fixes
+
+* **contracts:** alias de AuditCode compatible con la regla de lint ([9259f96](https://github.com/josepanz/konnectere-platform/commit/9259f96bc9728708254f6bffd878ccc2c3eab710))
+
 ## [1.10.1](https://github.com/josepanz/konnectere-platform/compare/v1.10.0...v1.10.1) (2026-12-13)
 
 ### Bug Fixes
