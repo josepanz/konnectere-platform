@@ -43,6 +43,17 @@ jobs:
           cache: pnpm
           registry-url: https://npm.pkg.github.com
           scope: '@josepanz'
+      # konnectere:if shell
+      # Guarda de canal (ADR 0015): en PRs hacia qa/master falla si cambia un MFE a una versión de otro canal. Va dentro de
+      # `verify` para quedar cubierta por el check requerido del ruleset.
+      - name: Guarda de canal de MFE
+        if: github.event_name == 'pull_request' && (github.base_ref == 'qa' || github.base_ref == 'master')
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --quiet --depth=1 origin "${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          node scripts/mfe/channel-guard.mjs --base "origin/${BASE_REF}"
+      # konnectere:end
       - name: Instalar dependencias
         run: pnpm install --frozen-lockfile
         env:

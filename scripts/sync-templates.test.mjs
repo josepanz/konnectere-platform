@@ -51,7 +51,8 @@ describe('planFor', () => {
     expect(shell).toContain('.github/workflows/mfe-drift-report.yml');
     expect(shell).toContain('scripts/mfe/bump.mjs');
     expect(shell).toContain('.github/workflows/mfe-promote.yml');
-    expect(shell).toContain('.github/workflows/mfe-channel-guard.yml');
+    expect(shell).not.toContain('.github/workflows/mfe-channel-guard.yml');
+    expect(shell).toContain('.gitlab/ci/mfe-promote.yml');
     expect(shell).toContain('scripts/mfe/promote.mjs');
     expect(shell).toContain('scripts/mfe/channel-guard.mjs');
     expect(() => planFor('lib', { shell: true })).toThrow(/--shell/);
