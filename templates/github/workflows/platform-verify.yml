@@ -1,0 +1,33 @@
+# Verificación del ecosistema desde el repo del shell: ejecuta los workflows reutilizables de konnectere-platform con el
+# PACKAGES_TOKEN de ESTE repo (el GITHUB_TOKEN de platform no puede leer los paquetes privados de los demás repos).
+#   gitlab-ci-verify: .gitlab-ci.yml real con gitlab-ci-local contra un repo de cada tipo (ui, crm-web, shell, crm-bff, content)
+#   k8s-verify: kind + manifiestos k8s reales de los 4 BFFs y el shell desde ghcr, con smoke HTTP y login OIDC
+name: Verificación del ecosistema
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Rama / ambiente a desplegar en kind (develop|qa|master)
+        type: choice
+        options: [develop, qa, master]
+        default: develop
+  pull_request:
+    branches: [develop]
+    paths: ['.github/workflows/platform-verify.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  gitlab-ci:
+    uses: josepanz/konnectere-platform/.github/workflows/gitlab-ci-verify.yml@master
+    with:
+      platform_ref: master
+    secrets: inherit
+  k8s:
+    uses: josepanz/konnectere-platform/.github/workflows/k8s-verify.yml@master
+    with:
+      platform_ref: master
+      channel: ${{ inputs.channel || 'develop' }}
+    secrets: inherit

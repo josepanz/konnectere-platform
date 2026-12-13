@@ -2,7 +2,7 @@
 // Copia/actualiza las plantillas de Konnectere en un repo destino.
 // Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--migrate] [--dry-run]
 //   --mfe    el repo es un MFE (kind lib|web): agrega mfe-notify.yml y scripts/mfe/notify.mjs (ADR 0011)
-//   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-drift-report.yml y scripts/mfe/*
+//   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-drift-report.yml, platform-verify.yml y scripts/mfe/*
 // docs/CONTRIBUTING.md usa bloques `<!-- konnectere:if mfe|shell -->...<!-- konnectere:end -->` según --mfe/--shell.
 // --migrate (o detección automática) activa los bloques `# konnectere:if migrate` de las plantillas y el componente k8s
 // `migrate` (Job de migraciones de Prisma, ADR 0013). Se detecta si el Dockerfile destino tiene el target `migrate`
@@ -57,6 +57,8 @@ const COMMON = [
   ['docs/.github', '.github'],
   ['docs/.gitlab', '.gitlab'],
   ['gitlab/.gitlab-ci.yml', '.gitlab-ci.yml'],
+  // Siempre debe existir al menos un archivo para el glob `include: local: .gitlab/ci/*.yml` (GitLab y gitlab-ci-local fallan sin coincidencias).
+  ['gitlab/extensions.yml', '.gitlab/ci/extensions.yml', CREATE_ONLY],
   ['../scripts/check-forbidden.mjs', 'scripts/check-forbidden.mjs'],
   ['agents/AGENTS.md', 'AGENTS.md'],
   ['agents/.agents', '.agents'],
@@ -82,6 +84,7 @@ const MFE_FILES = [
 const SHELL_FILES = [
   [`${WF}/mfe-bump.yml`, `${GH_WF}/mfe-bump.yml`],
   [`${WF}/mfe-drift-report.yml`, `${GH_WF}/mfe-drift-report.yml`],
+  [`${WF}/platform-verify.yml`, `${GH_WF}/platform-verify.yml`],
   ['gitlab/mfe-bump.yml', '.gitlab/ci/mfe-bump.yml'],
   ['../scripts/mfe/bump.mjs', 'scripts/mfe/bump.mjs'],
   ['../scripts/mfe/drift.mjs', 'scripts/mfe/drift.mjs'],
@@ -258,7 +261,7 @@ function personalize(
   if (relPath.startsWith('k8s')) {
     if (name) {
       out = out
-        .replace(/(?<=name: )app(?=[-\s},]|$)/gm, name)
+        .replace(/(?<=[nN]ame: )app(?=[-\s},]|$)/gm, name)
         .replace(/(?<=image: )app(-migrate)?$/gm, (_m, suffix) => `${name}${suffix ?? ''}`)
         .replace(/ghcr\.io\/josepanz\/app\b/g, `ghcr.io/josepanz/${name}`);
     }

@@ -1,0 +1,301 @@
+# Cluster Kubernetes REAL (kind) en GitHub Actions: instala Postgres, Redis y Keycloak (realm del ecosistema), despliega con los
+# manifiestos k8s REALES de cada repo (overlays kustomize) las imágenes publicadas en ghcr de los 4 BFFs y el shell, más el Job de
+# migración de content, reproduciendo el paso de deploy.yml de cada repo (incluido el borrado/reaplicado del Job). Valida
+# NetworkPolicy, resource limits y probes, y corre un smoke HTTP (health de cada servicio, index y /config/env.js del shell, y un login
+# OIDC contra Keycloak hacia un endpoint protegido).
+# Credenciales: las imágenes de ghcr son privadas; el GITHUB_TOKEN de este repo no puede leer los paquetes de otros repos. Hace falta
+# PACKAGES_TOKEN (PAT con read:packages) en este repo o heredado de quien llame (workflow_call; ver platform-verify.yml). Sin él se omite.
+name: Kubernetes real (kind)
+
+on:
+  workflow_call:
+    inputs:
+      platform_ref:
+        type: string
+        default: develop
+      channel:
+        type: string
+        default: develop
+    secrets:
+      PACKAGES_TOKEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Rama / ambiente a desplegar (develop|qa|master)
+        type: choice
+        options: [develop, qa, master]
+        default: develop
+  pull_request:
+    branches: [develop]
+    paths:
+      [
+        'compose/k8s/**',
+        'compose/keycloak/**',
+        'scripts/k8s-verify/**',
+        'templates/k8s/**',
+        '.github/workflows/k8s-verify.yml',
+      ]
+
+concurrency:
+  group: k8s-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      has_token: ${{ steps.t.outputs.has_token }}
+    steps:
+      - id: t
+        env:
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          if [ -n "$PACKAGES_TOKEN" ]; then echo "has_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Sin PACKAGES_TOKEN: la verificación en kind se omite (ver el encabezado del workflow)."
+          fi
+
+  kind:
+    needs: gate
+    if: needs.gate.outputs.has_token == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CHANNEL: ${{ inputs.channel || 'develop' }}
+      PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+      REPOS: konnectere-content konnectere-auth-bff konnectere-admin-bff konnectere-crm-bff konnectere-shell
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: josepanz/konnectere-platform
+          ref: ${{ inputs.platform_ref || github.head_ref || github.ref_name }}
+          path: platform
+      - name: Clonar los repos (manifiestos k8s reales) en la rama del ambiente
+        run: |
+          mkdir repos
+          for r in $REPOS; do git clone --quiet --depth 1 --branch "$CHANNEL" "https://github.com/josepanz/$r.git" "repos/$r"; done
+      - uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: konnectere
+          config: platform/compose/k8s/kind-config.yaml
+          wait: 0s
+      - name: Calico (CNI con NetworkPolicy)
+        run: |
+          kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.33.1/manifests/calico.yaml
+          kubectl -n kube-system rollout status daemonset/calico-node --timeout=240s
+          kubectl -n kube-system rollout status deployment/calico-kube-controllers --timeout=240s
+          kubectl wait --for=condition=Ready nodes --all --timeout=240s
+          kubectl -n kube-system rollout status deployment/coredns --timeout=240s
+      - name: Versión de cada imagen y comprobación en ghcr
+        run: |
+          echo "$PACKAGES_TOKEN" | docker login ghcr.io -u josepanz --password-stdin
+          case "$CHANNEL" in master) tag=latest ;; qa) tag=next ;; *) tag=beta ;; esac
+          : > versions.env
+          for r in $REPOS; do
+            # Imágenes que el deploy.yml del repo va a pedir: la de la app y, si tiene el componente migrate, la -migrate.
+            images="$r"; [ ! -f "repos/$r/k8s/components/migrate/job-migrate.yaml" ] || images="$r $r-migrate"
+            v="$(jq -r .version "repos/$r/package.json")"
+            ok=1; for i in $images; do docker manifest inspect "ghcr.io/josepanz/$i:$v" >/dev/null 2>&1 || ok=0; done
+            if [ "$ok" = 0 ]; then echo "Faltan imágenes de $r en la versión $v; se usa el tag de canal ${tag}."; v="$tag"; fi
+            for i in $images; do docker manifest inspect "ghcr.io/josepanz/$i:$v" >/dev/null || { echo "::error::falta $i:$v"; exit 1; }; done
+            echo "$r=$v" | tee -a versions.env
+          done
+      - name: Infraestructura (Postgres, Redis, Keycloak con el realm del ecosistema)
+        run: |
+          kubectl create namespace infra
+          kubectl -n infra create configmap postgres-init --from-file=platform/compose/postgres/init-databases.sh
+          kubectl -n infra create configmap keycloak-realm --from-file=platform/compose/keycloak/konnectere-realm.json
+          # El namespace ya existe: el manifiesto lo declara igual (idempotente).
+          kubectl apply -f platform/compose/k8s/infra.yaml
+          kubectl -n infra rollout status deploy/postgres deploy/redis --timeout=180s
+          kubectl -n infra rollout status deploy/keycloak --timeout=400s
+          kubectl -n infra exec deploy/postgres -- psql -U konnectere -d postgres -Atc 'select datname from pg_database' | grep -c konnectere_
+      - name: Namespace, pull secret de ghcr y secretos de las apps
+        run: |
+          set -euo pipefail
+          NS="$(kubectl kustomize repos/konnectere-crm-bff/k8s/overlays/$([ "$CHANNEL" = master ] && echo production || echo "$CHANNEL") | awk '/^  namespace:/ {print $2; exit}')"
+          echo "NS=$NS" >> "$GITHUB_ENV"
+          kubectl create namespace "$NS"
+          kubectl -n "$NS" create secret docker-registry ghcr --docker-server=ghcr.io --docker-username=josepanz --docker-password="$PACKAGES_TOKEN"
+          # Las apps usan su propio ServiceAccount (lo crea la base): se pre-crea con el imagePullSecret y el apply lo conserva.
+          for r in $REPOS; do
+            kubectl -n "$NS" create serviceaccount "$r"
+            kubectl -n "$NS" patch serviceaccount "$r" -p '{"imagePullSecrets":[{"name":"ghcr"}]}'
+          done
+          pg() { echo "postgresql://konnectere:dev-only-postgres-password@postgres.infra.svc:5432/$1"; }
+          redis=redis://redis.infra.svc:6379
+          b64() { head -c 32 /dev/urandom | base64 -w0; }
+          sha() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+          # NODE_ENV=test SÓLO en auth-bff: en production rechaza un issuer http:// (el Keycloak de dev no tiene TLS) y en development usa pino-pretty (no está en la imagen).
+          kubectl -n "$NS" create secret generic konnectere-auth-bff-secrets \
+            --from-literal=DATABASE_URL="$(pg konnectere_auth)" --from-literal=REDIS_URL="$redis" \
+            --from-literal=LOGIN_STATE_SECRET="$(b64)" --from-literal=SERVICE_API_KEYS="admin-bff:$(sha dev-only-admin-bff-service-key)" \
+            --from-literal=NODE_ENV=test \
+            --from-literal=AUTH_PROVIDERS=keycloak --from-literal=AUTH_KEYCLOAK_TYPE=oidc --from-literal=AUTH_KEYCLOAK_DISPLAY_NAME=Keycloak \
+            --from-literal=AUTH_KEYCLOAK_ISSUER=http://keycloak.infra.svc:8080/realms/konnectere \
+            --from-literal=AUTH_KEYCLOAK_CLIENT_ID=konnectere-auth-bff --from-literal=AUTH_KEYCLOAK_CLIENT_SECRET=dev-only-client-secret-change-me \
+            --from-literal=AUTH_KEYCLOAK_ALLOW_INSECURE=true --from-literal=AUTH_KEYCLOAK_SCOPES='openid profile email' \
+            --from-literal=AUTH_KEYCLOAK_PERMISSIONS_SOURCE=claims --from-literal=AUTH_KEYCLOAK_PERMISSIONS_CLAIM_PATH='resource_access.*.roles' \
+            --from-literal=AUTH_KEYCLOAK_ROLES_CLAIM_PATH=realm_access.roles --from-literal=AUTH_KEYCLOAK_LINK_BY_EMAIL=false \
+            --from-literal=APP_BASE_URL=http://localhost:5173 \
+            --from-literal=PUBLIC_API_URL=http://localhost:3001 --from-literal=ALLOWED_RETURN_ORIGINS=http://localhost:5173
+          kubectl -n "$NS" create secret generic konnectere-admin-bff-secrets \
+            --from-literal=DATABASE_URL="$(pg konnectere_admin)" --from-literal=REDIS_URL="$redis" \
+            --from-literal=SERVICE_API_KEYS="crm:$(sha dev-only-crm-to-admin)" --from-literal=AUTH_SERVICE_API_KEY=dev-only-admin-bff-service-key
+          kubectl -n "$NS" create secret generic konnectere-crm-bff-secrets \
+            --from-literal=DATABASE_URL="$(pg konnectere_crm)" --from-literal=REDIS_URL="$redis"
+          # VAPID válido (P-256): par en base64url.
+          eval "$(node -e "const c=require('node:crypto');const k=c.generateKeyPairSync('ec',{namedCurve:'prime256v1'});const p=k.publicKey.export({format:'jwk'});const d=k.privateKey.export({format:'jwk'});const u=b=>Buffer.from(b,'base64url');console.log('VAPID_PUB='+Buffer.concat([Buffer.from([4]),u(p.x),u(p.y)]).toString('base64url'));console.log('VAPID_PRIV='+d.d)")"
+          kubectl -n "$NS" create secret generic konnectere-content-secrets \
+            --from-literal=DATABASE_URL="$(pg konnectere_content)" --from-literal=REDIS_URL="$redis" \
+            --from-literal=SERVICE_API_KEYS="crm-bff:$(sha dev-only-crm-to-content),admin-bff:$(sha dev-only-admin-to-content)" \
+            --from-literal=CONTENT_ENCRYPTION_KEYS="k1:$(b64)" --from-literal=SMTP_USER=dev --from-literal=SMTP_PASS=dev \
+            --from-literal=VAPID_PUBLIC_KEY="$VAPID_PUB" --from-literal=VAPID_PRIVATE_KEY="$VAPID_PRIV"
+      - name: Desplegar con el deploy.yml real de cada repo (los que tienen Job de migración, dos veces)
+        run: |
+          set -euo pipefail
+          ver() { grep "^$1=" versions.env | cut -d= -f2; }
+          D="bash platform/scripts/k8s-verify/deploy-repo.sh"
+          # Trazas de pods y eventos durante todo el deploy (los pods de un Job fallido desaparecen); se vuelcan en Diagnóstico.
+          (kubectl -n "$NS" get pods -w -o wide >/tmp/pods-watch.log 2>&1 &)
+          (kubectl -n "$NS" get events -w >/tmp/events-watch.log 2>&1 &)
+          for r in konnectere-content konnectere-auth-bff konnectere-admin-bff konnectere-crm-bff konnectere-shell; do
+            if [ -f "repos/$r/k8s/components/migrate/job-migrate.yaml" ]; then
+              # Primera pasada: crea el Job. Segunda: el deploy.yml lo borra, lo recrea y espera Complete (spec.template es inmutable).
+              $D "repos/$r" "$r" "$CHANNEL" "$(ver $r)"
+              uid1="$(kubectl -n "$NS" get job "$r-migrate" -o jsonpath='{.metadata.uid}')"
+              $D "repos/$r" "$r" "$CHANNEL" "$(ver $r)"
+              uid2="$(kubectl -n "$NS" get job "$r-migrate" -o jsonpath='{.metadata.uid}')"
+              [ "$uid1" != "$uid2" ] || { echo "::error::el Job de migración de $r no se recreó en el segundo deploy"; exit 1; }
+              kubectl -n "$NS" get job "$r-migrate" -o jsonpath='{.status.succeeded}' | grep -qx 1
+              echo "$r" >> migrated.txt
+            else
+              $D "repos/$r" "$r" "$CHANNEL" "$(ver $r)"
+            fi
+          done
+      - name: Migraciones de Prisma de los BFFs sin Job propio (con la imagen desplegada)
+        run: |
+          set -euo pipefail
+          touch migrated.txt
+          for r in konnectere-auth-bff konnectere-admin-bff konnectere-crm-bff; do
+            if grep -qx "$r" migrated.txt; then echo "$r ya migra con su Job (deploy.yml)"; continue; fi
+            image="$(kubectl -n "$NS" get deploy "$r" -o jsonpath='{.spec.template.spec.containers[0].image}')"
+            kubectl -n "$NS" apply -f - <<EOF
+          apiVersion: batch/v1
+          kind: Job
+          metadata: { name: $r-prisma, labels: { app.kubernetes.io/component: migrate, app.kubernetes.io/part-of: konnectere } }
+          spec:
+            backoffLimit: 1
+            template:
+              metadata: { labels: { app.kubernetes.io/component: migrate } }
+              spec:
+                restartPolicy: Never
+                serviceAccountName: $r
+                securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+                containers:
+                  - name: migrate
+                    image: $image
+                    command: [node_modules/.bin/prisma, migrate, deploy]
+                    envFrom: [{ secretRef: { name: $r-secrets } }]
+                    env: [{ name: HOME, value: /tmp }]
+                    volumeMounts: [{ name: tmp, mountPath: /tmp }]
+                volumes: [{ name: tmp, emptyDir: {} }]
+          EOF
+            kubectl -n "$NS" wait --for=condition=complete --timeout=240s "job/$r-prisma" || { kubectl -n "$NS" logs "job/$r-prisma" --tail=80; exit 1; }
+          done
+      - name: Estado final (rollouts y Jobs)
+        run: |
+          kubectl -n "$NS" get deploy,job,pod,svc,hpa,pdb,networkpolicy -o wide
+          for d in $(kubectl -n "$NS" get deploy -o name); do kubectl -n "$NS" rollout status "$d" --timeout=60s; done
+          for j in $(kubectl -n "$NS" get job -o name); do kubectl -n "$NS" wait --for=condition=complete --timeout=60s "$j"; done
+      - name: Validar resource limits, probes y NetworkPolicy
+        run: |
+          bash platform/scripts/k8s-verify/assert-manifests.sh "$NS"
+      - name: Smoke HTTP dentro del cluster (health, shell index y /config/env.js) y NetworkPolicy efectiva
+        run: |
+          set -euo pipefail
+          # Pod "del ecosistema" (label part-of=konnectere): la NetworkPolicy le permite llegar a los servicios.
+          kubectl -n "$NS" run smoke --image=curlimages/curl:8.11.1 --labels=app.kubernetes.io/part-of=konnectere --restart=Never --command -- sleep 600
+          kubectl -n "$NS" wait --for=condition=Ready pod/smoke --timeout=120s
+          c() { kubectl -n "$NS" exec smoke -- curl -fsS --max-time 10 "$@"; }
+          for s in "auth/v1/health" "auth/v1/health/ready" "admin/v1/health" "crm/v1/health" "content/v1/health"; do
+            svc="$(case $s in auth*) echo konnectere-auth-bff;; admin*) echo konnectere-admin-bff;; crm*) echo konnectere-crm-bff;; content*) echo konnectere-content;; esac)"
+            echo "== $svc /api/$s"; c "http://$svc/api/$s"; echo
+          done
+          # El shell sólo admite ingress desde el namespace del ingress controller: se simula con un pod en `ingress-nginx`.
+          kubectl create namespace ingress-nginx
+          kubectl -n ingress-nginx run ing --image=curlimages/curl:8.11.1 --restart=Never --command -- sleep 600
+          kubectl -n ingress-nginx wait --for=condition=Ready pod/ing --timeout=120s
+          ci() { kubectl -n ingress-nginx exec ing -- curl -fsS --max-time 10 "$@"; }
+          echo "== shell /"; ci "http://konnectere-shell.$NS.svc/" | tee shell-index.html | head -c 400; echo
+          grep -qi '<html' shell-index.html
+          echo "== shell /config/env.js"; ci "http://konnectere-shell.$NS.svc/config/env.js" | tee env.js; grep -q 'window' env.js
+          echo "== shell /healthz"; ci "http://konnectere-shell.$NS.svc/healthz"; echo
+          echo "== el shell NO acepta tráfico de pods del ecosistema (sólo del ingress)"
+          if kubectl -n "$NS" exec smoke -- curl -sS --max-time 6 "http://konnectere-shell/healthz" >/dev/null 2>&1; then
+            echo "::error::el shell aceptó tráfico fuera del ingress"; exit 1; else echo "OK: bloqueado"; fi
+          # NetworkPolicy: un pod SIN el label del ecosistema (y de otro namespace) no debe llegar a ningún servicio.
+          kubectl create namespace outsider
+          kubectl -n outsider run probe --image=curlimages/curl:8.11.1 --restart=Never --command -- sleep 300
+          kubectl -n outsider wait --for=condition=Ready pod/probe --timeout=120s
+          if kubectl -n outsider exec probe -- curl -sS --max-time 8 "http://konnectere-crm-bff.$NS.svc/api/crm/v1/health" >/dev/null 2>&1; then
+            echo "::error::la NetworkPolicy NO bloqueó el tráfico de un pod ajeno al ecosistema"; exit 1
+          else echo "OK: tráfico ajeno bloqueado por la NetworkPolicy"; fi
+      - name: Login OIDC real contra Keycloak hacia un endpoint protegido
+        run: |
+          set -euo pipefail
+          # Keycloak deriva el issuer del Host: se usa el mismo nombre dentro y fuera del cluster.
+          echo "127.0.0.1 keycloak.infra.svc" | sudo tee -a /etc/hosts >/dev/null
+          kubectl -n infra port-forward svc/keycloak 8080:8080 >/tmp/pf-kc.log 2>&1 &
+          kubectl -n "$NS" port-forward svc/konnectere-auth-bff 3001:80 >/tmp/pf-auth.log 2>&1 &
+          kubectl -n "$NS" port-forward svc/konnectere-admin-bff 3002:80 >/tmp/pf-admin.log 2>&1 &
+          sleep 5
+          # 1) Token directo (client credentials del service account de admin-bff).
+          tok="$(curl -fsS -d grant_type=client_credentials -d client_id=konnectere-admin-bff -d client_secret=dev-only-admin-client-secret-change-me \
+            http://keycloak.infra.svc:8080/realms/konnectere/protocol/openid-connect/token | jq -r .access_token)"
+          [ -n "$tok" ] && [ "$tok" != null ]
+          echo "$tok" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r '.iss, .azp' || true
+          # 2) Flujo de código OIDC: auth-bff -> Keycloak (formulario) -> callback -> cookie de sesión.
+          jar=/tmp/jar; rm -f $jar
+          loc="$(curl -sS -c $jar -b $jar -o /dev/null -w '%{redirect_url}' 'http://localhost:3001/api/auth/v1/login/keycloak?returnTo=http://localhost:5173/')"
+          echo "redirect a Keycloak: ${loc%%\?*}"
+          page="$(curl -sS -c $jar -b $jar -L "$loc")"
+          action="$(printf '%s' "$page" | grep -o 'action="[^"]*"' | head -1 | sed 's/action="//;s/"$//;s/&amp;/\&/g')"
+          [ -n "$action" ] || { echo "$page" | head -40; echo "::error::sin formulario de login"; exit 1; }
+          cb="$(curl -sS -c $jar -b $jar -o /dev/null -w '%{redirect_url}' --data-urlencode username=demo.admin --data-urlencode 'password=DevOnly-Admin-1234' "$action")"
+          echo "callback: ${cb%%\?*}"
+          final="$(curl -sS -c $jar -b $jar -o /dev/null -w '%{http_code} %{redirect_url}' "$cb")"
+          echo "tras el callback: $final"
+          code="$(curl -sS -b $jar -o /tmp/session.json -w '%{http_code}' http://localhost:3001/api/auth/v1/session)"
+          echo "GET /session -> $code"; cat /tmp/session.json; echo
+          [ "$code" = 200 ]
+          # 3) Endpoint protegido de OTRO servicio (admin-bff) con la misma cookie de sesión (Redis compartido).
+          anon="$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:3002/api/admin/v1/settings)"
+          auth="$(curl -sS -b $jar -o /tmp/admin.json -w '%{http_code}' http://localhost:3002/api/admin/v1/settings)"
+          echo "admin /settings sin sesión: $anon, con sesión: $auth"; cat /tmp/admin.json; echo
+          [ "$anon" = 401 ] && [ "$auth" = 200 ]
+      - name: Diagnóstico de red (sólo si falla)
+        if: failure()
+        continue-on-error: true
+        run: |
+          kubectl -n "$NS" get pod -o wide --show-labels || true
+          kubectl -n "$NS" get networkpolicy -o yaml | head -150 || true
+          ip="$(kubectl -n "$NS" get pod -l app.kubernetes.io/name=konnectere-crm-bff -o jsonpath='{.items[0].status.podIP}')"
+          echo "crm pod ip=$ip"
+          kubectl -n "$NS" exec smoke -- curl -sS --max-time 6 "http://$ip:3000/api/crm/v1/health" || echo "pod IP directo: FALLA"
+          kubectl -n "$NS" exec smoke -- nslookup konnectere-crm-bff || true
+          kubectl -n kube-system logs ds/calico-node --tail=30 || true
+      - name: Diagnóstico
+        if: failure()
+        run: |
+          echo '--- pods (watch) ---'; cat /tmp/pods-watch.log || true
+          echo '--- eventos (watch) ---'; cat /tmp/events-watch.log || true
+          kubectl get pods -A -o wide || true
+          kubectl -n "${NS:-default}" describe pods | tail -150 || true
+          for p in $(kubectl -n "${NS:-default}" get pod -o name); do echo "=== $p"; kubectl -n "$NS" logs "$p" --all-containers --tail=60 || true; done
+          kubectl -n infra logs deploy/keycloak --tail=60 || true
