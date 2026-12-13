@@ -7,7 +7,7 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHANNEL_BY_BRANCH, installedVersion } from './lib.mjs';
+import { CHANNEL_BY_BRANCH, aliasPackage, installedVersion } from './lib.mjs';
 
 export const LABEL = 'mfe-drift';
 export const ISSUE_TITLE = 'Atraso de MFEs respecto a su canal';
@@ -49,23 +49,13 @@ export function compareSemver(a, b) {
   return 0;
 }
 
-/** Paquete real de un alias `npm:@scope/nombre@versión`; undefined si no tiene esa forma. */
-function npmAliasPackage(spec) {
-  if (!spec.startsWith('npm:@')) return undefined;
-  const rest = spec.slice('npm:'.length);
-  const at = rest.indexOf('@', 1);
-  const pkg = at === -1 ? '' : rest.slice(0, at);
-  const slash = pkg.indexOf('/');
-  return slash > 1 && slash < pkg.length - 1 ? pkg : undefined;
-}
-
 /** MFEs registrados en un package.json: { alias, pkg, installed }. */
 export function registeredMfes(packageJson) {
   const deps = { ...(packageJson.devDependencies ?? {}), ...(packageJson.dependencies ?? {}) };
   const out = [];
   for (const [alias, spec] of Object.entries(deps)) {
     if (!MFE_DEP.test(alias)) continue;
-    const pkg = npmAliasPackage(spec);
+    const pkg = aliasPackage(spec);
     if (pkg) out.push({ alias, pkg, installed: installedVersion(spec), spec });
   }
   return out;

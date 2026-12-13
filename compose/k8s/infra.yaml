@@ -22,7 +22,10 @@ spec:
           env:
             - { name: POSTGRES_USER, value: konnectere }
             - { name: POSTGRES_PASSWORD, value: dev-only-postgres-password }
-            - { name: POSTGRES_BFF_DATABASES, value: 'konnectere_auth,konnectere_admin,konnectere_crm,konnectere_content' }
+            - {
+                name: POSTGRES_BFF_DATABASES,
+                value: 'konnectere_auth,konnectere_admin,konnectere_crm,konnectere_content',
+              }
           ports: [{ containerPort: 5432 }]
           readinessProbe:
             exec: { command: [sh, -c, 'pg_isready -U konnectere'] }
@@ -71,6 +74,43 @@ metadata: { name: redis, namespace: infra }
 spec:
   selector: { app: redis }
   ports: [{ port: 6379 }]
+---
+# Mailpit: SMTP en 587 (la NetworkPolicy de content sólo deja salir a 25/465/587/443) y API/UI HTTP en 8025.
+# Corre como root para poder enlazar un puerto < 1024 (infra DEV-ONLY).
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: mailpit, namespace: infra }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: mailpit } }
+  template:
+    metadata: { labels: { app: mailpit } }
+    spec:
+      containers:
+        - name: mailpit
+          image: axllent/mailpit:v1.35
+          env:
+            - { name: MP_SMTP_BIND_ADDR, value: '0.0.0.0:587' }
+            - { name: MP_UI_BIND_ADDR, value: '0.0.0.0:8025' }
+          ports:
+            - { name: smtp, containerPort: 587 }
+            - { name: http, containerPort: 8025 }
+          securityContext: { runAsUser: 0 }
+          readinessProbe:
+            httpGet: { path: /livez, port: http }
+            periodSeconds: 3
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: mailpit, namespace: infra }
+spec:
+  selector: { app: mailpit }
+  ports:
+    - { name: smtp, port: 587 }
+    - { name: http, port: 8025 }
 ---
 apiVersion: apps/v1
 kind: Deployment

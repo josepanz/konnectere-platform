@@ -42,6 +42,17 @@ describe('ServiceAuthGuard', () => {
   it('toma el primer valor si llega repetido', () => {
     expect(guard.canActivate(contextFor(req(['k-crm', 'x'])))).toBe(true);
   });
+  it('un hash malformado en el mapa da 401, no 500', () => {
+    const broken = new ServiceAuthGuard({
+      keys: new Map([
+        ['bad', 'xyz'],
+        ['short', 'abcd'],
+        ['ok', sha('k-ok')],
+      ]),
+    });
+    expect(() => broken.canActivate(contextFor(req('otra')))).toThrow(UnauthorizedException);
+    expect(broken.canActivate(contextFor(req('k-ok')))).toBe(true);
+  });
   it('sin keys configuradas rechaza todo', () => {
     const empty = new ServiceAuthGuard({ keys: new Map() });
     expect(() => empty.canActivate(contextFor(req('k-crm')))).toThrow(UnauthorizedException);

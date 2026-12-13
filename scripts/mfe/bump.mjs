@@ -7,6 +7,8 @@
 //   MFE_CHANNEL  beta|next|latest                  MFE_MODE     mr|auto-merge
 //   GH_TOKEN     PACKAGES_TOKEN (scope repo); GITHUB_REPOSITORY del shell
 //   --dry-run    valida y muestra el plan sin tocar nada
+//   --refresh <rama>   modo de refresco (sin variables MFE_*): rehace sobre <rama> los PRs/MRs abiertos `mfe/*` que quedaron
+//                      en conflicto o desactualizados (otro bump mergeó antes). Paquete y versión salen del título.
 //   --provider gitlab  variante GitLab (job mfe-bump): MR por push options, auto-merge con merge_when_pipeline_succeeds;
 //                      usa CI_API_V4_URL, CI_PROJECT_ID, CI_PROJECT_PATH, CI_SERVER_HOST y MFE_BUMP_TOKEN
 import { spawnSync } from 'node:child_process';
@@ -14,7 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { planBump, replaceDependency } from './lib.mjs';
+import { channelForBranch, planBump, replaceDependency } from './lib.mjs';
 
 const PACKAGE_JSON = 'package.json';
 const log = (msg) => console.log(`[mfe-bump] ${msg}`);
@@ -89,6 +91,63 @@ export async function mergeWithRetry({
   }
 }
 
+const BUMP_TITLE = /^chore\(mfe\): (@josepanz\/konnectere-[a-z0-9]+(?:-[a-z0-9]+)*-web) (\S+)$/;
+
+/** Paquete y versión de un título `chore(mfe): <pkg> <version>`; `null` si no es de un bump. */
+export function parseBumpTitle(title) {
+  const m = BUMP_TITLE.exec(String(title ?? '').trim());
+  return m ? { package: m[1], version: m[2] } : null;
+}
+
+/** GitHub: ¿el PR choca con el destino o quedó atrás? (`mergeable` / `mergeStateStatus` de `gh pr view`). */
+export function isStaleGithub({ mergeable, mergeStateStatus } = {}) {
+  return mergeable === 'CONFLICTING' || ['DIRTY', 'BEHIND'].includes(mergeStateStatus);
+}
+
+/** GitLab: ¿el MR tiene conflictos o necesita rebase? */
+export function isStaleGitlab({ has_conflicts: hasConflicts, detailed_merge_status: status } = {}) {
+  return hasConflicts === true || ['conflict', 'need_rebase'].includes(status);
+}
+
+/** ¿El estado de mergeabilidad todavía no se calculó? (UNKNOWN en GitHub; checking/unchecked en GitLab). */
+export function isMergeStateUnknown(state = {}) {
+  return (
+    state.mergeable === 'UNKNOWN' ||
+    ['checking', 'unchecked', 'preparing'].includes(state.detailed_merge_status)
+  );
+}
+
+/**
+ * Consulta el estado de mergeabilidad reintentando mientras siga sin calcular (GitHub lo hace de forma perezosa).
+ * `fetchState()` devuelve el objeto crudo del proveedor; devuelve el último leído.
+ */
+export async function resolveMergeState(
+  fetchState,
+  { attempts = 4, delayMs = 5000, sleep: wait = sleep } = {},
+) {
+  let state = await fetchState();
+  for (let i = 1; i < attempts && isMergeStateUnknown(state); i += 1) {
+    await wait(delayMs);
+    state = await fetchState();
+  }
+  return state;
+}
+
+/**
+ * Elige qué PRs/MRs refrescar. Cada candidato: { number, branch, title, body, stale }. Se refrescan los de una rama
+ * `mfe/*` con título de bump válido que estén en conflicto o atrasados. Los de modo auto-merge (GitHub lo anota en el
+ * cuerpo) se omiten: su propio run ya rehace la rama al reintentar el merge.
+ */
+export function selectRefreshTargets(candidates) {
+  return candidates
+    .filter((c) => c.stale && String(c.branch).startsWith('mfe/'))
+    .filter((c) => !/Modo: `auto-merge`/.test(c.body ?? ''))
+    .flatMap((c) => {
+      const parsed = parseBumpTitle(c.title);
+      return parsed ? [{ number: c.number, branch: c.branch, ...parsed }] : [];
+    });
+}
+
 /** Espera a que terminen los checks requeridos del commit y falla si alguno falló. */
 async function waitForChecks(repo, sha, { timeoutMs = 25 * 60_000, pollMs = 30_000 } = {}) {
   let workflow = '';
@@ -156,12 +215,7 @@ async function findOpenGitlab(plan, env) {
   const res = await fetch(url, { headers: { 'PRIVATE-TOKEN': env.MFE_BUMP_TOKEN ?? '' } });
   if (!res.ok) throw new Error(`GitLab: no se pudieron listar los MRs (HTTP ${res.status})`);
   const found = (await res.json()).find((mr) => mr.source_branch.startsWith(plan.branchPrefix));
-  sh('git', [
-    'remote',
-    'set-url',
-    'origin',
-    `https://oauth2:${env.MFE_BUMP_TOKEN}@${env.CI_SERVER_HOST}/${env.CI_PROJECT_PATH}.git`,
-  ]);
+  setGitlabRemote(env);
   return found ? { number: found.iid, headRefName: found.source_branch } : undefined;
 }
 
@@ -246,9 +300,134 @@ async function autoMerge({ plan, repo, branch, pushOptions, number, sha: initial
   else log(`PR #${number} mergeado con merge commit.`);
 }
 
+/** Apunta `origin` al repo de GitLab con el token (el push del bump usa ese remoto). */
+function setGitlabRemote(env) {
+  sh('git', [
+    'remote',
+    'set-url',
+    'origin',
+    `https://oauth2:${env.MFE_BUMP_TOKEN}@${env.CI_SERVER_HOST}/${env.CI_PROJECT_PATH}.git`,
+  ]);
+}
+
+/** Candidatos de GitHub: PRs abiertos hacia `target` con su estado de mergeabilidad. */
+async function listCandidatesGithub(target) {
+  const prs = JSON.parse(
+    gh([
+      'pr',
+      'list',
+      '--base',
+      target,
+      '--state',
+      'open',
+      '--json',
+      'number,headRefName,title,body',
+      '--limit',
+      '100',
+    ]),
+  );
+  const candidates = [];
+  for (const pr of prs.filter((p) => p.headRefName.startsWith('mfe/'))) {
+    const state = await resolveMergeState(() =>
+      JSON.parse(gh(['pr', 'view', String(pr.number), '--json', 'mergeable,mergeStateStatus'])),
+    );
+    log(`PR #${pr.number}: mergeable=${state.mergeable} estado=${state.mergeStateStatus}`);
+    candidates.push({
+      number: pr.number,
+      branch: pr.headRefName,
+      title: pr.title,
+      body: pr.body,
+      stale: isStaleGithub(state),
+    });
+  }
+  return candidates;
+}
+
+/** Candidatos de GitLab: MRs abiertos hacia `target` con su estado de mergeabilidad. */
+async function listCandidatesGitlab(target, env) {
+  const api = `${env.CI_API_V4_URL}/projects/${env.CI_PROJECT_ID}/merge_requests`;
+  const headers = { 'PRIVATE-TOKEN': env.MFE_BUMP_TOKEN ?? '' };
+  const get = async (url) => {
+    const res = await fetch(url, { headers });
+    if (!res.ok) throw new Error(`GitLab: ${url} respondió HTTP ${res.status}`);
+    return res.json();
+  };
+  const mrs = await get(`${api}?state=opened&target_branch=${target}&per_page=100`);
+  const candidates = [];
+  for (const mr of mrs.filter((m) => m.source_branch.startsWith('mfe/'))) {
+    const state = await resolveMergeState(() => get(`${api}/${mr.iid}`));
+    log(`MR !${mr.iid}: conflictos=${state.has_conflicts} estado=${state.detailed_merge_status}`);
+    candidates.push({
+      number: mr.iid,
+      branch: mr.source_branch,
+      title: mr.title,
+      body: mr.description,
+      stale: isStaleGitlab(state),
+    });
+  }
+  return candidates;
+}
+
+/** Modo refresco: rehace sobre `target` las ramas de bump en conflicto o atrasadas. */
+async function refresh({ target, gitlab, dryRun, env }) {
+  const channel = channelForBranch(target);
+  if (!channel) throw new Error(`rama destino inválida: '${target}' (develop|qa|master)`);
+  if (gitlab) setGitlabRemote(env);
+  const candidates = gitlab
+    ? await listCandidatesGitlab(target, env)
+    : await listCandidatesGithub(target);
+  const targets = selectRefreshTargets(candidates);
+  log(`${targets.length} PR(s) de bump a refrescar hacia ${target}.`);
+  if (dryRun) {
+    console.log(JSON.stringify(targets, null, 2));
+    return;
+  }
+  sh('git', ['config', 'user.name', 'konnectere-bot']);
+  sh('git', ['config', 'user.email', 'konnectere-bot@users.noreply.github.com']);
+  const failures = [];
+  for (const item of targets) {
+    try {
+      const plan = planBump({
+        package: item.package,
+        version: item.version,
+        channel,
+        mode: 'mr',
+      });
+      // El PR/MR ya existe: sin push options (en GitLab `merge_request.create` no aplica).
+      const prepared = prepareBranch({ plan, branch: item.branch, pushOptions: [] });
+      if (prepared)
+        log(`#${item.number}: ${item.branch} rehecha sobre ${target} (${prepared.sha}).`);
+      else log(`#${item.number}: ${target} ya tiene la versión, queda para cerrar a mano.`);
+    } catch (error) {
+      failures.push(item.number);
+      console.error(
+        `[mfe-bump] #${item.number}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  if (failures.length > 0) throw new Error(`no se pudo refrescar: ${failures.join(', ')}`);
+}
+
+/** ¿Se pidió `--provider gitlab`? */
+function isGitlab(argv) {
+  const i = argv.indexOf('--provider');
+  return i !== -1 && argv[i + 1] === 'gitlab';
+}
+
 async function main() {
   const env = process.env;
-  const dryRun = process.argv.includes('--dry-run');
+  const argv = process.argv;
+  const dryRun = argv.includes('--dry-run');
+  const refreshIndex = argv.indexOf('--refresh');
+  if (refreshIndex !== -1) {
+    await refresh({
+      target: argv[refreshIndex + 1],
+      gitlab: isGitlab(argv),
+      dryRun,
+      env,
+    });
+    return;
+  }
   const plan = planBump({
     package: env.MFE_PACKAGE,
     version: env.MFE_VERSION,
@@ -262,9 +441,7 @@ async function main() {
     return;
   }
 
-  const gitlab =
-    process.argv.includes('--provider') &&
-    process.argv[process.argv.indexOf('--provider') + 1] === 'gitlab';
+  const gitlab = isGitlab(argv);
   sh('git', ['config', 'user.name', 'konnectere-bot']);
   sh('git', ['config', 'user.email', 'konnectere-bot@users.noreply.github.com']);
   sh('git', ['fetch', '--quiet', 'origin', plan.target]);

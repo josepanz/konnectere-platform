@@ -1,3 +1,39 @@
+## [1.8.0-beta.6](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.5...v1.8.0-beta.6) (2026-12-13)
+
+### Bug Fixes
+
+* **sync-templates:** infiere el nombre del repo desde el remote origin antes que del directorio ([87f8a42](https://github.com/josepanz/konnectere-platform/commit/87f8a42305be588f767abe14294c8e2b10e6a8ff))
+
+## [1.8.0-beta.5](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.4...v1.8.0-beta.5) (2026-12-13)
+
+### Bug Fixes
+
+* **templates:** format:check en verify y sin paths-ignore para que verify siempre se reporte ([c7c6356](https://github.com/josepanz/konnectere-platform/commit/c7c6356155463d7a7450f7735bb4b2aa29049944))
+
+## [1.8.0-beta.4](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.3...v1.8.0-beta.4) (2026-12-13)
+
+### Bug Fixes
+
+* **platform:** formatea docs y infra y agrega format:check al CI ([86534e9](https://github.com/josepanz/konnectere-platform/commit/86534e93b1a4c0084aa0263578d6cbd96898a16b))
+
+## [1.8.0-beta.3](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.2...v1.8.0-beta.3) (2026-12-13)
+
+### Bug Fixes
+
+* exportar aliasPackage en scripts/mfe/lib.mjs para alinear con el shell ([9628f80](https://github.com/josepanz/konnectere-platform/commit/9628f8094a42cf03e937f7e6303031f972c7d3b1))
+
+## [1.8.0-beta.2](https://github.com/josepanz/konnectere-platform/compare/v1.8.0-beta.1...v1.8.0-beta.2) (2026-12-13)
+
+### Bug Fixes
+
+* bus de eventos sin this, validaciones de bff-kit, http no JSON, flags de scripts y docs ([c66a137](https://github.com/josepanz/konnectere-platform/commit/c66a137bfb071444d207edc6e5b366060ce4d651))
+
+## [1.8.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.7.0...v1.8.0-beta.1) (2026-12-13)
+
+### Features
+
+* **mfe:** modo --refresh para rehacer PRs de bump en conflicto y workflow mfe-refresh ([8dc3d4f](https://github.com/josepanz/konnectere-platform/commit/8dc3d4fea883179c4525894b2d9458b03258d701))
+
 ## [1.7.0](https://github.com/josepanz/konnectere-platform/compare/v1.6.0...v1.7.0) (2026-12-13)
 
 ### Features
