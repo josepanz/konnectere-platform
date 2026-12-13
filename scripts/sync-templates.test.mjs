@@ -44,6 +44,7 @@ describe('planFor', () => {
     expect(dests('web')).not.toContain('.github/workflows/mfe-bump.yml');
     const shell = dests('web', { shell: true });
     expect(shell).toContain('.github/workflows/mfe-bump.yml');
+    expect(shell).toContain('.github/workflows/mfe-refresh.yml');
     expect(shell).toContain('.github/workflows/mfe-drift-report.yml');
     expect(shell).toContain('scripts/mfe/bump.mjs');
     expect(() => planFor('lib', { shell: true })).toThrow(/--shell/);

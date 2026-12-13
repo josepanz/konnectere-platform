@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateChecks, isMergeConflict, mergeWithRetry, requiredChecks } from './bump.mjs';
+import {
+  evaluateChecks,
+  isMergeConflict,
+  isMergeStateUnknown,
+  isStaleGithub,
+  isStaleGitlab,
+  mergeWithRetry,
+  parseBumpTitle,
+  requiredChecks,
+  resolveMergeState,
+  selectRefreshTargets,
+} from './bump.mjs';
 
 const run = (name, status = 'completed', conclusion = 'success') => ({ name, status, conclusion });
 
@@ -108,5 +119,99 @@ describe('mergeWithRetry', () => {
       }),
     ).rejects.toThrow('403');
     expect(rebuilds).toBe(0);
+  });
+});
+
+describe('parseBumpTitle', () => {
+  it('extrae paquete y versión del título del bump', () => {
+    expect(parseBumpTitle('chore(mfe): @josepanz/konnectere-admin-web 1.2.3-beta.4')).toEqual({
+      package: '@josepanz/konnectere-admin-web',
+      version: '1.2.3-beta.4',
+    });
+  });
+  it('rechaza títulos que no son de un bump', () => {
+    expect(parseBumpTitle('feat: algo')).toBeNull();
+    expect(parseBumpTitle('chore(mfe): @otro/pkg 1.0.0')).toBeNull();
+    expect(parseBumpTitle(undefined)).toBeNull();
+  });
+});
+
+describe('estado de mergeabilidad', () => {
+  it('GitHub: conflicto o atraso es stale; bloqueado por checks no', () => {
+    expect(isStaleGithub({ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' })).toBe(true);
+    expect(isStaleGithub({ mergeable: 'MERGEABLE', mergeStateStatus: 'BEHIND' })).toBe(true);
+    expect(isStaleGithub({ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' })).toBe(false);
+    expect(isStaleGithub({ mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED' })).toBe(false);
+  });
+  it('GitLab: has_conflicts o need_rebase es stale', () => {
+    expect(isStaleGitlab({ has_conflicts: true })).toBe(true);
+    expect(isStaleGitlab({ detailed_merge_status: 'need_rebase' })).toBe(true);
+    expect(isStaleGitlab({ has_conflicts: false, detailed_merge_status: 'mergeable' })).toBe(false);
+  });
+  it('detecta el estado sin calcular', () => {
+    expect(isMergeStateUnknown({ mergeable: 'UNKNOWN' })).toBe(true);
+    expect(isMergeStateUnknown({ detailed_merge_status: 'checking' })).toBe(true);
+    expect(isMergeStateUnknown({ mergeable: 'MERGEABLE' })).toBe(false);
+  });
+});
+
+describe('resolveMergeState', () => {
+  it('reintenta mientras venga UNKNOWN y devuelve el estado resuelto', async () => {
+    const states = [
+      { mergeable: 'UNKNOWN' },
+      { mergeable: 'UNKNOWN' },
+      { mergeable: 'CONFLICTING' },
+    ];
+    let calls = 0;
+    const result = await resolveMergeState(() => states[calls++], {
+      delayMs: 0,
+      sleep: async () => {},
+    });
+    expect(result.mergeable).toBe('CONFLICTING');
+    expect(calls).toBe(3);
+  });
+  it('se rinde tras los intentos y devuelve el último estado', async () => {
+    let calls = 0;
+    const result = await resolveMergeState(
+      () => {
+        calls += 1;
+        return { mergeable: 'UNKNOWN' };
+      },
+      { attempts: 3, sleep: async () => {} },
+    );
+    expect(result.mergeable).toBe('UNKNOWN');
+    expect(calls).toBe(3);
+  });
+});
+
+describe('selectRefreshTargets', () => {
+  const title = 'chore(mfe): @josepanz/konnectere-auth-web 1.0.0-beta.2';
+  const pr = (over) => ({
+    number: 7,
+    branch: 'mfe/auth-web-1.0.0-beta.2',
+    title,
+    body: '',
+    stale: true,
+    ...over,
+  });
+  it('elige los bumps en conflicto con paquete y versión del título', () => {
+    expect(selectRefreshTargets([pr()])).toEqual([
+      {
+        number: 7,
+        branch: 'mfe/auth-web-1.0.0-beta.2',
+        package: '@josepanz/konnectere-auth-web',
+        version: '1.0.0-beta.2',
+      },
+    ]);
+  });
+  it('ignora los que están al día, de otras ramas, sin título válido o en auto-merge', () => {
+    expect(
+      selectRefreshTargets([
+        pr({ stale: false }),
+        pr({ branch: 'feat/otra' }),
+        pr({ title: 'docs: x' }),
+        pr({ body: 'Modo: `auto-merge`' }),
+      ]),
+    ).toEqual([]);
   });
 });
