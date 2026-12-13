@@ -1,3 +1,9 @@
+## [1.9.0-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.8.0...v1.9.0-next.1) (2026-12-13)
+
+### Features
+
+* **mfe:** promoción del shell que conserva package.json, lock y CHANGELOG, y guarda de canal ([5b2c109](https://github.com/josepanz/konnectere-platform/commit/5b2c109f61b142ef1d4dc284a78fd9cdafe889f6))
+
 ## [1.9.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.8.0...v1.9.0-beta.1) (2026-12-13)
 
 ### Features
