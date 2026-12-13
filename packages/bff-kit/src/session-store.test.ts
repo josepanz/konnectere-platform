@@ -146,6 +146,36 @@ describe('sessionOptionsFromEnv / SessionModule.forRoot', () => {
       sessionOptionsFromEnv({ SESSION_STRATEGY: 'jwt', SESSION_JWT_KEYS: 'sinformato' }),
     ).toThrow('formato');
   });
+  it('SESSION_JWT_MAX_BYTES no numérico o no positivo falla al arrancar', () => {
+    const k = key('a');
+    const base = { SESSION_STRATEGY: 'jwt', SESSION_JWT_KEYS: `${k.kid}:${k.secret}` };
+    for (const bad of ['abc', '0', '-5', '1.5', 'NaN', '  ']) {
+      expect(() => sessionOptionsFromEnv({ ...base, SESSION_JWT_MAX_BYTES: bad })).toThrow(
+        'SESSION_JWT_MAX_BYTES',
+      );
+    }
+    expect(() => new JwtSessionStore({ jwt: { keys: [k], maxBytes: Number.NaN } })).toThrow(
+      'maxBytes',
+    );
+  });
+  it('lee SERVICE_API_KEYS (redis y jwt) y la valida', () => {
+    const hash = 'a'.repeat(64);
+    const redis = sessionOptionsFromEnv({
+      REDIS_URL: 'redis://x',
+      SERVICE_API_KEYS: `crm:${hash}`,
+    });
+    expect(redis.serviceKeys?.get('crm')).toBe(hash);
+    const k = key('a');
+    const jwt = sessionOptionsFromEnv({
+      SESSION_STRATEGY: 'jwt',
+      SESSION_JWT_KEYS: `${k.kid}:${k.secret}`,
+      SERVICE_API_KEYS: `adm:${hash}`,
+    });
+    expect(jwt.serviceKeys?.get('adm')).toBe(hash);
+    expect(() =>
+      sessionOptionsFromEnv({ REDIS_URL: 'redis://x', SERVICE_API_KEYS: 'crm:nothex' }),
+    ).toThrow('SERVICE_API_KEYS');
+  });
   it('forRoot valida y elige proveedor', () => {
     expect(() => SessionModule.forRoot({})).toThrow('redisUrl');
     expect(() => SessionModule.forRoot({ strategy: 'jwt' })).toThrow('jwt.keys');

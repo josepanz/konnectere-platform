@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveRepos } from './lib/repos.mjs';
+import { readRepoArgs } from './lib/repos.mjs';
 
 const rulesetsDir = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -30,7 +30,7 @@ export function classifyError(output) {
   return 'other';
 }
 
-function gh(args, input) {
+export function gh(args, input) {
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- herramienta de CLI de desarrollo/CI (gh): se resuelve por PATH a propósito (runner o equipo del dev), no se ejecuta entrada externa
   const res = spawnSync('gh', args, { encoding: 'utf8', input });
   return { status: res.status, out: `${res.stdout ?? ''}${res.stderr ?? ''}` };
@@ -42,10 +42,15 @@ const PLAN_MSG =
 const firstLine = (out) => out.trim().split('\n')[0];
 
 /** Rulesets existentes del repo por nombre -> id. Devuelve { existing } o { skip, failed } si no se pudo listar. */
-function listExisting(repo) {
-  const list = gh(['api', `repos/${repo}/rulesets`, '--paginate']);
+export function listExisting(repo, run = gh, dryRun = false) {
+  const list = run(['api', `repos/${repo}/rulesets`, '--paginate']);
   if (list.status === 0)
     return { existing: new Map(JSON.parse(list.out).map((r) => [r.name, r.id])) };
+  if (dryRun) {
+    // Consulta de sólo lectura: si falla, el plan se muestra como creación (POST) y se avisa.
+    console.log(`  (dry-run) no se pudieron consultar los rulesets existentes: se asume POST`);
+    return { existing: new Map() };
+  }
   if (classifyError(list.out) === 'plan') {
     console.log(`  ${PLAN_MSG}`);
     return { skip: true, failed: 0 };
@@ -67,9 +72,13 @@ const requestFor = (repo, id) => ({
 });
 
 /** Crea o actualiza un ruleset. Devuelve 'ok' | 'failed' | 'plan' (el plan no los permite: se corta el repo). */
-function applyRuleset(repo, ruleset, id) {
+function applyRuleset(repo, ruleset, id, { run, dryRun }) {
+  if (dryRun) {
+    printDryRun(repo, ruleset, id);
+    return 'ok';
+  }
   const { method, path } = requestFor(repo, id);
-  const res = gh(['api', '-X', method, path, '--input', '-'], JSON.stringify(ruleset));
+  const res = run(['api', '-X', method, path, '--input', '-'], JSON.stringify(ruleset));
   if (res.status === 0) {
     console.log(`  ok: ${ruleset.name} (${id ? 'actualizado' : 'creado'})`);
     return 'ok';
@@ -83,22 +92,16 @@ function applyRuleset(repo, ruleset, id) {
 }
 
 /** Aplica todos los rulesets a un repo. Devuelve la cantidad de fallos. */
-function processRepo(repo, rulesets, dryRun) {
+export function processRepo(repo, rulesets, dryRun, run = gh) {
   console.log(`== ${repo}`);
-  let existing = new Map();
-  if (!dryRun) {
-    const listed = listExisting(repo);
-    if (listed.skip) return listed.failed;
-    existing = listed.existing;
-  }
+  // También en dry-run se lista (GET, sólo lectura) para mostrar PUT si el ruleset ya existe.
+  const listed = listExisting(repo, run, dryRun);
+  if (listed.skip) return listed.failed;
+  const existing = listed.existing;
   let failures = 0;
   for (const ruleset of rulesets) {
     const id = existing.get(ruleset.name);
-    if (dryRun) {
-      printDryRun(repo, ruleset, id);
-      continue;
-    }
-    const result = applyRuleset(repo, ruleset, id);
+    const result = applyRuleset(repo, ruleset, id, { run, dryRun });
     if (result === 'plan') break;
     if (result === 'failed') failures += 1;
   }
@@ -106,16 +109,10 @@ function processRepo(repo, rulesets, dryRun) {
 }
 
 function main() {
-  const argv = process.argv.slice(2);
-  const dryRun = argv.includes('--dry-run');
-  const repos = resolveRepos(
-    argv.filter((a) => !a.startsWith('--')),
-    argv.includes('--all'),
+  const { dryRun, repos } = readRepoArgs(
+    process.argv.slice(2),
+    'Uso: apply-rulesets.mjs <repo...|--all> [--dry-run]',
   );
-  if (repos.length === 0) {
-    console.error('Uso: apply-rulesets.mjs <repo...|--all> [--dry-run]');
-    process.exit(2);
-  }
   const rulesets = loadRulesets();
   const failures = repos.reduce((sum, repo) => sum + processRepo(repo, rulesets, dryRun), 0);
   if (failures > 0) process.exit(1);

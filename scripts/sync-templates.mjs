@@ -340,11 +340,16 @@ function main() {
     );
     process.exit(2);
   }
-  const { written, kept } = sync({ ...args, target: resolve(args.target) });
-  console.log(
-    `${args.dryRun ? '[dry-run] ' : ''}${written.length} archivo(s) escritos, ${kept.length} conservados (${KEEP_MARKER}).`,
-  );
-  for (const f of kept) console.log(`  conservado: ${f}`);
+  try {
+    const { written, kept } = sync({ ...args, target: resolve(args.target) });
+    console.log(
+      `${args.dryRun ? '[dry-run] ' : ''}${written.length} archivo(s) escritos, ${kept.length} conservados (${KEEP_MARKER}).`,
+    );
+    for (const f of kept) console.log(`  conservado: ${f}`);
+  } catch (error) {
+    console.error(`ERROR: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
