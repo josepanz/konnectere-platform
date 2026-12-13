@@ -220,6 +220,41 @@ describe('CONTRIBUTING condicional', () => {
   });
 });
 
+describe('integration.yml (solo bff)', () => {
+  const read = (target, rel) => readFileSync(join(target, rel), 'utf8');
+
+  it('bff lo recibe; lib y web no', () => {
+    expect(dests('bff')).toContain('.github/workflows/integration.yml');
+    expect(dests('lib')).not.toContain('.github/workflows/integration.yml');
+    expect(dests('web')).not.toContain('.github/workflows/integration.yml');
+  });
+
+  it('Postgres 18, prisma generate, migraciones, tests sin skips y KNX_AUDIT_REQUIRE_PG', () => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    sync({ target, kind: 'bff', name: 'konnectere-crm-bff' });
+    const text = read(target, '.github/workflows/integration.yml');
+    expect(text).toContain('postgres:18');
+    expect(text).toContain('pnpm prisma:generate');
+    expect(text).toContain('pnpm db:migrate');
+    expect(text).toContain('pnpm test:integration');
+    expect(text).toContain("KNX_AUDIT_REQUIRE_PG: 'true'");
+  });
+
+  it('no pisa uno existente marcado konnectere:keep, y sí uno sin marcar', () => {
+    const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));
+    const file = join(target, '.github', 'workflows', 'integration.yml');
+    mkdirSync(join(target, '.github', 'workflows'), { recursive: true });
+    writeFileSync(file, '# konnectere:keep\nname: propio\n');
+    const result = sync({ target, kind: 'bff', name: 'konnectere-crm-bff' });
+    expect(result.kept).toContain('.github/workflows/integration.yml');
+    expect(readFileSync(file, 'utf8')).toContain('name: propio');
+
+    writeFileSync(file, 'name: viejo\n');
+    sync({ target, kind: 'bff', name: 'konnectere-crm-bff' });
+    expect(readFileSync(file, 'utf8')).toContain('postgres:18');
+  });
+});
+
 describe('migrate (opt-in, ADR 0013)', () => {
   const bff = (setup) => {
     const target = mkdtempSync(join(tmpdir(), 'knx-sync-'));

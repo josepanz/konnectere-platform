@@ -144,6 +144,8 @@ function webPlan({ mfe, shell, migrate }) {
 function bffPlan(migrate) {
   return [
     [`${WF}/ci-bff.yml`, `${GH_WF}/ci.yml`],
+    // Postgres real sin skips (auditoría de datos). Un archivo con `konnectere:keep` no se pisa.
+    [`${WF}/integration.yml`, `${GH_WF}/integration.yml`],
     ['docker/Dockerfile.bff', 'Dockerfile'],
     ['repo/pnpm-workspace.bff.yaml', PNPM_WS, CREATE_ONLY],
     [DEPENDABOT, DEPENDABOT_DEST],
