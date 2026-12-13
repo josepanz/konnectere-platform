@@ -14,7 +14,7 @@ Un código de salida de Node sin mensaje propio (1 por excepción no capturada) 
 - **Causa:** falta el `<repoPath>` o `--kind`.
 - **Solución:** pasar ambos. Ejemplo: `node scripts/sync-templates.mjs ../konnectere-crm-web --kind web --mfe`.
 
-### Destino inexistente (exit 1, stack trace)
+### Destino inexistente (exit 1)
 
 - **Mensaje:** `No existe el destino: <ruta absoluta>` (`:304`).
 - **Causa:** la carpeta destino no existe. El script no la crea.
@@ -33,7 +33,7 @@ Un código de salida de Node sin mensaje propio (1 por excepción no capturada) 
   - `--shell sólo aplica a --kind web` (`:152`): se usó `--shell` con `lib` o `bff`.
   - `--mfe y --shell son excluyentes` (`:153`): se pasaron ambos.
 - **Causa:** combinación no permitida. Un MFE es `lib` o `web` con `--mfe`; el shell es `web` con `--shell`.
-- **Solución:** elegir una sola combinación válida. Verificado: `--kind bff --mfe --dry-run` termina con código 1 y el stack trace de `planFor`.
+- **Solución:** elegir una sola combinación válida. Verificado: `--kind bff --mfe --dry-run` termina con código 1 y el mensaje `ERROR: --mfe sólo aplica a --kind lib|web` (sin stack trace).
 
 ### Módulo no inferible para BFF (exit 1)
 
@@ -47,11 +47,11 @@ Un código de salida de Node sin mensaje propio (1 por excepción no capturada) 
 - **Causa:** el archivo tiene el marcador `konnectere:keep`, es `create-only` y ya existe, es `.agents/rules/architecture.md` existente, o es un `k8s/` existente en `--shell`.
 - **Solución:** si la plantilla debe llegar, quitar el marcador del archivo destino o borrarlo (sólo si es `create-only`) y volver a correr. Para `k8s/` del shell, editar a mano.
 
-### Flag desconocido ignorado
+### Flag desconocido en sync-templates (ignorado)
 
 - **Condición:** un flag como `--dryrun` (sin guion) no se reconoce. `parseArgs` lo deja en `rest` y no lo usa (`scripts/sync-templates.mjs:22-38`).
 - **Riesgo:** el comando **escribe** en lugar de simular.
-- **Solución:** revisar el texto del comando antes de correrlo. Usar `--dry-run` con el nombre exacto.
+- **Solución:** revisar el texto del comando antes de correrlo. Usar `--dry-run` con el nombre exacto. En `apply-rulesets` y `enable-security-features` un flag desconocido ya aborta con código 2.
 
 ---
 
@@ -173,7 +173,7 @@ Todas las salidas de error van con prefijo `[mfe-bump] ERROR:` y salen con códi
 
 - **Mensaje:** `<alias> no está registrado en el shell: este mecanismo no registra MFEs nuevos. Registralo primero con \`pnpm mfe:add <id>\` y volvé a correr el bump.` (`bump.mjs` ~125-131).
 - **Causa:** el alias `@konnectere/<id>-web` no existe en `dependencies` ni `devDependencies` del shell (`replaceDependency`, `lib.mjs:102-111`).
-- **Solución:** registrar el MFE en el shell. **Atención:** el comando `pnpm mfe:add` que menciona el mensaje no existe en `package.json` de este repo (`konnectere-platform`). Confirmarlo en el repo del shell antes de usarlo.
+- **Solución:** registrar el MFE en el shell con `pnpm mfe:add <id>`, que existe en el `package.json` del repo del shell (`konnectere-shell`), no en este.
 
 ### Versión ya presente (información, sale con 0)
 
@@ -363,9 +363,9 @@ Todas las salidas de error van con prefijo `[mfe-bump] ERROR:` y salen con códi
 
 Derivados del código; no son mensajes del script.
 
-| Síntoma | Causa | Solución |
-| --- | --- | --- |
-| `gh` no se encuentra o falla sin texto | `gh` no está en el PATH del runner o del equipo | `gh --version` y `gh auth status` |
-| Error de módulo no encontrado (`ERR_MODULE_NOT_FOUND`) al correr `pnpm test:scripts` | No se instalaron las dependencias del repo | `pnpm install --frozen-lockfile` |
-| Scripts fallan en Node menor de 24 | El repo pide Node 24 (`.nvmrc`, `engines`) | `nvm use` o instalar Node 24 |
-| Salida 2 con `Uso: ...` | Falta un argumento posicional o `--kind` | Ver la sección del script en [referencia-scripts.md](./referencia-scripts.md) |
+| Síntoma                                                                              | Causa                                           | Solución                                                                      |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| `gh` no se encuentra o falla sin texto                                               | `gh` no está en el PATH del runner o del equipo | `gh --version` y `gh auth status`                                             |
+| Error de módulo no encontrado (`ERR_MODULE_NOT_FOUND`) al correr `pnpm test:scripts` | No se instalaron las dependencias del repo      | `pnpm install --frozen-lockfile`                                              |
+| Scripts fallan en Node menor de 24                                                   | El repo pide Node 24 (`.nvmrc`, `engines`)      | `nvm use` o instalar Node 24                                                  |
+| Salida 2 con `Uso: ...`                                                              | Falta un argumento posicional o `--kind`        | Ver la sección del script en [referencia-scripts.md](./referencia-scripts.md) |

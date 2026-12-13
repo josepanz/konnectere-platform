@@ -92,7 +92,18 @@ export function createFetchHttpClient(options: FetchHttpClientOptions): HttpClie
     if (!response.ok) throw new ProblemError(await problemFromResponse(response));
     if (response.status === 204) return undefined as T;
     const text = await response.text();
-    return (text ? JSON.parse(text) : undefined) as T;
+    if (!text) return undefined as T;
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      // 2xx con cuerpo no JSON (proxy, página HTML): se informa como ProblemError, no SyntaxError.
+      throw new ProblemError({
+        type: 'about:blank',
+        title: 'Respuesta no válida',
+        status: 502,
+        detail: `El servidor respondió ${response.status} con un cuerpo que no es JSON`,
+      });
+    }
   }
 
   return {

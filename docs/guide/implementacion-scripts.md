@@ -8,26 +8,26 @@ Convenciones: `<ruta-platform>` es la carpeta local de `konnectere-platform`; `<
 
 ## 1. Prerrequisitos
 
-| Requisito | Para qué | Cómo verificar |
-| --- | --- | --- |
-| Node 24 (`.nvmrc` = `24`; `engines.node` `>=24`) | Todos los scripts | `node -v` |
-| pnpm (`packageManager` = `pnpm@12.29.0`) | Tests del tooling y `pnpm build` en el repo consumidor | `pnpm -v` |
-| `gh` CLI autenticado | apply-rulesets, enable-security-features, notify y bump en GitHub, drift | `gh auth status` (muestra el estado; no imprime el token completo) |
-| git | bump (crea ramas, hace push) | `git --version` |
-| Permiso de administración en el repo destino | apply-rulesets, enable-security-features | Lo confirma GitHub al primer intento |
+| Requisito                                        | Para qué                                                                 | Cómo verificar                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Node 24 (`.nvmrc` = `24`; `engines.node` `>=24`) | Todos los scripts                                                        | `node -v`                                                          |
+| pnpm (`packageManager` = `pnpm@12.29.0`)         | Tests del tooling y `pnpm build` en el repo consumidor                   | `pnpm -v`                                                          |
+| `gh` CLI autenticado                             | apply-rulesets, enable-security-features, notify y bump en GitHub, drift | `gh auth status` (muestra el estado; no imprime el token completo) |
+| git                                              | bump (crea ramas, hace push)                                             | `git --version`                                                    |
+| Permiso de administración en el repo destino     | apply-rulesets, enable-security-features                                 | Lo confirma GitHub al primer intento                               |
 
 Variables de entorno (**sólo nombres**; sus valores se configuran en el entorno o en los secrets del CI):
 
-| Variable | Dónde se define | Usada por |
-| --- | --- | --- |
-| `GH_TOKEN` | Entorno local o secret del workflow | `gh` en notify, bump, drift |
-| `PACKAGES_TOKEN` | Secret de GitHub (PAT con scope `repo`, y `read:packages` para consultar el registro) | Workflows `mfe-notify`, `mfe-bump`, `drift` |
-| `NODE_AUTH_TOKEN` | Workflows (lo toma pnpm y el paso de npm) | bump (pnpm install), drift (consulta de dist-tags), publish |
-| `MFE_BUMP_TOKEN` | Variable de CI de GitLab (scope `api`; bump además `write_repository`) | notify y bump en GitLab |
-| `MFE_SHELL_REPO` | Variable de repo (opcional, default en código) | notify (GitHub) |
-| `MFE_SHELL_PROJECT`, `MFE_SHELL_REF` | Variables de CI de GitLab | notify (GitLab) |
-| `MFE_DRIFT_REPORT` | Variable de repo del shell (`true` para activar) | `mfe-drift-report.yml` |
-| `MFE_REQUIRED_CHECKS` | Opcional, en el workflow del shell | bump |
+| Variable                             | Dónde se define                                                                       | Usada por                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `GH_TOKEN`                           | Entorno local o secret del workflow                                                   | `gh` en notify, bump, drift                                 |
+| `PACKAGES_TOKEN`                     | Secret de GitHub (PAT con scope `repo`, y `read:packages` para consultar el registro) | Workflows `mfe-notify`, `mfe-bump`, `drift`                 |
+| `NODE_AUTH_TOKEN`                    | Workflows (lo toma pnpm y el paso de npm)                                             | bump (pnpm install), drift (consulta de dist-tags), publish |
+| `MFE_BUMP_TOKEN`                     | Variable de CI de GitLab (scope `api`; bump además `write_repository`)                | notify y bump en GitLab                                     |
+| `MFE_SHELL_REPO`                     | Variable de repo (opcional, default en código)                                        | notify (GitHub)                                             |
+| `MFE_SHELL_PROJECT`, `MFE_SHELL_REF` | Variables de CI de GitLab                                                             | notify (GitLab)                                             |
+| `MFE_DRIFT_REPORT`                   | Variable de repo del shell (`true` para activar)                                      | `mfe-drift-report.yml`                                      |
+| `MFE_REQUIRED_CHECKS`                | Opcional, en el workflow del shell                                                    | bump                                                        |
 
 Instalación de dependencias del tooling (sólo para los tests; sync-templates y check-bundle-size usan módulos de Node y no lo necesitan):
 
@@ -67,7 +67,7 @@ node <ruta-platform>/scripts/sync-templates.mjs <ruta-repo> --kind web --mfe --n
 
 **Paso 5.** El shell se sincroniza con `--kind web --shell` (no `--mfe`). Las dos flags son excluyentes.
 
-**Paso 6.** Commit y push los hace el equipo. El script no commitea.
+**Paso 6.** El MFE debe estar registrado en el `package.json` del shell con el alias `@konnectere/<id>-web`. El bump **no registra MFEs nuevos**: falla si el alias no existe. Los mensajes de error mencionan `pnpm mfe:add <id>`, que existe en el `package.json` del repo del shell (`konnectere-shell`).
 
 ---
 
@@ -81,12 +81,12 @@ node <ruta-platform>/scripts/sync-templates.mjs <ruta-repo> --kind web --mfe --n
 
 **Paso 3.** Pedir la propagación en el PR de origen (título, descripción o cualquier commit, sin distinguir mayúsculas):
 
-| Palabra clave | Efecto |
-| --- | --- |
-| `[auto-merge]` | El shell mergea el PR solo cuando pasan los checks. En `master` se degrada a `[mr]`. |
-| `[mr]` o `[pr]` | El shell abre el PR para revisión manual. |
-| `[skip]` o `[no-install]` | No se propaga, aunque haya otras palabras. |
-| (ninguna) | No se propaga. |
+| Palabra clave             | Efecto                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| `[auto-merge]`            | El shell mergea el PR solo cuando pasan los checks. En `master` se degrada a `[mr]`. |
+| `[mr]` o `[pr]`           | El shell abre el PR para revisión manual.                                            |
+| `[skip]` o `[no-install]` | No se propaga, aunque haya otras palabras.                                           |
+| (ninguna)                 | No se propaga.                                                                       |
 
 Si hay `[mr]` y `[auto-merge]` a la vez, gana `[mr]`. Detalle en [flujos-scripts.md](./flujos-scripts.md).
 
@@ -148,7 +148,7 @@ Requisito: plan de GitHub que permita rulesets en el repo. En plan Free, los rep
 node <ruta-platform>/scripts/apply-rulesets.mjs <owner>/<repo> --dry-run
 ```
 
-Recordar que en dry-run siempre aparece `POST`, aunque la ejecución real haría `PUT` si el ruleset ya existe.
+En dry-run se consulta (lectura) qué rulesets existen: aparece `PUT` si el ruleset ya existe y `POST` si no (si no puede listar, avisa y asume `POST`). Un flag desconocido (por ejemplo `--dry-rn`) aborta con código 2 antes de hacer nada.
 
 **Paso 2.** Aplicar a un repo:
 
@@ -235,7 +235,7 @@ Escenario: crear `konnectere-crm-web`, registrarlo en el shell y propagar una ve
 1. **Crear el repo** `konnectere-crm-web` y clonarlo.
 2. **Sincronizar el MFE**: `node <ruta-platform>/scripts/sync-templates.mjs <ruta-repo> --kind web --mfe --name konnectere-crm-web`. Revisar el diff y commitear (lo hace el equipo).
 3. **Configurar los secrets** del MFE (`PACKAGES_TOKEN`, o las variables de GitLab) por nombre, en la UI del proveedor.
-4. **Registrar el MFE en el shell**: agregar el alias `@konnectere/crm-web` al `package.json` del shell. Confirmar en el repo del shell cómo se hace (el mensaje de error menciona `pnpm mfe:add`, que no existe en este repo).
+4. **Registrar el MFE en el shell**: ejecutar `pnpm mfe:add crm-web` en el repo del shell (script `mfe:add` de su `package.json`), o agregar el alias `@konnectere/crm-web` a mano.
 5. **Sincronizar el shell** si todavía no lo está: `node <ruta-platform>/scripts/sync-templates.mjs <ruta-shell> --kind web --shell --name konnectere-shell`.
 6. **Probar la decisión** en el MFE sin despachar (paso 4 de la sección 3.1).
 7. **Abrir el PR de origen** hacia `develop` con `[auto-merge]` en el título. Al mergearlo, el workflow `Release` publica `1.2.0-beta.1` con dist-tag `beta`.

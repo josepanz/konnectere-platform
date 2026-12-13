@@ -4,7 +4,8 @@
 // 409 (el paquete se está creando). Con reintento la segunda tentativa ya ve el paquete creado.
 // Uso: publish-with-retry.mjs <dist-tag> [--recursive] [--attempts N] [--base-delay-ms N]
 //   --recursive  publica packages/* del workspace (`pnpm -r --filter "./packages/*" publish`).
-// Los paquetes con "private": true se saltean (apps web/bff).
+// Los paquetes con "private": true no se publican (apps web/bff): sin --recursive lo comprueba este script
+// sobre el package.json del cwd; con --recursive lo hace `pnpm -r publish`, que omite los private.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
