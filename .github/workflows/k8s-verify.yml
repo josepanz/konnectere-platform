@@ -112,7 +112,7 @@ jobs:
           kubectl -n infra create configmap keycloak-realm --from-file=platform/compose/keycloak/konnectere-realm.json
           # El namespace ya existe: el manifiesto lo declara igual (idempotente).
           kubectl apply -f platform/compose/k8s/infra.yaml
-          kubectl -n infra rollout status deploy/postgres deploy/redis --timeout=180s
+          kubectl -n infra rollout status deploy/postgres deploy/redis deploy/mailpit --timeout=180s
           kubectl -n infra rollout status deploy/keycloak --timeout=400s
           kubectl -n infra exec deploy/postgres -- psql -U konnectere -d postgres -Atc 'select datname from pg_database' | grep -c konnectere_
       - name: Namespace, pull secret de ghcr y secretos de las apps
@@ -136,7 +136,9 @@ jobs:
             --from-literal=DATABASE_URL="$(pg konnectere_auth)" --from-literal=REDIS_URL="$redis" \
             --from-literal=LOGIN_STATE_SECRET="$(b64)" --from-literal=SERVICE_API_KEYS="admin-bff:$(sha dev-only-admin-bff-service-key)" \
             --from-literal=NODE_ENV=test \
-            --from-literal=AUTH_PROVIDERS=keycloak --from-literal=AUTH_KEYCLOAK_TYPE=oidc --from-literal=AUTH_KEYCLOAK_DISPLAY_NAME=Keycloak \
+            --from-literal=CONTENT_API_KEY=dev-only-auth-to-content \
+            --from-literal=ADMIN_INTERNAL_URL=http://konnectere-admin-bff/api/admin/v1/internal --from-literal=ADMIN_API_KEY=dev-only-auth-to-admin \
+            --from-literal=AUTH_PROVIDERS=keycloak,local --from-literal=AUTH_KEYCLOAK_TYPE=oidc --from-literal=AUTH_KEYCLOAK_DISPLAY_NAME=Keycloak \
             --from-literal=AUTH_KEYCLOAK_ISSUER=http://keycloak.infra.svc:8080/realms/konnectere \
             --from-literal=AUTH_KEYCLOAK_CLIENT_ID=konnectere-auth-bff --from-literal=AUTH_KEYCLOAK_CLIENT_SECRET=dev-only-client-secret-change-me \
             --from-literal=AUTH_KEYCLOAK_ALLOW_INSECURE=true --from-literal=AUTH_KEYCLOAK_SCOPES='openid profile email' \
@@ -146,15 +148,16 @@ jobs:
             --from-literal=PUBLIC_API_URL=http://localhost:3001 --from-literal=ALLOWED_RETURN_ORIGINS=http://localhost:5173
           kubectl -n "$NS" create secret generic konnectere-admin-bff-secrets \
             --from-literal=DATABASE_URL="$(pg konnectere_admin)" --from-literal=REDIS_URL="$redis" \
-            --from-literal=SERVICE_API_KEYS="crm:$(sha dev-only-crm-to-admin)" --from-literal=AUTH_SERVICE_API_KEY=dev-only-admin-bff-service-key
+            --from-literal=SERVICE_API_KEYS="crm:$(sha dev-only-crm-to-admin),auth-bff:$(sha dev-only-auth-to-admin)" --from-literal=AUTH_SERVICE_API_KEY=dev-only-admin-bff-service-key
           kubectl -n "$NS" create secret generic konnectere-crm-bff-secrets \
             --from-literal=DATABASE_URL="$(pg konnectere_crm)" --from-literal=REDIS_URL="$redis"
           # VAPID válido (P-256): par en base64url.
           eval "$(node -e "const c=require('node:crypto');const k=c.generateKeyPairSync('ec',{namedCurve:'prime256v1'});const p=k.publicKey.export({format:'jwk'});const d=k.privateKey.export({format:'jwk'});const u=b=>Buffer.from(b,'base64url');console.log('VAPID_PUB='+Buffer.concat([Buffer.from([4]),u(p.x),u(p.y)]).toString('base64url'));console.log('VAPID_PRIV='+d.d)")"
           kubectl -n "$NS" create secret generic konnectere-content-secrets \
             --from-literal=DATABASE_URL="$(pg konnectere_content)" --from-literal=REDIS_URL="$redis" \
-            --from-literal=SERVICE_API_KEYS="crm-bff:$(sha dev-only-crm-to-content),admin-bff:$(sha dev-only-admin-to-content)" \
-            --from-literal=CONTENT_ENCRYPTION_KEYS="k1:$(b64)" --from-literal=SMTP_USER=dev --from-literal=SMTP_PASS=dev \
+            --from-literal=SERVICE_API_KEYS="crm-bff:$(sha dev-only-crm-to-content),admin-bff:$(sha dev-only-admin-to-content),auth-bff:$(sha dev-only-auth-to-content)" \
+            --from-literal=CONTENT_ENCRYPTION_KEYS="k1:$(b64)" \
+            --from-literal=SMTP_HOST=mailpit.infra.svc --from-literal=SMTP_PORT=587 \
             --from-literal=VAPID_PUBLIC_KEY="$VAPID_PUB" --from-literal=VAPID_PRIVATE_KEY="$VAPID_PRIV"
       - name: Desplegar con el deploy.yml real de cada repo (los que tienen Job de migración, dos veces)
         run: |
@@ -246,6 +249,30 @@ jobs:
           if kubectl -n outsider exec probe -- curl -sS --max-time 8 "http://konnectere-crm-bff.$NS.svc/api/crm/v1/health" >/dev/null 2>&1; then
             echo "::error::la NetworkPolicy NO bloqueó el tráfico de un pod ajeno al ecosistema"; exit 1
           else echo "OK: tráfico ajeno bloqueado por la NetworkPolicy"; fi
+      - name: Content en production y reset de contraseña auth-bff -> content -> mailpit
+        run: |
+          set -euo pipefail
+          # content corre con NODE_ENV=production (la imagen lo fija): las guardas de arranque (sin canales sólo `log`) ya pasaron.
+          env_prod="$(kubectl -n "$NS" get deploy konnectere-content -o json | jq -r '.spec.template.spec.containers[0].env // [] | map(select(.name=="NODE_ENV")) | .[0].value // "imagen"')"
+          echo "NODE_ENV de content: $env_prod (imagen: production)"
+          kubectl -n "$NS" exec deploy/konnectere-content -- node -e "process.exit(process.env.NODE_ENV==='production'?0:1)"
+          # Plantilla sembrada por content (SEED_DEFAULT_TEMPLATES=true del ConfigMap) y usuario local de prueba en auth-bff.
+          kubectl -n infra exec deploy/postgres -- psql -U konnectere -d konnectere_content -Atc "select count(*) from template where key='password-reset'" | grep -qv '^0$'
+          kubectl -n infra exec deploy/postgres -- psql -U konnectere -d konnectere_auth -c "insert into \"user\"(email, username, password_hash, status, updated_at) values ('reset.demo@example.test','reset.demo','dev-only-not-a-real-hash','ACTIVE',now())"
+          kubectl -n infra port-forward svc/mailpit 8025:8025 >/tmp/pf-mail.log 2>&1 &
+          kubectl -n "$NS" port-forward svc/konnectere-auth-bff 3001:80 >/tmp/pf-auth2.log 2>&1 &
+          sleep 5
+          code="$(curl -sS -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
+            -d '{"provider":"local","identifier":"reset.demo@example.test"}' http://localhost:3001/api/auth/v1/password/forgot)"
+          echo "POST /password/forgot -> $code"; [ "$code" = 202 ]
+          for _ in $(seq 1 30); do
+            n="$(curl -fsS http://localhost:8025/api/v1/messages | jq '[.messages[] | select(.To[].Address=="reset.demo@example.test")] | length')"
+            [ "$n" -ge 1 ] && break; sleep 2
+          done
+          [ "$n" -ge 1 ] || { echo "::error::mailpit no recibió el correo de reset"; kubectl -n "$NS" logs deploy/konnectere-auth-bff --tail=40; kubectl -n "$NS" logs deploy/konnectere-content --tail=40; exit 1; }
+          id="$(curl -fsS http://localhost:8025/api/v1/messages | jq -r '.messages[0].ID')"
+          curl -fsS "http://localhost:8025/api/v1/message/$id" | tee /tmp/mail.json | jq -r '.Subject'
+          jq -e '.Subject=="Restablecer tu contraseña" and (.Text | test("password|reset|token"; "i"))' /tmp/mail.json
       - name: Login OIDC real contra Keycloak hacia un endpoint protegido
         run: |
           set -euo pipefail
