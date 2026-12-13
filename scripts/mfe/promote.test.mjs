@@ -66,7 +66,10 @@ describe('planPromotion', () => {
   });
 });
 
-describe('promote', () => {
+// Cada caso crea repos git reales (clone, branches, merge): bajo carga los 5 s por defecto no alcanzan.
+const GIT_TIMEOUT = 60_000;
+
+describe('promote', { timeout: GIT_TIMEOUT }, () => {
   it('trae el código del origen y conserva package.json, lock y CHANGELOG del destino', () => {
     const clone = fixture();
     const result = promote({ cwd: clone, from: 'develop', to: 'qa' });
@@ -106,7 +109,7 @@ describe('promote', () => {
   });
 });
 
-describe('proveedor GitLab', () => {
+describe('proveedor GitLab', { timeout: GIT_TIMEOUT }, () => {
   const plan = planPromotion('develop', 'qa');
 
   it('arma las push options del MR hacia el destino', () => {
