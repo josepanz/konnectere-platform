@@ -10,6 +10,7 @@
 // Los archivos de destino que contengan el marcador `konnectere:keep` NO se sobrescriben.
 // `.agents/rules/architecture.md` es de dominio: sólo se crea si no existe (CREATE_ONLY_FILES).
 // Las entradas con tercer elemento `'create-only'` sólo se crean si no existen (ej. .npmrc, pnpm-workspace.yaml).
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -225,6 +226,22 @@ export function applyConditionals(content, flags) {
   return applyLineConditionals(applyMarkdownConditionals(content, flags), flags);
 }
 
+/** Nombre del repo: del remote `origin` si existe (el clon puede llamarse distinto), si no del directorio. */
+export function inferRepoName(target) {
+  const r = spawnSync('git', ['-C', target, 'remote', 'get-url', 'origin'], { encoding: 'utf8' });
+  if (r.status === 0) {
+    const last =
+      r.stdout
+        .trim()
+        .split(/[/:\\]/)
+        .filter(Boolean)
+        .pop() ?? '';
+    const name = last.endsWith('.git') ? last.slice(0, -4) : last;
+    if (name) return name;
+  }
+  return basename(resolve(target));
+}
+
 /**
  * Id del módulo (`/api/<modulo>/v1`) del repo destino. Orden: `--module` explícito, `ARG MODULE_ID` del Dockerfile
  * ya existente en el destino (si no es el valor de la plantilla), y por último el nombre del repo
@@ -303,7 +320,7 @@ export function sync({
   migrate,
 }) {
   if (!existsSync(target)) throw new Error(`No existe el destino: ${target}`);
-  const repoName = name ?? basename(target);
+  const repoName = name ?? inferRepoName(target);
   const moduleId = resolveModule(target, repoName, module);
   if (kind === 'bff' && !moduleId)
     throw new Error(

@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyConditionals,
   detectMigrate,
+  inferRepoName,
   parseArgs,
   planFor,
   resolveModule,
@@ -91,6 +92,28 @@ describe('parseArgs', () => {
       mfe: false,
       dryRun: true,
     });
+  });
+});
+
+describe('inferRepoName', () => {
+  it('usa el remote origin antes que el nombre del directorio', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'knx-name-')), 'crm-bff');
+    mkdirSync(dir);
+    spawnSync('git', ['init', '-q', dir]);
+    spawnSync('git', [
+      '-C',
+      dir,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/josepanz/konnectere-crm-bff.git',
+    ]);
+    expect(inferRepoName(dir)).toBe('konnectere-crm-bff');
+  });
+  it('sin origin cae al nombre del directorio', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'knx-name-')), 'konnectere-x-web');
+    mkdirSync(dir);
+    expect(inferRepoName(dir)).toBe('konnectere-x-web');
   });
 });
 
