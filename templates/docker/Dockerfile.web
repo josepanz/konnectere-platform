@@ -32,7 +32,9 @@ RUN --mount=type=secret,id=npm_token \
 FROM nginxinc/nginx-unprivileged:${NGINX_VERSION} AS runtime
 # Parches de seguridad del SO publicados después de la imagen base (Trivy image, ADR 0014): sólo paquetes con fix.
 USER root
-RUN apk upgrade --no-cache
+# OS_PATCH_EPOCH (fecha UTC que pasa el CI) invalida esta capa a diario: sin él la caché de buildx reusaría el `apk upgrade` viejo.
+ARG OS_PATCH_EPOCH=0
+RUN echo "os-patch ${OS_PATCH_EPOCH}" && apk upgrade --no-cache
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build --chown=101:101 /app/dist /usr/share/nginx/html
 ENV API_UPSTREAM="" DNS_RESOLVER="kube-dns.kube-system.svc.cluster.local"

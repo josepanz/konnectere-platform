@@ -29,6 +29,8 @@ const perms = {
     'content:announcements.write',
     'content:events.read',
     'content:events.write',
+    'content:rules.read',
+    'content:rules.write',
   ],
   crm: [
     'crm:contacts.read',
@@ -107,7 +109,7 @@ const realm = {
       {
         name: 'content-manager',
         description:
-          'Gestiona plantillas, mensajes, broadcasts, anuncios y eventos del servicio de contenido',
+          'Gestiona plantillas, mensajes, broadcasts, anuncios, eventos y reglas de notificación del servicio de contenido',
         composite: true,
         composites: { client: { content: perms.content } },
       },
