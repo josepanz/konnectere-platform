@@ -42,7 +42,7 @@
       },
       {
         "name": "content-manager",
-        "description": "Gestiona plantillas, mensajes, broadcasts, anuncios y eventos del servicio de contenido",
+        "description": "Gestiona plantillas, mensajes, broadcasts, anuncios, eventos y reglas de notificación del servicio de contenido",
         "composite": true,
         "composites": {
           "client": {
@@ -57,7 +57,9 @@
               "content:announcements.read",
               "content:announcements.write",
               "content:events.read",
-              "content:events.write"
+              "content:events.write",
+              "content:rules.read",
+              "content:rules.write"
             ]
           }
         }
@@ -236,6 +238,16 @@
         {
           "name": "content:events.write",
           "description": "Permiso content:events.write",
+          "clientRole": true
+        },
+        {
+          "name": "content:rules.read",
+          "description": "Permiso content:rules.read",
+          "clientRole": true
+        },
+        {
+          "name": "content:rules.write",
+          "description": "Permiso content:rules.write",
           "clientRole": true
         }
       ],

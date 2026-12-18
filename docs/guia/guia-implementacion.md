@@ -23,10 +23,11 @@ Versión en PDF: `pnpm docs:pdf` genera `docs/guia/guia-implementacion.pdf` a pa
 13. [Despliegue en Kubernetes](#despliegue-en-kubernetes)
 14. [Seguridad de la plataforma](#seguridad-de-la-plataforma)
 15. [Mensajería y notificaciones (content)](#mensajería-y-notificaciones-content)
-16. [Auditoría: eventos, datos y logs](#auditoría-eventos-datos-y-logs)
-17. [Guías por repositorio](#guías-por-repositorio)
-18. [Resolución de problemas](#resolución-de-problemas)
-19. [Glosario](#glosario)
+16. [Motor de reglas de notificación](#motor-de-reglas-de-notificación)
+17. [Auditoría: eventos, datos y logs](#auditoría-eventos-datos-y-logs)
+18. [Guías por repositorio](#guías-por-repositorio)
+19. [Resolución de problemas](#resolución-de-problemas)
+20. [Glosario](#glosario)
 
 ---
 
@@ -150,21 +151,23 @@ Las versiones salen de `package.json` (`engines`, `packageManager`), de `.nvmrc`
 
 ### Versiones estables de referencia
 
-Versiones publicadas en el canal `latest` (rama `master`) al cierre de la fase de auditoría (eventos, datos y logs); `ui` y las webs no tocadas siguen en las de la fase de i18n y marca propia. Las ramas `qa` y `develop` de las librerías y los MFE llevan la misma versión; las del shell difieren a propósito (ver [Promoción del shell entre ramas largas](#promoción-del-shell-entre-ramas-largas)): `1.3.0-next.7` en `qa` y `1.3.0-beta.5` en `develop` (todas con admin-web 1.2.0).
+Versiones publicadas en el canal `latest` (rama `master`) al cierre de la fase del motor de reglas de notificación para `content`, `content-web`, `crm-bff`, `auth-bff`, `admin-bff`, el shell y los paquetes de platform; el resto sigue en las de la fase de auditoría (eventos, datos y logs) y, `ui` y las webs no tocadas, en las de la fase de i18n y marca propia. Las ramas `qa` y `develop` de las librerías y los MFE llevan la misma versión; las del shell difieren a propósito (ver [Promoción del shell entre ramas largas](#promoción-del-shell-entre-ramas-largas)): `1.3.0-next.7` en `qa` y `1.3.0-beta.5` en `develop` (todas con admin-web 1.2.0).
 
 | Repo / paquete                                                                                                              | Versión estable      | Novedad relevante                                                                                                                                                         |
 | --------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@josepanz/konnectere-contracts`, `bff-kit`, `eslint-config`, `prettier-config`, `tsconfig`, `commitlint-config` (platform) | 1.12.0 (este cierre) | Auditoría: `DataAuditModule`, `knx-audit`, `@ServiceToService()`, `X-Change-Reason` UTF-8, `FieldDiff.kind` y tipos del contrato de auditoría                             |
+| `@josepanz/konnectere-contracts`, `bff-kit`, `eslint-config`, `prettier-config`, `tsconfig`, `commitlint-config` (platform) | 1.13.0 (este cierre) | Auditoría: `DataAuditModule`, `knx-audit`, `@ServiceToService()`, `X-Change-Reason` UTF-8, `FieldDiff.kind` y tipos del contrato de auditoría                             |
 | `@josepanz/konnectere-ui`                                                                                                   | 1.1.0                | i18n (`es`/`en`), `LocaleSwitcher`, `brandFromConfig` y `applyBrand`                                                                                                      |
 | `@josepanz/konnectere-auth-web`                                                                                             | 1.1.0                | Sin provider propio; exporta `authMessages`, `useAuthT`, `authText`                                                                                                       |
 | `@josepanz/konnectere-admin-web`                                                                                            | 1.2.0                | Pantallas de auditoría (eventos, cambios, historial, integridad, rutas lazy), `RecordHistoryButton`. Namespace `admin`; exporta `adminMessages`, `useAdminT`, `adminText` |
 | `@josepanz/konnectere-crm-web`                                                                                              | 1.1.0                | Namespace `crm`; exporta `crmMessages`, `useCrmT`, `crmText`                                                                                                              |
-| `@josepanz/konnectere-content-web`                                                                                          | 1.4.0                | Namespace `content`; exporta `contentMessages`, `useContentT`, `contentText`                                                                                              |
-| `konnectere-shell` (imagen `ghcr.io/josepanz/konnectere-shell`)                                                             | 1.5.2                | `BRAND`/`BRAND_URL`, `DEFAULT_LOCALE`, `SUPPORTED_LOCALES`, `I18N_OVERRIDES_URL`; selector de idioma; navegación re-traducible                                            |
-| `konnectere-auth-bff`                                                                                                       | 1.6.0                | Eventos de seguridad, data-audit de identidad                                                                                                                             |
-| `konnectere-admin-bff`                                                                                                      | 1.4.0                | Centro de auditoría: `/audit/*`, ingest, fuente guardian                                                                                                                  |
-| `konnectere-crm-bff`                                                                                                        | 1.4.0                | Data-audit, relay y `PERMISSION_DENIED`                                                                                                                                   |
-| `konnectere-content`                                                                                                        | 1.7.0                | Data-audit, relay y `PERMISSION_DENIED`                                                                                                                                   |
+| `@josepanz/konnectere-content-web`                                                                                          | 1.5.0                | Motor de reglas: Reglas, editor con vista previa y prueba, Ejecuciones. Namespace `content`; exporta `contentMessages`, `useContentT`, `contentText`                      |
+| `konnectere-shell` (imagen `ghcr.io/josepanz/konnectere-shell`)                                                             | 1.5.4                | `BRAND`/`BRAND_URL`, `DEFAULT_LOCALE`, `SUPPORTED_LOCALES`, `I18N_OVERRIDES_URL`; selector de idioma; navegación re-traducible                                            |
+| `konnectere-auth-bff`                                                                                                       | 1.7.1                | Seed con `content:rules.read\|write` en `content-manager`; eventos de seguridad y data-audit de identidad                                                                 |
+| `konnectere-admin-bff`                                                                                                      | 1.4.1                | Centro de auditoría: `/audit/*`, ingest, fuente guardian                                                                                                                  |
+| `konnectere-crm-bff`                                                                                                        | 1.5.1                | Declara y emite eventos `crm.*` por `event_outbox`; data-audit, relay y `PERMISSION_DENIED`                                                                               |
+| `konnectere-content`                                                                                                        | 1.9.1                | Motor de reglas: `events/emit`, `events/definitions`, `/admin/rules`, `/admin/emissions`, reglas por defecto y restore                                                    |
+
+El shell instala `content-web` 1.5.0 en sus tres ramas: `master` 1.5.4 (canal `latest`), `qa` 1.3.0-next.9 (`next`) y `develop` 1.3.0-beta.7 (`beta`). Los BFF con imagen (`auth-bff`, `admin-bff`, `crm-bff`, `content`) y el shell invalidan a diario la capa `apk upgrade` con `OS_PATCH_EPOCH` para que Trivy image vea los parches del SO publicados después de la imagen base.
 
 Notas:
 
@@ -999,17 +1002,17 @@ La sesión expone solo `provider` (id de la instancia) y `authMethod` (`oidc` o 
 
 ### Capacidades
 
-| Capacidad                      | Qué resuelve                                                                                                                                                                                                          |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Inbox del usuario              | Notificaciones por usuario con tiempo real (SSE), contador de no leídas, `actionLabel`/`actionUrl` validados y, opcionalmente, una imagen servida por URL firmada de corta duración.                                  |
-| Broadcast administrable        | Listar, ver, editar con `If-Match` (428/409), activar/desactivar y baja lógica. La autoría (`createdBy`/`updatedBy`) sale de la sesión autenticada, nunca del cuerpo ni de headers.                                   |
-| Segmentación jerárquica        | Destino `ALL`, `TENANT`, `GROUP`, `UNIT` o `USER`, más segmentación por permiso (intersección). Carga de destinatarios por CSV con validación, reporte de filas inválidas y límite configurable (5000 por defecto).   |
-| Publicación diferida           | `publishAt` y `expireAt` con un scheduler seguro entre réplicas (advisory lock de Postgres + reclamo atómico + idempotencia por usuario).                                                                             |
-| Anuncios al login              | Popups con prioridad y tope diario configurable por anuncio (1 a 5); el estado "ya se mostró" es por usuario y por día.                                                                                               |
-| Catálogo de eventos de sistema | Eventos con canales por defecto y plantilla por canal que otros BFF disparan por M2M (`POST /internal/notify-user/event`, idempotente). Preferencias de canal por usuario; los eventos de seguridad son obligatorios. |
-| Dispositivo nuevo              | `POST /internal/security/device-seen` registra la huella (sólo su HMAC) y alerta con `security.new-device` ante un dispositivo no visto.                                                                              |
-| Push                           | Web Push (VAPID) y FCM opcional con tópicos; las suscripciones se desvinculan al cerrar sesión y un `endpoint` nunca se reasigna en silencio a otro usuario.                                                          |
-| Estado de entrega de SMS       | Consulta periódica o webhook, según el proveedor, que actualiza el ledger (`deliveryState`).                                                                                                                          |
+| Capacidad                      | Qué resuelve                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inbox del usuario              | Notificaciones por usuario con tiempo real (SSE), contador de no leídas, `actionLabel`/`actionUrl` validados y, opcionalmente, una imagen servida por URL firmada de corta duración.                                                                                                                                                                                                      |
+| Broadcast administrable        | Listar, ver, editar con `If-Match` (428/409), activar/desactivar y baja lógica. La autoría (`createdBy`/`updatedBy`) sale de la sesión autenticada, nunca del cuerpo ni de headers.                                                                                                                                                                                                       |
+| Segmentación jerárquica        | Destino `ALL`, `TENANT`, `GROUP`, `UNIT` o `USER`, más segmentación por permiso (intersección). Carga de destinatarios por CSV con validación, reporte de filas inválidas y límite configurable (5000 por defecto).                                                                                                                                                                       |
+| Publicación diferida           | `publishAt` y `expireAt` con un scheduler seguro entre réplicas (advisory lock de Postgres + reclamo atómico + idempotencia por usuario).                                                                                                                                                                                                                                                 |
+| Anuncios al login              | Popups con prioridad y tope diario configurable por anuncio (1 a 5); el estado "ya se mostró" es por usuario y por día.                                                                                                                                                                                                                                                                   |
+| Catálogo de eventos de sistema | Eventos con canales por defecto y plantilla por canal que otros BFF disparan por M2M (`POST /internal/notify-user/event`, idempotente; el camino para avisos de negocio con reglas configurables es `POST /internal/events/emit`, ver [Motor de reglas de notificación](#motor-de-reglas-de-notificación)). Preferencias de canal por usuario; los eventos de seguridad son obligatorios. |
+| Dispositivo nuevo              | `POST /internal/security/device-seen` registra la huella (sólo su HMAC) y alerta con `security.new-device` ante un dispositivo no visto.                                                                                                                                                                                                                                                  |
+| Push                           | Web Push (VAPID) y FCM opcional con tópicos; las suscripciones se desvinculan al cerrar sesión y un `endpoint` nunca se reasigna en silencio a otro usuario.                                                                                                                                                                                                                              |
+| Estado de entrega de SMS       | Consulta periódica o webhook, según el proveedor, que actualiza el ledger (`deliveryState`).                                                                                                                                                                                                                                                                                              |
 
 ### Cómo participa cada pieza
 
@@ -1041,14 +1044,14 @@ flowchart LR
 ### Qué debe configurar quien despliega
 
 - **Migración:** `20261213100000_messaging_v2` es aditiva y compatible con la versión anterior ([ADR 0013](../adr/0013-migraciones-como-job-e-imagen-minima.md)): corre como Job antes del rollout y los pods viejos siguen funcionando.
-- **Permisos nuevos** `content:broadcasts.read|write`, `content:announcements.read|write`, `content:events.read|write`: ya están en el realm de Keycloak del compose (rol `content-manager`, asignado al usuario `demo.admin`) y en el seed de desarrollo de auth-bff (rol `content-manager`). `content:notifications.send` sigue habilitando el alta de broadcasts.
+- **Permisos nuevos** `content:broadcasts.read|write`, `content:announcements.read|write`, `content:events.read|write` y `content:rules.read|write` (motor de reglas, ver la sección siguiente): ya están en el realm de Keycloak del compose (rol `content-manager`, asignado al usuario `demo.admin`) y en el seed de desarrollo de auth-bff (rol `content-manager`). `content:notifications.send` sigue habilitando el alta de broadcasts.
 - **Variables** (ConfigMap/Secret de content): `RECIPIENT_RESOLVER`, `BROADCAST_CSV_MAX_ROWS`, `BROADCAST_CSV_COLUMNS`, `BROADCAST_SCHEDULER_*`, `ACTION_URL_ALLOWED_HOSTS`, `ANNOUNCEMENT_*`, `STORAGE_DRIVER` y `S3_*` (secretos), `IMAGE_*`, `DEVICE_*` (el pepper es secreto), `SMS_STATUS_*` y `SMS_HTTP_STATUS_*`. Valores por defecto y ejemplos en la sección 15 de la guía de configuración de content.
 - **Resolución por jerarquía:** el modelo de identidad de auth-bff no tiene tenant, grupo ni unidad, por eso content incluye el adaptador `claims` (otro BFF informa los atributos con `PUT /internal/users/attributes`) y el adaptador `http` (directorio propio). Ver la decisión completa en la guía de implementación de content (sección 7.1).
 - **Imágenes:** con `STORAGE_DRIVER=s3` el bucket necesita CORS que permita `PUT` desde el origen del backoffice y la NetworkPolicy debe permitir el puerto del endpoint S3/MinIO.
 
 ### Integración en el shell
 
-Desde `konnectere-shell` 1.4.0 el shell monta los componentes de `konnectere-content-web` (desde la 1.3.0; hoy la 1.4.0) en lugar de un panel propio: `ContentInboxProvider`, `NotificationBell` (campana con SSE, `actionLabel`/`actionUrl` e imagen firmada), `LoginAnnouncements` (popups al login con prioridad y tope diario) y `NotificationPreferences` (ruta `/notifications/preferences`, desde el menú de usuario). El shell conserva el registro de Web Push. Al cerrar sesión llama a `POST /api/content/v1/push/subscriptions/unsubscribe` con `scope: "session"` antes de destruir la sesión, con un tope de 3 s; si falla, el logout sigue.
+Desde `konnectere-shell` 1.4.0 el shell monta los componentes de `konnectere-content-web` (desde la 1.3.0; hoy la 1.5.0) en lugar de un panel propio: `ContentInboxProvider`, `NotificationBell` (campana con SSE, `actionLabel`/`actionUrl` e imagen firmada), `LoginAnnouncements` (popups al login con prioridad y tope diario) y `NotificationPreferences` (ruta `/notifications/preferences`, desde el menú de usuario). El shell conserva el registro de Web Push. Al cerrar sesión llama a `POST /api/content/v1/push/subscriptions/unsubscribe` con `scope: "session"` antes de destruir la sesión, con un tope de 3 s; si falla, el logout sigue.
 
 `konnectere-auth-bff` 1.5.0 informa a content, en forma best-effort, el login desde un dispositivo (`POST /internal/security/device-seen`), el cambio de contraseña (`security.password-changed`) y, si se configuran las rutas de claims, los atributos de jerarquía (`PUT /internal/users/attributes`). `CONTENT_SECURITY_EVENTS=false` lo apaga.
 
@@ -1059,6 +1062,198 @@ Para un backoffice web alcanza con `PUSH_PROVIDERS=webpush` y el par `VAPID_PUBL
 ### Limitaciones conocidas
 
 - Las imágenes admiten un único adjunto por broadcast o anuncio.
+
+---
+
+## Motor de reglas de notificación
+
+### Qué resuelve
+
+Antes, cada BFF decidía a mano a quién avisar, por qué canal y con qué texto. Con el motor de reglas **el productor emite y la regla decide**: el BFF sólo informa "pasó esto" (un evento del catálogo con su contexto) y `konnectere-content` resuelve **a quién** avisar, **por qué canales**, **con qué texto** y **a qué pantalla** llevar, según reglas que un operador configura en content-web sin tocar código ni desplegar. El productor nunca elige destinatarios: un `emit` que manda `userIds` se rechaza con 400.
+
+Piezas: el **evento** (`EventDefinition`: clave, `source`, `contextSchema`, canales por defecto), la **regla** (`NotificationRule`: condiciones, destinatarios, canales, contenido, acción y throttle; hasta 50 por evento) y la **emisión** (`EventEmission`: ledger de cada `emit`, con retención). El detalle de contrato vive en [`reglas.md` de content](https://github.com/josepanz/konnectere-content/blob/develop/docs/guide/reglas.md), las pantallas en [`pantallas.md` de content-web](https://github.com/josepanz/konnectere-content-web/blob/develop/docs/guide/pantallas.md) y la adopción en [`implementacion.md` §8 de crm-bff](https://github.com/josepanz/konnectere-crm-bff/blob/develop/docs/guide/implementacion.md).
+
+### Flujo de punta a punta
+
+```mermaid
+flowchart LR
+    ACT["Acción del usuario<br/>en un BFF (p. ej. asignar un deal)"] --> OBX[("event_outbox<br/>del BFF")]
+    OBX -- "worker con reintentos y backoff" --> EMIT["POST /internal/events/emit<br/>X-Api-Key + Idempotency-Key"]
+    EMIT --> EV{"Evento existe,<br/>activo y del mismo source"}
+    EV -- "no: 404 / 403" --> ERR["Error al productor"]
+    EV -- "sí" --> LED[("EventEmission<br/>ledger idempotente")]
+    LED --> RUL["Evaluación de reglas activas<br/>por prioridad y condiciones"]
+    RUL --> DST["Destinatarios<br/>unión de bloques menos exclusiones"]
+    DST --> FLT["Throttle y preferencias<br/>del usuario"]
+    FLT --> CH{"Canales de la regla"}
+    CH --> INB["Inbox SSE"]
+    CH --> PSH["Push"]
+    CH --> EML["Email o SMS<br/>requiere contacto"]
+    INB --> CLK["Click en el aviso<br/>lleva a la pantalla de la acción"]
+    PSH --> CLK
+    EML --> CLK
+```
+
+1. La acción ocurre en un BFF, que guarda la fila en su `event_outbox` y la entrega de inmediato; si content cae, un worker reintenta.
+2. `POST /internal/events/emit` valida el contexto, busca el evento y registra la emisión de forma idempotente por `(source, Idempotency-Key)`.
+3. Se evalúan las reglas activas por prioridad: condiciones, destinatarios (unión más exclusiones), throttle y preferencias.
+4. Se renderiza por canal y se envía: inbox y push en una tanda, email y SMS uno por destinatario con contacto.
+5. El aviso trae `actionLabel`/`actionUrl`; el click abre la pantalla de la acción. Cada paso queda en **Ejecuciones** de content-web.
+
+### Destinatarios
+
+`recipients` es una lista de hasta 20 bloques combinables. El resultado es la **unión** sin repetidos, acotada por `RECIPIENT_MAX`, y luego se aplican las exclusiones.
+
+```json
+[
+  { "type": "users", "userIds": ["u1", "u2"] },
+  { "type": "permission", "permissions": ["crm:deals.write"] },
+  { "type": "context", "path": "owner.id" },
+  { "type": "context", "path": "watcherIds[]" },
+  {
+    "type": "target",
+    "target": { "type": "UNIT", "selectors": [{ "tenant": "{{tenantId}}", "unit": "{{unitId}}" }] },
+    "permission": "crm:deals.read"
+  }
+]
+```
+
+| Tipo         | A quién avisa                                                                                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `users`      | Personas concretas (1 a 500). Se aceptan ids que content todavía no vio: el inbox se crea igual.                                                                         |
+| `permission` | Todos los usuarios conocidos con alguno de los permisos (OR), incluido `platform:admin`.                                                                                 |
+| `context`    | Ids que vienen en el evento (dueño, asignado, creador, aprobador), escalar o lista, por ruta (`owner.id`, `watcherIds[]`). Si hay `contextSchema`, la ruta debe existir. |
+| `target`     | Jerarquía `ALL`, `TENANT`, `GROUP`, `UNIT` o `USER` con el `RecipientResolver` (`claims` o `http`); los selectores aceptan variables del contexto como `{{tenantId}}`.   |
+
+Exclusiones, aplicadas a todos los bloques:
+
+```json
+{ "excludeActor": true, "excludeUserIds": ["bot-1", "u9"] }
+```
+
+`excludeActor` (por defecto `true`) quita al `actor.id` del evento; `excludeUserIds` quita una lista fija.
+
+### Condiciones
+
+Opcionales. Un árbol `{ "all": [...] }`, `{ "any": [...] }`, `{ "not": {...} }` o una hoja `{ "path", "op", "value" }` (profundidad máxima 5, hasta 50 nodos). Operadores: `eq`, `neq`, `in`, `nin`, `exists`, `gt`, `gte`, `lt`, `lte`, `contains` y `changed` (mira `context.changes[path] = {before, after}`). Sin código arbitrario ni regex. Una regla sin condiciones siempre coincide.
+
+```json
+{
+  "all": [
+    { "path": "deal.amount", "op": "gte", "value": 10000 },
+    { "path": "changes.stage", "op": "changed", "value": { "to": "WON" } }
+  ]
+}
+```
+
+### Plantillas, variables y acción
+
+- **Contenido por canal**, por prioridad: `templateOverrides[canal]` de la regla, luego la plantilla por canal del evento, luego el `content` inline de la regla (`{ "subject", "text" }`). Sin ninguno, el canal se omite (`no_content`).
+- **Variables** `{{ruta}}` sobre el contexto, más `{{event.key}}`, `{{event.name}}`, `{{resource.type}}`, `{{resource.id}}`, `{{actor.id}}` y `{{actor.display}}`. Sólo sustitución, sin lógica. Se escapa según el canal (HTML en el cuerpo del email, url-encoding en URLs). Una variable faltante queda vacía y suma una advertencia (`missing:<ruta>`): nunca rompe la entrega.
+- **Acción:** `{ "label": "Ver deal", "urlTemplate": "/crm/deals/{{resource.id}}" }`. Se valida al guardar y otra vez al renderizar contra `ACTION_URL_ALLOWED_HOSTS` (ruta relativa o https a un host permitido); si no es válida se descarta con `action_url_dropped`. En inbox es un botón y en push un `link`.
+- **Contactos** para email y SMS: `context.contacts.<userId> = { email, phone }` o, con un solo destinatario, `context.contact`. Sin contacto, el canal se omite (`no_contact`). El ledger redacta `contact`, `contacts` y cualquier clave sensible.
+
+### Throttle
+
+`{ "windowSeconds": 3600, "key": "recipient" | "recipient+resource" }` evita repetir el aviso al mismo destinatario (o al mismo destinatario sobre el mismo `resource.id`) dentro de la ventana. La ventana se reserva antes de enviar; lo omitido figura como `throttled`. Un usuario que desactivó el canal para el evento tampoco lo recibe, salvo eventos `mandatory`.
+
+### Reglas por defecto y restore
+
+Para que nada se pierda al migrar, content siembra (idempotente, `SEED_DEFAULT_RULES`) las reglas que reproducen los avisos que el CRM hacía a mano:
+
+| Evento                 | Regla por defecto                                                              |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `crm.deal.assigned`    | Inbox a `assignee.id`, acción "Ver deal" a `/crm/deals/{{resource.id}}`.       |
+| `crm.activity.overdue` | Inbox a `owner.id`, acción "Ver actividades" a `/crm/activities?overdue=true`. |
+
+Se siembran cuando el evento existe: al arrancar content y cada vez que un productor declara o adopta el evento, así que el orden de arranque no importa. Una regla que nadie editó se actualiza a la definición vigente; una editada no se toca; una **borrada se respeta** y no se vuelve a sembrar. Para recuperarla: `POST /admin/rules/defaults/restore` con `{ "eventKey": "crm.deal.assigned" }` (sin cuerpo, todos los eventos), que recrea sólo las que faltan y deja el alta auditada con el operador como actor.
+
+### Paso a paso: notificar una acción nueva desde un BFF
+
+Ejemplo: avisar al aprobador cuando se rechaza un presupuesto (`crm.quote.rejected`).
+
+1. **Declarar el evento** al arrancar el BFF con `PUT /internal/events/definitions`: clave con el prefijo del servicio, `resourceType` y un `contextSchema` con `path`, `type` (`string|number|boolean|date|id|id[]`), `label` y `sample` de cada campo. Los campos `id` serán los que las reglas puedan usar como destinatarios. Re-declarar sólo actualiza el contrato; no pisa lo que ajusta el operador.
+
+   ```bash
+   curl -X PUT "$CONTENT/api/content/v1/internal/events/definitions" \
+     -H "X-Api-Key: $KEY" -H "Content-Type: application/json" \
+     -d '{ "events": [ { "key": "crm.quote.rejected", "name": "Presupuesto rechazado",
+       "category": "crm", "severity": "warning", "defaultChannels": ["inbox"], "resourceType": "quote",
+       "contextSchema": [
+         { "path": "approver.id", "type": "id", "label": "Aprobador", "sample": "u-1001" },
+         { "path": "quote.number", "type": "string", "label": "Número", "sample": "P-120" } ] } ] }'
+   ```
+
+2. **Emitir** donde ocurre la acción, con una `Idempotency-Key` estable por hecho (por ejemplo `crm.quote.rejected:<id>:<versión>`), de modo que un reintento no duplica el aviso. Sólo se manda contexto, nunca destinatarios ni datos personales.
+
+   ```bash
+   curl -X POST "$CONTENT/api/content/v1/internal/events/emit" \
+     -H "X-Api-Key: $KEY" -H "Idempotency-Key: crm.quote.rejected:q-9:3" -H "Content-Type: application/json" \
+     -d '{ "eventKey": "crm.quote.rejected", "actor": { "id": "ana", "display": "Ana" },
+       "resource": { "type": "quote", "id": "q-9" },
+       "context": { "approver": { "id": "u-1001" }, "quote": { "number": "P-120" } } }'
+   ```
+
+   Responde `202 { emissionId, status, rulesMatched, recipients, deliveries }`. Sin reglas activas la emisión queda `NO_RULES`, que no es un error.
+
+3. **Crear la regla** en content-web (Reglas, Nueva regla): evento `crm.quote.rejected`, destinatarios "Del evento" con `approver.id`, canal inbox, texto `Presupuesto {{quote.number}} rechazado`, acción "Ver presupuesto" a `/crm/quotes/{{resource.id}}`.
+4. **Probar** con la vista previa (precargada con los `sample`) y "Enviarme prueba"; revisar las advertencias. Activar y emitir un evento real; verificarlo en **Ejecuciones**.
+5. Para sumar gente, canales o throttle después, se edita la regla: sin cambios de código ni de despliegue.
+
+En crm-bff el catálogo (`CRM_EVENTS`), los builders de contexto y la emisión por `event_outbox` ya están hechos; ver su guía §8.3 para el paso a paso dentro del repo.
+
+### Variables de configuración
+
+En content (todas opcionales; valores por defecto en el ConfigMap `k8s/base/configmap.yaml`):
+
+| Variable                        | Por defecto | Para qué                                                                                      |
+| ------------------------------- | ----------- | --------------------------------------------------------------------------------------------- |
+| `RULES_ENGINE_ENABLED`          | `true`      | Apagado, `emit` responde 503 y el job de cola no corre; las reglas se siguen pudiendo editar. |
+| `EVENT_CONTEXT_MAX_BYTES`       | `32768`     | Tamaño máximo del `context` (413 si se pasa).                                                 |
+| `EVENT_SYNC_MAX_RECIPIENTS`     | `500`       | Por encima, la emisión queda `QUEUED` y la procesa el job.                                    |
+| `EVENT_EMISSION_RETENTION_DAYS` | `90`        | Retención del ledger de emisiones terminadas.                                                 |
+| `RULES_MAX_PER_EVENT`           | `50`        | Reglas por evento.                                                                            |
+| `RULE_RECIPIENT_SPECS_MAX`      | `20`        | Bloques de destinatarios por regla.                                                           |
+| `EVENT_QUEUE_CRON`              | `* * * * *` | Frecuencia del job de cola (requiere `BROADCAST_SCHEDULER_ENABLED=true`).                     |
+| `EVENT_SOURCE_ALIASES`          | vacío       | `idM2M=prefijo` separados por coma; con `crm-bff=crm` ese servicio emite y declara `crm.*`.   |
+| `SEED_DEFAULT_RULES`            | `true`      | Siembra de eventos y reglas por defecto.                                                      |
+
+También se reutilizan `RECIPIENT_MAX`, `RECIPIENT_RESOLVER`, `ACTION_URL_ALLOWED_HOSTS` y `BROADCAST_CSV_MAX_ROWS`. En crm-bff: `CONTENT_EVENTS_ENABLED=false` apaga la declaración y la emisión (el CRM sigue funcionando, sin avisos).
+
+### Permisos
+
+| Permiso               | Habilita                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| `content:rules.read`  | Ver reglas, vista previa, ejecuciones y directorio (`known-users`, `permissions/known`).      |
+| `content:rules.write` | Crear, editar, borrar, duplicar, activar o desactivar, restaurar por defecto y enviar prueba. |
+
+Están en el realm de Keycloak del compose (rol `content-manager`; `platform:admin` los satisface) y en el seed de desarrollo de auth-bff (`content-manager`). La navegación "Reglas" y "Ejecuciones" de content-web exige `rules.read`, y "Nueva regla" exige `rules.write`. Las altas y ediciones de `notification_rule` y `event_definition` quedan en la auditoría de datos con el actor de la sesión.
+
+### Compatibilidad
+
+`POST /internal/notify-user/event` **sigue vigente** y sin cambios (un usuario, plantilla por canal, idempotente): lo usan los eventos de seguridad de auth-bff. El camino recomendado para avisos de negocio es `emit`. En crm-bff, las filas `NOTIFICATION` que hayan quedado pendientes en `outbox_event` se siguen entregando por `POST /internal/messages` (camino deprecado) hasta que `SELECT count(*) FROM outbox_event WHERE kind='NOTIFICATION' AND status='PENDING'` sea 0 en todos los ambientes.
+
+### Riesgos de despliegue resueltos
+
+- **Orden: content primero, crm-bff después.** Así `emit` y `definitions` ya existen cuando el CRM arranca. Si no, la declaración reintenta con backoff y no bloquea el arranque.
+- **`EVENT_SOURCE_ALIASES`.** El `source` es el id M2M del servicio; si ese id es `crm-bff` pero los eventos son `crm.*`, hay que configurar `EVENT_SOURCE_ALIASES=crm-bff=crm` en content, o `emit` y `definitions` responden 403.
+- **Rolling update.** Las réplicas anteriores de crm-bff sólo leen `outbox_event` y nunca toman un evento nuevo; los procesa sólo la versión nueva (`event_outbox`, tabla aditiva).
+- **Migraciones aditivas** de content (`rules_engine`, `rule_seed`, `rule_seed_deleted`), compatibles con la versión anterior ([ADR 0013](../adr/0013-migraciones-como-job-e-imagen-minima.md)): corren como Job antes del rollout.
+
+### Troubleshooting del motor
+
+| Síntoma                                         | Causa                                                                                              | Solución                                                                                   |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| La emisión queda `NO_RULES`                     | No hay reglas activas o ninguna coincidió                                                          | Abrir la emisión en Ejecuciones: `conditionTrace` muestra qué se comparó con qué valor     |
+| `skipped: no_contact` en email o SMS            | El contexto no trae `contacts.<userId>` (o `contact` con un solo destinatario)                     | Incluir el contacto en el `emit`, o usar inbox/push                                        |
+| `emit` responde 403                             | El evento pertenece a otro `source`, o no tiene                                                    | Usar el prefijo del productor, revisar `EVENT_SOURCE_ALIASES`, o declararlo para adoptarlo |
+| `emit` responde 404                             | El evento no existe o está inactivo                                                                | Declararlo con `PUT /internal/events/definitions` o activarlo en content-web               |
+| Falta el botón de acción (`action_url_dropped`) | Variable faltante en la URL o host fuera de `ACTION_URL_ALLOWED_HOSTS`                             | Usar una ruta relativa o agregar el host; revisar la variable                              |
+| Coincide pero nadie recibe                      | Ruta de contexto inexistente (`context_path_missing:*`), o el actor era el único destinatario      | Revisar advertencias, `excludeActor` y `excludeUserIds`                                    |
+| La emisión se queda en `QUEUED`                 | El job no corre: `BROADCAST_SCHEDULER_ENABLED=false`, motor apagado o lock tomado por otra réplica | Habilitar el scheduler; el job reencola lo colgado tras `BROADCAST_STUCK_MINUTES`          |
+| `FAILED` y reintento con la misma clave         | Un `FAILED` queda guardado y se devuelve igual                                                     | Corregir la causa y reemitir con otra `Idempotency-Key`                                    |
+
+Tabla completa en la sección J del [troubleshooting de content](https://github.com/josepanz/konnectere-content/blob/develop/docs/guide/troubleshooting.md).
 
 ---
 
