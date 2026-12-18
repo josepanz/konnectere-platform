@@ -68,6 +68,11 @@ Cada job declara `permissions` mínimas (`security-events: write` sólo donde se
 la imagen publicada (bloquea el deploy, que depende de él); SAST de GitLab con `SECURITY_SAST=true` (o proyecto público) y `sonarcloud`
 con `SECURITY_SONAR=true`.
 
+**Parches del SO y caché de capas:** los Dockerfile (`Dockerfile.web`, `Dockerfile.bff`) ejecutan `apk upgrade` justo después de un
+`ARG OS_PATCH_EPOCH`, que el CI llena con la fecha UTC (`date -u +%Y%m%d`, build-arg en `docker.yml` y `.gitlab-ci.yml`). Sin él, la caché
+de buildx (`type=gha`) reutiliza la capa vieja y el gate de Trivy image falla con CVE ya corregidos en Alpine. Con él, esa capa se
+invalida una vez al día y las capas de dependencias y build siguen cacheadas.
+
 ## Consecuencias
 
 - Cambiar la visibilidad de un repo no requiere tocar el CI: los toggles siguen a `private`.
