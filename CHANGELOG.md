@@ -1,3 +1,13 @@
+## [1.13.0-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.12.0...v1.13.0-next.1) (2026-12-18)
+
+### Features
+
+* **realm:** permisos content:rules.read y content:rules.write en content-manager ([a3fd2bd](https://github.com/josepanz/konnectere-platform/commit/a3fd2bddb5cd8136d9d91a71b27c182ad10ae981))
+
+### Bug Fixes
+
+* **docker:** invalidar a diario la capa apk upgrade con OS_PATCH_EPOCH ([03ee301](https://github.com/josepanz/konnectere-platform/commit/03ee30118f4b9d128d5b46d1d0c556efe4e07ecf))
+
 ## [1.13.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.12.0...v1.13.0-beta.1) (2026-12-18)
 
 ### Features
