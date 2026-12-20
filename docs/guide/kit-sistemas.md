@@ -77,12 +77,25 @@ proyecto **ya configurado** y guarda las elecciones en `platform.config.json` (`
 
 Se valida la combinación completa y falla sin escribir nada: p. ej. `--permissions-source token` con solo `local`, `session-token`
 sin proveedor OIDC, `admin-bff` como proxy, `fcm` sin `push`, módulos no seleccionados. Las piezas que todavía no existen en el
-upstream (`allinone`, `knx:crud`, preset guardian de auth-bff, OpenTelemetry) se pueden elegir con `--allow-pending`: quedan
+upstream (`allinone`, preset guardian de auth-bff, OpenTelemetry) se pueden elegir con `--allow-pending`: quedan
 registradas en `platform.config.json` (`pending`) y la validación avisa; sin el flag, la elección se rechaza con el nombre de la pieza que falta.
 
 Cambiar después: `pnpm knx:config identity.providers local,guardian` (en el repo; `--dir`, `--dry-run`, `--allow-pending`) reescribe
 config, `.env.template`, ConfigMap y documento de forma idempotente. Agregar un BFF proxy más: `pnpm knx:new --add-proxy-bff billing
 --upstream https://billing.example.test --dest ../acme` (ver [bff-proxy.md](bff-proxy.md)).
+
+## 3. Pantallas CRUD desde OpenAPI (`pnpm knx:crud`)
+
+```bash
+pnpm knx:crud --openapi https://core.example.test/openapi.json --module orders --resources orders,customers \
+  --out ../acme-orders-web --proxy ../acme-orders-bff [--lang es,en] [--check]
+```
+
+Genera en `src/generated/` del MFE las pantallas de lista, detalle, alta/edición y borrado de cada recurso (con `@konnectere/ui`,
+validación derivada del schema, permisos `<module>:<recurso>.read|create|update|delete`, i18n, rutas lazy, mocks MSW y tests) y,
+con `--proxy`, las rutas del `proxy-routes.yaml` del BFF (permiso, tipo de cada path param, `bodyAllowlist`, scope sugerido).
+Personalización en `<recurso>.overrides.tsx` (nunca se pisa); `--check` para CI. El `--openapi` de un BFF proxy en `knx:new`
+deja impreso el comando a correr. Detalle: [crud.md](crud.md).
 
 ## 4. Tokens de marca (`pnpm knx:brand import`)
 

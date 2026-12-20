@@ -347,6 +347,13 @@ function report(options, repos) {
   console.log(
     'Siguiente paso en cada repo: pnpm install (se genera un lockfile nuevo) y crear el repositorio remoto.',
   );
+  for (const [id, bff] of Object.entries(options.choices?.bffs ?? {})) {
+    if (bff.mode !== 'proxy' || !bff.openapi) continue;
+    const module = id.replace(/-bff$/, '');
+    console.log(
+      `Pantallas CRUD de ${id}: pnpm knx:crud --openapi ${bff.openapi} --module ${module} --resources all --out <repo ${module}-web> --proxy <repo ${id}> (docs/guide/crud.md)`,
+    );
+  }
 }
 
 async function main() {
