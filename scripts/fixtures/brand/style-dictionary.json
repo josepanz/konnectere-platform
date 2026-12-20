@@ -1,0 +1,27 @@
+{
+  "color": {
+    "background": { "value": "#ffffff", "type": "color" },
+    "foreground": { "value": "#111827", "type": "color" },
+    "brand": {
+      "primary": { "value": "oklch(0.55 0.2 260)", "type": "color" },
+      "on-primary": { "value": "#ffffff", "type": "color" }
+    },
+    "error": { "value": "rgb(185, 28, 28)", "type": "color" },
+    "on-error": { "value": "#ffffff", "type": "color" },
+    "border": { "value": "{color.muted-line.value}", "type": "color" },
+    "muted-line": { "value": "#e5e7eb", "type": "color" },
+    "dark": {
+      "background": { "value": "#0b0f19" },
+      "foreground": { "value": "#f3f4f6" },
+      "brand": { "primary": { "value": "oklch(0.7 0.15 260)" } }
+    }
+  },
+  "size": { "radius": { "md": { "value": "8px" } } },
+  "font": {
+    "family": {
+      "sans": { "value": "Inter, system-ui, sans-serif" },
+      "mono": { "value": "\"JetBrains Mono\", monospace" }
+    }
+  },
+  "illustration": { "accent-blob": { "value": "#fca5a5" } }
+}

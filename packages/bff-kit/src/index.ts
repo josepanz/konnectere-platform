@@ -16,3 +16,5 @@ export * from './service-auth.guard.js';
 export { ServiceToService, SERVICE_TO_SERVICE_KEY } from './service-to-service.js';
 export { SERVICE_AUTH_OPTIONS } from './constants.js';
 export * from './audit/index.js';
+export * from './permission-map.js';
+export * from './proxy/index.js';

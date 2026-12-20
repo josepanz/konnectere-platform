@@ -19,6 +19,8 @@ Los paquetes se publican como `@josepanz/konnectere-*` y se consumen con el alia
 | [implementacion-scripts.md](implementacion-scripts.md)   | Uso paso a paso de `sync-templates`, `mfe notify`/`bump`, `apply-rulesets`, `enable-security-features`, `check-bundle-size` y `publish-with-retry`.           |
 | [flujos-scripts.md](flujos-scripts.md)                   | Diagramas mermaid: sincronización de plantillas, `mfe-notify` -> `mfe-bump` con las keywords de commit, y canales `develop`=beta, `qa`=next, `master`=latest. |
 | [troubleshooting-scripts.md](troubleshooting-scripts.md) | Errores reales de los scripts y su resolución.                                                                                                                |
+| [kit-sistemas.md](kit-sistemas.md)                       | Kit para sistemas nuevos: `knx:new` (wizard), `knx:config`, `platform.config.json`, `knx:brand`, PermissionMapper.                                            |
+| [bff-proxy.md](bff-proxy.md)                             | BFF proxy a una API existente: rutas, modos M2M, aserción firmada del actor, verificador para el core, checklist OWASP.                                       |
 
 ## Convenciones de la guía
 

@@ -8,7 +8,7 @@
 //   MFE_RELEASED       "true" si el package.json cambió de versión durante el release
 //   MFE_VERSION        versión nueva
 //   MFE_SHA            commit que disparó el workflow (para encontrar el PR mergeado)
-//   MFE_SHELL_REPO     owner/repo del shell (default josepanz/konnectere-shell)
+//   MFE_SHELL_REPO     owner/repo del shell (default <owner>/<name>-shell de la config)
 //   MFE_MODE           opcional: fuerza el modo (auto-merge|mr|skip), útil en corridas manuales
 //   GH_TOKEN           PACKAGES_TOKEN (scope repo) para despachar al shell; GITHUB_REPOSITORY del repo actual
 //   --dry-run          no despacha: imprime el payload
@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadConfig, shellRepo } from './config.mjs';
 import { planNotify } from './lib.mjs';
 
 function gh(args) {
@@ -96,6 +97,7 @@ async function mainGitLab() {
     released,
     texts,
     forcedMode: forced,
+    config: loadConfig(),
   });
   if (plan.action === 'none') {
     log(`no se propaga: ${plan.reason}.`);
@@ -138,6 +140,7 @@ function main() {
     released,
     texts,
     forcedMode: forced,
+    config: loadConfig(),
   });
   if (plan.action === 'none') {
     log(`no se propaga: ${plan.reason}.`);
@@ -150,7 +153,7 @@ function main() {
     console.log(JSON.stringify(plan.payload));
     return;
   }
-  const shell = env.MFE_SHELL_REPO ?? 'josepanz/konnectere-shell';
+  const shell = env.MFE_SHELL_REPO ?? shellRepo(loadConfig());
   const { package: p, version, channel, mode } = plan.payload;
   gh([
     'api',
