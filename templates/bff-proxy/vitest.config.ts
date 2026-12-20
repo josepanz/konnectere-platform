@@ -12,5 +12,10 @@ export default defineConfig({
       },
     }),
   ],
-  test: { setupFiles: ['reflect-metadata'], include: ['src/**/*.test.ts', 'test/**/*.test.ts'] },
+  // hookTimeout amplio: el primer arranque de Nest + SWC en frío (CI, antivirus en Windows) puede pasar los 10 s.
+  test: {
+    setupFiles: ['reflect-metadata'],
+    include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    hookTimeout: 30_000,
+  },
 });

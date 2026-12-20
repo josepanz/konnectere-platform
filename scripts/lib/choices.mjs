@@ -154,11 +154,23 @@ export function authEnv(choices) {
   }
   if (['token', 'mixed'].includes(id.permissionsSource))
     config.push(['PERMISSIONS_MAP', JSON.stringify({ format: id.permissionsFormat })]);
+  config.push(...otelEnv(choices, 'auth-bff'));
   return { config, secrets };
 }
 
-/** Variables del ProxyModule para un BFF `proxy`: { config, secrets }. */
-export function proxyEnv(bff) {
+/** Variables de OpenTelemetry (TelemetryModule de bff-kit) si `observability.otel` está activo. */
+export function otelEnv(choices, serviceName) {
+  if (!choices?.observability?.otel) return [];
+  return [
+    ['OTEL_ENABLED', 'true'],
+    ['OTEL_EXPORTER_OTLP_ENDPOINT', 'http://otel-collector:4318'],
+    ['OTEL_SERVICE_NAME', serviceName],
+    ['NODE_OPTIONS', '--import @konnectere/bff-kit/telemetry/register'],
+  ];
+}
+
+/** Variables del ProxyModule para un BFF `proxy`: { config, secrets } (más OTel si `choices` lo activa). */
+export function proxyEnv(bff, choices, serviceName = 'bff') {
   const m = bff.m2m;
   const config = [
     ['PROXY_UPSTREAM_URL', bff.upstream ?? 'https://core.example.test'],
@@ -190,6 +202,7 @@ export function proxyEnv(bff) {
         : 'PROXY_ACTOR_ASSERTION_PRIVATE_KEY',
     );
   }
+  config.push(...otelEnv(choices, serviceName));
   return { config, secrets };
 }
 

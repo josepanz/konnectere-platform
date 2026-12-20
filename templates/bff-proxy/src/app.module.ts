@@ -4,8 +4,10 @@ import {
   ProblemDetailsFilter,
   ProxyModule,
   type ProxyModuleOptions,
+  type RedisLike,
   SessionModule,
   type SessionModuleOptions,
+  TelemetryModule,
   proxyOptionsFromEnv,
   sessionOptionsFromEnv,
 } from '@konnectere/bff-kit';
@@ -19,16 +21,24 @@ export interface AppModuleOptions {
   proxy?: ProxyModuleOptions;
   /** Prefijo global donde se monta el proxy; por defecto `/api/<modulo>/v1`. */
   prefix?: string;
+  /** Variables de entorno propias (host allinone); por defecto `process.env`. */
+  env?: Record<string, string | undefined>;
+  /** Cliente Redis compartido (host allinone); si falta se crea desde `REDIS_URL`. */
+  redis?: RedisLike;
 }
 
 @Module({})
 export class AppModule {
   static forRoot(options: AppModuleOptions = {}): DynamicModule {
-    const proxy = options.proxy ?? proxyOptionsFromEnv();
+    const env = options.env ?? process.env;
+    const proxy = options.proxy ?? proxyOptionsFromEnv(env);
+    const session = options.session ?? sessionOptionsFromEnv(env);
     return {
       module: AppModule,
       imports: [
-        SessionModule.forRoot(options.session ?? sessionOptionsFromEnv()),
+        // OpenTelemetry: apagado salvo OTEL_ENABLED=true (ver docs/guide/observabilidad.md de platform).
+        TelemetryModule.forRoot({ env, serviceName: '{{REPO_NAME}}' }),
+        SessionModule.forRoot(options.redis ? { ...session, redis: options.redis } : session),
         ProxyModule.forRoot({ mountPath: `/${options.prefix ?? GLOBAL_PREFIX}`, module: '{{MODULE}}', ...proxy }),
       ],
       controllers: [HealthController],

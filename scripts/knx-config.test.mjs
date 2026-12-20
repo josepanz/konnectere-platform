@@ -65,6 +65,32 @@ describe('applyConfigChange', () => {
     expect(next.choices.bffs['crm-bff'].mode).toBe('proxy');
     expect(readFileSync(join(dir, 'platform.config.json'), 'utf8')).not.toContain('"proxy"');
   });
+  it('observability.otel on agrega las variables de OpenTelemetry (auth-bff y proxy)', () => {
+    repo();
+    const auth = applyConfigChange(dir, 'observability.otel', 'true', { available: ALL });
+    expect(text(auth.files, '.env.template')).toContain('OTEL_ENABLED=true');
+    expect(text(auth.files, '.env.template')).toContain('OTEL_SERVICE_NAME=auth-bff');
+    expect(text(auth.files, 'k8s/base/configmap.yaml')).toContain(
+      "OTEL_EXPORTER_OTLP_ENDPOINT: 'http://otel-collector:4318'",
+    );
+    expect(text(auth.files, 'docs/decisiones-instalacion.md')).toContain(
+      '| OpenTelemetry | activo |',
+    );
+    rmSync(dir, { recursive: true, force: true });
+    repo('crm-bff');
+    writeFileSync(
+      join(dir, 'platform.config.json'),
+      text(
+        applyConfigChange(dir, 'observability.otel', 'true', { available: ALL }).files,
+        'platform.config.json',
+      ),
+    );
+    const proxy = applyConfigChange(dir, 'bffs.crm-bff.mode', 'proxy', { available: ALL });
+    expect(text(proxy.files, '.env.template')).toContain('OTEL_SERVICE_NAME=crm-bff');
+    expect(() =>
+      applyConfigChange(dir, 'observability.otel', 'true', { available: { ...ALL, otel: false } }),
+    ).toThrow(/TelemetryModule/);
+  });
   it('sin choices o sin config falla con un mensaje claro', () => {
     dir = mkdtempSync(join(tmpdir(), 'knx-cfg-cmd-'));
     expect(() => applyConfigChange(dir, 'deploy', 'k8s')).toThrow(/no hay platform.config.json/);

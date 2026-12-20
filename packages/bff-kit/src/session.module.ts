@@ -110,7 +110,10 @@ const GUARD_EXPORTS = [
 @Global()
 @Module({})
 export class SessionModule implements OnApplicationShutdown {
-  constructor(@Optional() @Inject(REDIS_CLIENT) private readonly redis?: RedisLike) {}
+  constructor(
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis?: RedisLike,
+    @Optional() @Inject(SESSION_OPTIONS) private readonly options?: SessionModuleOptions,
+  ) {}
 
   static forRoot(options: SessionModuleOptions): DynamicModule {
     const strategy = options.strategy ?? 'redis';
@@ -145,7 +148,9 @@ export class SessionModule implements OnApplicationShutdown {
     };
   }
 
+  /** Cierra el cliente Redis solo si lo creó el módulo: uno inyectado (`redis`, p. ej. compartido en allinone) es del llamador. */
   async onApplicationShutdown(): Promise<void> {
+    if (this.options?.redis) return;
     const client = this.redis as { quit?: () => Promise<unknown> } | undefined;
     if (client instanceof Redis) await client.quit?.();
   }

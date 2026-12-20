@@ -1,0 +1,78 @@
+# allinone de ejemplo (free tier): Postgres + Redis + migraciones de cada BFF + UN contenedor con todos los BFF y el shell.
+# Uso: cp .env.example .env && docker compose up -d   (requiere las imágenes construidas/publicadas; ver Dockerfile)
+# Variante "una sola base con un schema por BFF": ver docs/guide/allinone.md de la plataforma.
+name: acme-allinone
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-acme}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only-postgres-password}
+      POSTGRES_BFF_DATABASES: acme_auth,acme_admin,acme_content
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ../../../compose/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8.6-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Migraciones: la imagen `-migrate` de cada BFF (prisma migrate deploy, idempotente) antes de arrancar el host.
+  migrate-auth:
+    image: ${AUTH_MIGRATE_IMAGE}
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-acme}:${POSTGRES_PASSWORD:-dev-only-postgres-password}@postgres:5432/acme_auth
+    restart: 'no'
+  migrate-admin:
+    image: ${ADMIN_MIGRATE_IMAGE}
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-acme}:${POSTGRES_PASSWORD:-dev-only-postgres-password}@postgres:5432/acme_admin
+    restart: 'no'
+  migrate-content:
+    image: ${CONTENT_MIGRATE_IMAGE}
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-acme}:${POSTGRES_PASSWORD:-dev-only-postgres-password}@postgres:5432/acme_content
+    restart: 'no'
+
+  allinone:
+    image: ${ALLINONE_IMAGE}
+    env_file: .env
+    depends_on:
+      redis: { condition: service_healthy }
+      migrate-auth: { condition: service_completed_successfully }
+      migrate-admin: { condition: service_completed_successfully }
+      migrate-content: { condition: service_completed_successfully }
+    environment:
+      ALLINONE_MODULES: auth,admin,content
+      REDIS_URL: redis://redis:6379
+      AUTH__DATABASE_URL: postgresql://${POSTGRES_USER:-acme}:${POSTGRES_PASSWORD:-dev-only-postgres-password}@postgres:5432/acme_auth
+      ADMIN__DATABASE_URL: postgresql://${POSTGRES_USER:-acme}:${POSTGRES_PASSWORD:-dev-only-postgres-password}@postgres:5432/acme_admin
+      CONTENT__DATABASE_URL: postgresql://${POSTGRES_USER:-acme}:${POSTGRES_PASSWORD:-dev-only-postgres-password}@postgres:5432/acme_content
+    ports:
+      - '${ALLINONE_PORT:-3000}:3000'
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    mem_limit: 768m
+    cpus: 1.0
+
+volumes:
+  postgres-data:
+  redis-data:

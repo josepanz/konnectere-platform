@@ -7,6 +7,7 @@ import http, {
 import https from 'node:https';
 import { headerValue } from '../cookies.js';
 import { PROBLEM_JSON, titleFor } from '../problem.js';
+import { activeTraceContext, traceparentOf } from '../telemetry/trace-context.js';
 import type { CompiledRoute } from './routes.js';
 
 export type Request = IncomingMessage & { body?: unknown; ip?: string; originalUrl?: string };
@@ -65,12 +66,28 @@ export interface Trace {
   traceparent: string;
 }
 
+/**
+ * Traza del request. Con OpenTelemetry activo usa el span activo (el `traceparent` hacia el upstream
+ * cuelga de él y el traceId es el de la auditoría y de la aserción del actor); sin OTel, el
+ * `traceparent` entrante o uno nuevo.
+ */
 export function traceOf(headers: IncomingHttpHeaders): Trace {
+  const given = headerValue(headers['x-request-id']);
+  const valid = given !== undefined && REQUEST_ID.test(given) ? given : undefined;
+  const active = activeTraceContext();
+  if (active)
+    return {
+      requestId: valid ?? active.traceId,
+      traceId: active.traceId,
+      traceparent: traceparentOf(active),
+    };
   const incoming = TRACEPARENT.exec(headerValue(headers.traceparent) ?? '');
   const traceId = incoming?.[1] ?? randomBytes(16).toString('hex');
-  const given = headerValue(headers['x-request-id']);
-  const requestId = given !== undefined && REQUEST_ID.test(given) ? given : randomUUID();
-  return { requestId, traceId, traceparent: `00-${traceId}-${randomBytes(8).toString('hex')}-01` };
+  return {
+    requestId: valid ?? randomUUID(),
+    traceId,
+    traceparent: `00-${traceId}-${randomBytes(8).toString('hex')}-01`,
+  };
 }
 
 export function writeProblem(

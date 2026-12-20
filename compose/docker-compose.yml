@@ -1,6 +1,7 @@
 # Ecosistema Konnectere para desarrollo local. Todo es DEV-ONLY.
 # Uso:  cp .env.example .env && docker compose up -d
 # Profiles: infra (postgres, redis) | idp (keycloak) | mail (mailpit) | content (konnectere-content, opcional; combinar con infra o all) | all (infra+idp+mail)
+#           observability (otel-collector + jaeger, opcional; ver docs/guide/observabilidad.md)
 name: konnectere
 
 services:
@@ -99,6 +100,27 @@ services:
       CONTENT_ENCRYPTION_KEYS: ${CONTENT_ENCRYPTION_KEYS:-dev-1:ZGV2LW9ubHktY29udGVudC1rZXktMzItYnl0ZXMhISE=}
     ports:
       - '${CONTENT_PORT:-3004}:3000'
+
+  # Opcional (profile `observability`): trazas de punta a punta. Los BFFs con OTEL_ENABLED=true exportan a
+  # OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 (o http://otel-collector:4318 dentro de la red de compose).
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    profiles: [observability]
+    command: ['--config=/etc/otelcol/collector.yaml']
+    depends_on:
+      - jaeger
+    ports:
+      - '${OTEL_GRPC_PORT:-4317}:4317'
+      - '${OTEL_HTTP_PORT:-4318}:4318'
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
+
+  # Visor liviano: Jaeger v2 all-in-one en memoria (UI en http://localhost:16686). Recibe OTLP solo del collector.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    profiles: [observability]
+    ports:
+      - '${JAEGER_UI_PORT:-16686}:16686'
 
 volumes:
   postgres-data:
