@@ -1,0 +1,10 @@
+{
+  "name": "allinone-host",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Host de la imagen allinone: solo el paquete allinone; los BFF se copian de sus imágenes a /app/modules",
+  "dependencies": {
+    "@konnectere/allinone": "npm:@josepanz/konnectere-allinone@1.13.0"
+  }
+}

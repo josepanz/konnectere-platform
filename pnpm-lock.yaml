@@ -288,6 +288,34 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.10.1)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@24.10.1)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/allinone:
+    dependencies:
+      ioredis:
+        specifier: 6.1.1
+        version: 6.1.1(supports-color@7.2.0)
+    devDependencies:
+      '@josepanz/konnectere-eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@josepanz/konnectere-tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: 24.10.1
+        version: 24.10.1
+      '@vitest/coverage-v8':
+        specifier: 5.1.2
+        version: 5.1.2(vitest@5.1.2)
+      eslint:
+        specifier: 10.17.0
+        version: 10.17.0(jiti@2.7.0)(supports-color@7.2.0)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.10.1)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@24.10.1)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/bff-kit:
     dependencies:
       '@josepanz/konnectere-contracts':

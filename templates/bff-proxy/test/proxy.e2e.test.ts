@@ -99,3 +99,31 @@ describe('{{REPO_NAME}} (proxy)', () => {
     expect((await call('/orders', { method: 'POST', body: '{"note":"x","isAdmin":true}' })).status).toBe(400);
   });
 });
+
+describe('{{REPO_NAME}} montado por el host allinone', () => {
+  it('createApp con env propio, Redis compartido y prefijo, sin tocar process.env', async () => {
+    const before = process.env.PROXY_UPSTREAM_URL;
+    const shared = { get: (key: string) => Promise.resolve(store.get(key) ?? null) };
+    const hosted = await createApp({
+      quiet: true,
+      prefix: 'api/alt/v1',
+      redis: shared,
+      env: {
+        SESSION_STRATEGY: 'redis',
+        REDIS_URL: 'redis://no-se-usa:6379',
+        PROXY_UPSTREAM_URL: upstreamUrl,
+        PROXY_AUTH_MODE: 'none',
+      },
+    });
+    try {
+      await hosted.listen(0, '127.0.0.1');
+      const url = `http://127.0.0.1:${(hosted.getHttpServer().address() as AddressInfo).port}/api/alt/v1`;
+      expect((await fetch(`${url}/health`)).status).toBe(200);
+      const res = await fetch(`${url}/orders/${UUID}`, { headers: { cookie: `knx_sid=${SID}` } });
+      expect(res.status).toBe(200);
+      expect(process.env.PROXY_UPSTREAM_URL).toBe(before);
+    } finally {
+      await hosted.close();
+    }
+  });
+});

@@ -70,14 +70,14 @@ proyecto **ya configurado** y guarda las elecciones en `platform.config.json` (`
 | M2M hacia el core              | `--m2m crm-bff=client-credentials`, `--actor-assertion crm-bff=on`, `--actor-alg crm-bff=EdDSA` | `client-credentials` (recomendado), `token-exchange`, `session-token`, `mtls`, `legacy-basic`; `EdDSA`, `ES256`, `HS256` |
 | Auditoría                      | `--audit own,guardian`, `--audit-relay on\|off`                                                 | propia y/o guardian                                                                                                      |
 | Notificaciones                 | `--notifications inbox,email,push` o `none`                                                     | `inbox`, `email`, `sms`, `push`, `fcm` (requiere `content`)                                                              |
-| Despliegue                     | `--deploy k8s,allinone`                                                                         | `k8s`, `allinone`                                                                                                        |
+| Despliegue                     | `--deploy k8s,allinone`                                                                         | `k8s`, `allinone` ([allinone.md](allinone.md))                                                                           |
 | Observabilidad                 | `--otel on`                                                                                     | on/off: variables `OTEL_*` en los BFF ([observabilidad.md](observabilidad.md))                                           |
 | Marca                          | `--brand-tokens tokens.json`, `--languages es,en`, `--default-language es`                      | genera `brand/brand.json` en el shell (ver `knx:brand`)                                                                  |
 | Cualquier otra                 | `--set identity.local.lockoutMinutes=30`                                                        | ruta punteada de `choices`                                                                                               |
 
 Se valida la combinación completa y falla sin escribir nada: p. ej. `--permissions-source token` con solo `local`, `session-token`
 sin proveedor OIDC, `admin-bff` como proxy, `fcm` sin `push`, módulos no seleccionados. Las piezas que todavía no existen en el
-upstream (`allinone`, `knx:crud`, preset guardian de auth-bff) se pueden elegir con `--allow-pending`: quedan
+upstream (`knx:crud`, preset guardian de auth-bff) se pueden elegir con `--allow-pending`: quedan
 registradas en `platform.config.json` (`pending`) y la validación avisa; sin el flag, la elección se rechaza con el nombre de la pieza que falta.
 
 Cambiar después: `pnpm knx:config identity.providers local,guardian` (en el repo; `--dir`, `--dry-run`, `--allow-pending`) reescribe

@@ -18,6 +18,7 @@ export const UPSTREAM_LIBS = [
   'tsconfig',
   'prettier-config',
   'commitlint-config',
+  'allinone',
 ];
 /** Repos del ecosistema que una instancia en modo consume no copia (se referencian como `upstream-<x>`). */
 export const UPSTREAM_REPOS = ['platform', 'ui', 'auth-web'];
