@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { findLeftovers, instantiate, parseArgs, readTree, resolveOptions } from './instantiate.mjs';
+import {
+  addProxyBff,
+  findLeftovers,
+  instantiate,
+  parseArgs,
+  readTree,
+  resolveOptions,
+} from './instantiate.mjs';
 
 const B = ['konne', 'ctere'].join('');
 const O = ['jose', 'panz'].join('');
@@ -81,6 +88,11 @@ export const modules = [
     src,
     `${B}-auth-bff/package.json`,
     pkg(`${B}-auth-bff`, { dependencies: { [`@${B}/bff-kit`]: `npm:@${O}/${B}-bff-kit@1.13.0` } }),
+  );
+  put(
+    src,
+    `${B}-auth-bff/k8s/base/configmap.yaml`,
+    `# ${B}:keep\ndata:\n  LOG_LEVEL: info\n  AUTH_PROVIDERS: local\n  AUTH_LOCAL_PERMISSIONS_SOURCE: database\n`,
   );
   put(
     src,
@@ -210,7 +222,7 @@ describe('modo consume', () => {
       expect(existsSync(join(repo, rel))).toBe(false);
     }
     expect(readFileSync(join(repo, '.env.example'), 'utf8')).toContain('acme.example.com');
-    expect(readFileSync(join(repo, 'logo.png')).length).toBe(4);
+    expect(readFileSync(join(repo, 'logo.png'))).toHaveLength(4);
   });
 
   it('--strict falla porque las dependencias del upstream cuentan como restos', () => {
@@ -239,7 +251,7 @@ describe('modo consume', () => {
   });
 
   it('crea el repo git nuevo con el primer commit y las ramas largas', () => {
-    instantiate(options({ noGit: false, modules: 'admin-web' }));
+    instantiate(options({ noGit: false, modules: 'admin-web,auth-bff' }));
     const repo = join(dest, 'acme-admin-web');
     const log = spawnSync('git', ['log', '--format=%s'], { cwd: repo, encoding: 'utf8' });
     expect(log.stdout.trim().split('\n')).toEqual([`chore: instancia desde ${B} 1.13.0`]);
@@ -254,10 +266,17 @@ describe('modo consume', () => {
 describe('modo fork', () => {
   it('copia las librerías, las renombra bajo el scope nuevo y no deja restos (estricto)', () => {
     const { repos } = instantiate(
-      options({ mode: 'fork', modules: 'shell,admin-web', strict: true }),
+      options({ mode: 'fork', modules: 'shell,admin-web,auth-bff', strict: true }),
     );
     expect(repos.map((r) => r.name).sort()).toEqual(
-      ['acme-admin-web', 'acme-auth-web', 'acme-platform', 'acme-shell', 'acme-ui'].sort(),
+      [
+        'acme-admin-web',
+        'acme-auth-bff',
+        'acme-auth-web',
+        'acme-platform',
+        'acme-shell',
+        'acme-ui',
+      ].sort(),
     );
     const shell = JSON.parse(read('shell', 'package.json'));
     expect(shell.dependencies['@acme/ui']).toBe('npm:@acme/acme-ui@0.1.0');
@@ -269,7 +288,7 @@ describe('modo fork', () => {
   });
 
   it('--tech-prefix cambia los prefijos técnicos de forma consistente', () => {
-    instantiate(options({ mode: 'fork', modules: 'admin-web', techPrefix: 'acx' }));
+    instantiate(options({ mode: 'fork', modules: 'admin-web,auth-bff', techPrefix: 'acx' }));
     expect(read('ui', 'src/runtime.ts')).toBe(
       "export const COOKIE = 'acx_sid'; const env = '__ACX_ENV__';\n",
     );
@@ -302,5 +321,210 @@ describe('findLeftovers', () => {
   it('readTree lee un árbol escrito (rutas con / en Windows)', () => {
     put(root, 'tree/a/b.txt', 'x');
     expect(readTree(join(root, 'tree')).map((f) => f.rel)).toEqual(['a/b.txt']);
+  });
+});
+
+const ALL = { guardian: true, allinone: true, crud: true, otel: true, proxy: true };
+const run = (extra) =>
+  instantiate(
+    resolveOptions(
+      { ...base(extra), available: ALL },
+      { platformRoot: join(src, `${B}-platform`) },
+    ),
+  );
+
+describe('elecciones del wizard (no interactivo)', () => {
+  it('deja auth-bff configurado con guardian + local y documenta las decisiones', () => {
+    run({
+      modules: 'shell,auth-bff,admin-web',
+      identity: 'local,guardian',
+      permissionsSource: 'endpoint',
+      audit: 'own,guardian',
+      deploy: 'k8s',
+    });
+    const env = read('auth-bff', '.env.template');
+    expect(env).toContain('AUTH_PROVIDERS=local,guardian');
+    expect(env).toContain('AUTH_GUARDIAN_PRESET=guardian');
+    expect(env).toContain('AUTH_GUARDIAN_CLIENT_SECRET=');
+    const map = read('auth-bff', 'k8s/base/configmap.yaml');
+    expect(map).toContain("AUTH_PROVIDERS: 'local,guardian'");
+    expect(map).toContain("AUTH_GUARDIAN_ISSUER: 'https://guardian.example.test'");
+    expect(map).not.toContain('AUTH_GUARDIAN_CLIENT_SECRET');
+    const cfg = JSON.parse(read('shell', 'platform.config.json'));
+    expect(cfg.module).toBe('shell');
+    expect(cfg.modules).toEqual(['shell', 'auth-bff', 'admin-web']);
+    expect(cfg.choices.identity).toMatchObject({
+      providers: ['local', 'guardian'],
+      permissionsSource: 'endpoint',
+    });
+    expect(read('shell', 'docs/decisiones-instalacion.md')).toContain(
+      '| Proveedores de identidad | local, guardian |',
+    );
+  });
+
+  it('las piezas pendientes quedan registradas en la config con --allow-pending', () => {
+    instantiate(
+      resolveOptions(
+        {
+          ...base({
+            modules: 'shell,auth-bff',
+            deploy: 'k8s,allinone',
+            otel: 'on',
+            allowPending: true,
+          }),
+          available: {},
+        },
+        { platformRoot: join(src, `${B}-platform`) },
+      ),
+    );
+    expect(JSON.parse(read('shell', 'platform.config.json')).pending.sort()).toEqual([
+      'allinone',
+      'otel',
+    ]);
+  });
+
+  it('combinación inválida: no escribe nada', () => {
+    expect(() => run({ modules: 'shell,auth-bff', permissionsSource: 'token' })).toThrow(
+      /requiere un proveedor OIDC/,
+    );
+    expect(existsSync(dest)).toBe(false);
+  });
+});
+
+describe('BFF proxy (sin Prisma)', () => {
+  it('un <id>-bff nuevo se genera desde la plantilla, ya configurado, sin Prisma ni migraciones', () => {
+    const { repos } = run({
+      modules: 'shell,auth-bff,orders-bff',
+      identity: 'local,keycloak',
+      permissionsSource: 'token',
+      upstreamUrl: ['orders-bff=https://core.example.test'],
+      m2m: ['orders-bff=client-credentials'],
+      actorAlg: ['orders-bff=ES256'],
+    });
+    expect(repos.map((r) => r.name)).toEqual(['acme-shell', 'acme-auth-bff', 'acme-orders-bff']);
+    const pkg = JSON.parse(read('orders-bff', 'package.json'));
+    expect(pkg.name).toBe('acme-orders-bff');
+    expect(pkg.version).toBe('0.1.0');
+    expect(pkg.dependencies[`@${B}/bff-kit`]).toMatch(new RegExp(`^npm:@${O}/${B}-bff-kit@`));
+    expect(JSON.stringify(pkg)).not.toMatch(/prisma/i);
+    const routes = read('orders-bff', 'proxy-routes.yaml');
+    expect(routes).toContain("permission: 'orders:orders.read'");
+    const env = read('orders-bff', '.env.template');
+    expect(env).toContain('PROXY_UPSTREAM_URL=https://core.example.test');
+    expect(env).toContain('PROXY_AUTH_MODE=client-credentials');
+    expect(env).toContain('PROXY_ACTOR_ASSERTION_ALG=ES256');
+    expect(env).toContain('M2M_CLIENT_SECRET=');
+    expect(read('orders-bff', 'src/app.ts')).toContain('export async function createApp');
+    expect(read('orders-bff', 'src/app.module.ts')).toContain("module: 'orders'");
+    expect(read('orders-bff', 'src/constants.ts')).toContain('api/orders/v1');
+    expect(existsSync(join(dest, 'acme-orders-bff', 'prisma'))).toBe(false);
+    expect(existsSync(join(dest, 'acme-orders-bff', '.github/workflows/integration.yml'))).toBe(
+      false,
+    );
+    expect(existsSync(join(dest, 'acme-orders-bff', '.github/workflows/ci.yml'))).toBe(true);
+    expect(read('orders-bff', 'k8s/base/kustomization.yaml')).toContain(
+      'ghcr.io/acme-org/acme-orders-bff',
+    );
+    const cfg = JSON.parse(read('orders-bff', 'platform.config.json'));
+    expect(cfg).toMatchObject({
+      module: 'orders-bff',
+      modules: ['shell', 'auth-bff', 'orders-bff'],
+    });
+    expect(cfg.choices.bffs['orders-bff']).toMatchObject({
+      mode: 'proxy',
+      upstream: 'https://core.example.test',
+      m2m: { mode: 'client-credentials', actorAssertion: { alg: 'ES256' } },
+    });
+    expect(read('orders-bff', 'docs/decisiones-instalacion.md')).toContain(
+      'BFF orders-bff | proxy -> https://core.example.test',
+    );
+  });
+
+  it('un BFF existente elegido como proxy usa la plantilla en vez de copiar el repo original', () => {
+    run({
+      modules: 'auth-bff,crm-bff',
+      bff: ['crm-bff=proxy'],
+      upstreamUrl: ['crm-bff=https://core.example.test'],
+    });
+    expect(read('crm-bff', 'proxy-routes.yaml')).toContain("permission: 'crm:orders.read'");
+    expect(existsSync(join(dest, 'acme-crm-bff', 'src', 'main.ts'))).toBe(true);
+  });
+
+  it('combinaciones inválidas del proxy fallan sin escribir', () => {
+    expect(() =>
+      run({ modules: 'auth-bff,orders-bff', m2m: ['orders-bff=session-token'] }),
+    ).toThrow(/requiere un proveedor OIDC/);
+    expect(() => run({ modules: 'auth-bff,admin-bff', bff: ['admin-bff=proxy'] })).toThrow(
+      /base propia/,
+    );
+    expect(existsSync(dest)).toBe(false);
+  });
+
+  it('--add-proxy-bff agrega un BFF a una instancia existente con su identidad y elecciones', () => {
+    run({ modules: 'shell,auth-bff' });
+    const { repo } = addProxyBff(
+      {
+        addProxyBff: 'billing',
+        upstream: 'https://billing.example.test',
+        dest,
+        noGit: true,
+        available: ALL,
+      },
+      { platformRoot: join(src, `${B}-platform`) },
+    );
+    expect(repo.name).toBe('acme-billing-bff');
+    expect(read('billing-bff', '.env.template')).toContain(
+      'PROXY_UPSTREAM_URL=https://billing.example.test',
+    );
+    expect(JSON.parse(read('billing-bff', 'package.json')).name).toBe('acme-billing-bff');
+    expect(JSON.parse(read('billing-bff', 'platform.config.json')).modules).toEqual([
+      'shell',
+      'auth-bff',
+      'billing-bff',
+    ]);
+    expect(() =>
+      addProxyBff({
+        addProxyBff: 'billing',
+        upstream: 'https://x.example.test',
+        dest,
+        noGit: true,
+        available: ALL,
+      }),
+    ).toThrow(/ya existe/);
+    expect(() => addProxyBff({ addProxyBff: 'x', dest, noGit: true })).toThrow(/--upstream/);
+    expect(() =>
+      addProxyBff({
+        addProxyBff: 'x',
+        upstream: 'https://x.example.test',
+        dest: join(root, 'vacio'),
+        noGit: true,
+      }),
+    ).toThrow(/ninguna instancia/);
+  });
+});
+
+describe('marca (tokens.json)', () => {
+  it('importa los tokens de marca al shell como brand/brand.json', () => {
+    const tokens = join(root, 'tokens.json');
+    writeFileSync(
+      tokens,
+      JSON.stringify({
+        color: {
+          primary: { $value: '#1d4ed8', $type: 'color' },
+          'on-primary': { $value: '#ffffff', $type: 'color' },
+        },
+      }),
+    );
+    instantiate(options({ modules: 'shell,auth-bff', brandTokens: tokens }));
+    expect(JSON.parse(read('shell', 'brand/brand.json'))).toEqual({
+      id: 'acme',
+      name: 'Acme Backoffice',
+      light: { primary: '#1d4ed8', 'primary-foreground': '#ffffff' },
+    });
+  });
+  it('un tokens.json inexistente es una elección inválida', () => {
+    expect(() =>
+      options({ modules: 'shell,auth-bff', brandTokens: join(root, 'nope.json') }),
+    ).toThrow(/brand.tokens/);
   });
 });
