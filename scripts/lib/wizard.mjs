@@ -83,7 +83,10 @@ async function askProxy(out, ask, module) {
     if (url) add(out, 'upstreamUrl', module, url);
   }
   if (!has(out.openapi, module)) {
-    const url = await ask(`${module}: URL o archivo del OpenAPI (vacío = ninguno)`, '');
+    const url = await ask(
+      `${module}: URL o archivo del OpenAPI para generar pantallas con knx:crud (vacío = ninguno)`,
+      '',
+    );
     if (url) add(out, 'openapi', module, url);
   }
   if (!has(out.m2m, module))
