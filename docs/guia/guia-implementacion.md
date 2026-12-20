@@ -1,6 +1,6 @@
 # Guía de implementación de Konnectere
 
-Guía maestra del ecosistema Konnectere: visión, arquitectura, puesta en marcha local, creación de BFF y MFE, flujo de ramas y releases, CI/CD en GitHub y GitLab, Docker, Kubernetes, seguridad, auditoría, resolución de problemas y glosario.
+Guía maestra del ecosistema Konnectere: visión, arquitectura, puesta en marcha local, creación de BFF y MFE, flujo de ramas y releases, CI/CD en GitHub y GitLab, Docker, Kubernetes, seguridad, auditoría, kit para sistemas nuevos, resolución de problemas y glosario.
 
 Esta guía es autocontenida. Los detalles de cada repositorio viven en su propio `docs/guide/` y se enlazan en la sección [Guías por repositorio](#guías-por-repositorio). Las decisiones de arquitectura están en los ADR de [`docs/adr`](../adr). Todo lo que aquí se afirma sale del código y de las plantillas de este repo; donde algo no está implementado se dice explícitamente.
 
@@ -25,9 +25,10 @@ Versión en PDF: `pnpm docs:pdf` genera `docs/guia/guia-implementacion.pdf` a pa
 15. [Mensajería y notificaciones (content)](#mensajería-y-notificaciones-content)
 16. [Motor de reglas de notificación](#motor-de-reglas-de-notificación)
 17. [Auditoría: eventos, datos y logs](#auditoría-eventos-datos-y-logs)
-18. [Guías por repositorio](#guías-por-repositorio)
-19. [Resolución de problemas](#resolución-de-problemas)
-20. [Glosario](#glosario)
+18. [Kit para sistemas nuevos](#kit-para-sistemas-nuevos)
+19. [Guías por repositorio](#guías-por-repositorio)
+20. [Resolución de problemas](#resolución-de-problemas)
+21. [Glosario](#glosario)
 
 ---
 
@@ -37,19 +38,19 @@ Konnectere es una plataforma genérica de **micro frontends (MFE)** para sistema
 
 El ecosistema son **11 repositorios** en GitHub bajo `josepanz`:
 
-| Repo                     | Rol                                                                                                  | Tipo | Puerto en desarrollo                                                 |
-| ------------------------ | ---------------------------------------------------------------------------------------------------- | ---- | -------------------------------------------------------------------- |
-| `konnectere-platform`    | Contratos, `bff-kit`, configs compartidas, plantillas de CI/CD y k8s, compose local, ADR             | lib  | Compose: Postgres 5432, Redis 6379, Keycloak 8081, Mailpit 1025/8025 |
-| `konnectere-ui`          | Design system (Tailwind 4, Radix, Storybook)                                                         | lib  | 6006 (Storybook)                                                     |
-| `konnectere-shell`       | Host React que compone los MFE                                                                       | app  | 5173 (`pnpm dev`), 8080 (imagen)                                     |
-| `konnectere-auth-web`    | MFE de autenticación                                                                                 | mfe  | 5173 (standalone)                                                    |
-| `konnectere-auth-bff`    | BFF OIDC y local: sesión y cookie `knx_sid`                                                          | bff  | 3001                                                                 |
-| `konnectere-admin-web`   | MFE de administración: usuarios, roles, permisos, auditoría                                          | mfe  | 5173 (standalone)                                                    |
-| `konnectere-admin-bff`   | BFF de administración (Keycloak Admin API y auditoría)                                               | bff  | 3002                                                                 |
-| `konnectere-crm-web`     | MFE de CRM (dashboard, empresas, contactos, deals, actividades)                                      | mfe  | 5173 (standalone)                                                    |
-| `konnectere-crm-bff`     | BFF de CRM                                                                                           | bff  | 3003                                                                 |
-| `konnectere-content`     | Servicio de comunicaciones (email, SMS, push), plantillas y centro de notificaciones (BFF y API M2M) | bff  | 3004                                                                 |
-| `konnectere-content-web` | MFE de plantillas, mensajes y difusión                                                               | mfe  | 5173 (standalone)                                                    |
+| Repo                     | Rol                                                                                                        | Tipo | Puerto en desarrollo                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------- | ---- | -------------------------------------------------------------------- |
+| `konnectere-platform`    | Contratos, `bff-kit`, `allinone`, `e2e-kit`, configs, kit `knx:*`, plantillas de CI/CD y k8s, compose, ADR | lib  | Compose: Postgres 5432, Redis 6379, Keycloak 8081, Mailpit 1025/8025 |
+| `konnectere-ui`          | Design system (Tailwind 4, Radix, Storybook)                                                               | lib  | 6006 (Storybook)                                                     |
+| `konnectere-shell`       | Host React que compone los MFE                                                                             | app  | 5173 (`pnpm dev`), 8080 (imagen)                                     |
+| `konnectere-auth-web`    | MFE de autenticación                                                                                       | mfe  | 5173 (standalone)                                                    |
+| `konnectere-auth-bff`    | BFF OIDC y local: sesión y cookie `knx_sid`                                                                | bff  | 3001                                                                 |
+| `konnectere-admin-web`   | MFE de administración: usuarios, roles, permisos, auditoría                                                | mfe  | 5173 (standalone)                                                    |
+| `konnectere-admin-bff`   | BFF de administración (Keycloak Admin API y auditoría)                                                     | bff  | 3002                                                                 |
+| `konnectere-crm-web`     | MFE de CRM (dashboard, empresas, contactos, deals, actividades)                                            | mfe  | 5173 (standalone)                                                    |
+| `konnectere-crm-bff`     | BFF de CRM                                                                                                 | bff  | 3003                                                                 |
+| `konnectere-content`     | Servicio de comunicaciones (email, SMS, push), plantillas y centro de notificaciones (BFF y API M2M)       | bff  | 3004                                                                 |
+| `konnectere-content-web` | MFE de plantillas, mensajes y difusión                                                                     | mfe  | 5173 (standalone)                                                    |
 
 Los puertos de los BFF son los de su `PORT` en `.env.template`. Las imágenes de shell y BFF se publican en `ghcr.io/josepanz/<repo>`. Las librerías y los MFE se publican como paquete npm (scope `@josepanz`, consumido con alias `@konnectere/*`, ver [ADR 0006](../adr/0006-scope-npm-alias.md)).
 
@@ -166,6 +167,19 @@ Versiones publicadas en el canal `latest` (rama `master`) al cierre de la fase d
 | `konnectere-admin-bff`                                                                                                      | 1.4.1                | Centro de auditoría: `/audit/*`, ingest, fuente guardian                                                                                                                  |
 | `konnectere-crm-bff`                                                                                                        | 1.5.1                | Declara y emite eventos `crm.*` por `event_outbox`; data-audit, relay y `PERMISSION_DENIED`                                                                               |
 | `konnectere-content`                                                                                                        | 1.9.1                | Motor de reglas: `events/emit`, `events/definitions`, `/admin/rules`, `/admin/emissions`, reglas por defecto y restore                                                    |
+
+#### Kit para sistemas nuevos (canal `beta`, rama `develop`)
+
+Todavía sin release estable; se publica en `beta` desde `develop`:
+
+| Repo / paquete                          | Versión en `develop`   | Novedad                                                                                                                                                   |
+| --------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@josepanz/konnectere-bff-kit`          | 1.14.0-beta.3          | `ProxyModule` y plantilla `bff-proxy` (beta.1), subpath `./m2m` con el verificador del core (beta.1), `TelemetryModule` y `./telemetry/register` (beta.3) |
+| `@josepanz/konnectere-contracts`        | 1.14.0-beta.3          | `createPermissionMapper`/`parsePermissionMapConfig` (beta.1)                                                                                              |
+| `@josepanz/konnectere-allinone` (nuevo) | 1.14.0-beta.3          | Host de un solo proceso, bin `knx-allinone`, ejemplos en `packages/allinone/deploy/`                                                                      |
+| `@josepanz/konnectere-e2e-kit` (nuevo)  | 1.14.0-beta.3          | Kit de Playwright; en esta rama además `revealNavItem`, credenciales `undefined` ignoradas y `E2E_PORT`/`E2E_REMOTE_PORT`                                 |
+| Scripts de platform                     | 1.14.0-beta.1 a beta.3 | `knx:new` (wizard), `knx:config`, `knx:brand import` (beta.1), `knx:crud` (beta.2)                                                                        |
+| `konnectere-auth-bff`                   | 1.8.0-beta.2           | Preset `guardian`, `PERMISSIONS_MAP`, `createApp` para `allinone`, refresh M2M para el BFF proxy                                                          |
 
 El shell instala `content-web` 1.5.0 en sus tres ramas: `master` 1.5.4 (canal `latest`), `qa` 1.3.0-next.9 (`next`) y `develop` 1.3.0-beta.7 (`beta`). Los BFF con imagen (`auth-bff`, `admin-bff`, `crm-bff`, `content`) y el shell invalidan a diario la capa `apk upgrade` con `OS_PATCH_EPOCH` para que Trivy image vea los parches del SO publicados después de la imagen base.
 
@@ -1489,13 +1503,87 @@ Pasos: (1) en guardian registrar un cliente OAuth con `authorization_code` y com
 
 ---
 
+## Kit para sistemas nuevos
+
+El kit permite levantar el backoffice de otra organización (los ejemplos usan `acme`) **sin tocar el código base**: instanciar
+los repos con su nombre, conectar su API existente, generar pantallas CRUD desde su OpenAPI, aplicar su marca, autenticar con su
+IdP y desplegar barato. Todo vive en `konnectere-platform` (scripts `knx:*` y paquetes) y en auth-bff (presets y traductor de
+permisos). Disponible desde platform `1.14.0-beta.1` (canal `beta`, rama `develop`) y auth-bff `1.8.0-beta.1` (preset
+guardian, `createApp`) y `1.8.0-beta.2` (`PERMISSIONS_MAP`, refresh M2M para el BFF proxy).
+
+El recorrido completo por horas, con comandos verificados y troubleshooting, está en
+[Un sistema nuevo en un día](../guide/sistema-nuevo-en-un-dia.md).
+
+### Piezas
+
+| Pieza                          | Qué hace                                                                                                                                                                                                                                               | Guía detallada                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `pnpm knx:new` (wizard)        | Copia y renombra los repos elegidos (`consume` o `fork`), sin historia git, y los deja configurados con las elecciones de identidad, BFF, M2M, auditoría, notificaciones, despliegue, OTel y marca. Verifica que no queden restos del nombre original. | [kit-sistemas.md](../guide/kit-sistemas.md)     |
+| `pnpm knx:config`              | Cambia una elección después, de forma idempotente (`platform.config.json`, `.env.template`, ConfigMap, `docs/decisiones-instalacion.md`).                                                                                                              | [kit-sistemas.md](../guide/kit-sistemas.md)     |
+| `pnpm knx:brand import`        | Convierte tokens W3C, Style Dictionary o Tokens Studio en un `brand.json` para `brandFromConfig`, con reporte de no mapeados y contraste AA.                                                                                                           | [kit-sistemas.md](../guide/kit-sistemas.md)     |
+| `ProxyModule` (bff-kit)        | BFF proxy sin base propia hacia una API existente: allowlist `proxy-routes.yaml`, permisos por ruta, CSRF, `bodyAllowlist`, modos M2M y aserción firmada del actor. Plantilla `templates/bff-proxy`.                                                   | [bff-proxy.md](../guide/bff-proxy.md)           |
+| `@konnectere/bff-kit/m2m`      | Verificador para el core (Express o NestJS): token del cliente (scope/audience) + `X-Actor-Assertion` (firma, `htm`/`htu`, hash del cuerpo, anti-replay de `jti`); expone `req.client` y `req.actor`.                                                  | [bff-proxy.md §6](../guide/bff-proxy.md)        |
+| `pnpm knx:crud`                | Pantallas CRUD del MFE (lista, detalle, alta/edición, baja, i18n, permisos, mocks, tests) y rutas del BFF proxy desde un OpenAPI; `--check` para CI.                                                                                                   | [crud.md](../guide/crud.md)                     |
+| `PermissionMapper` (contracts) | Traduce permisos de otros formatos (`colon`, `dot`, `scope`, reglas y roles) a `<modulo>:<recurso>.<accion>`; auth-bff lo aplica con `PERMISSIONS_MAP`.                                                                                                | [kit-sistemas.md](../guide/kit-sistemas.md)     |
+| Preset `guardian` (auth-bff)   | `AUTH_<ID>_PRESET=guardian`: solo issuer, client id y secret; permisos desde `/v1/me`, PKCE, logout. Ver [guardian](https://github.com/josepanz/guardian).                                                                                             | `configuracion.md` §11 de auth-bff              |
+| `@konnectere/allinone`         | Monta varios BFF (y el shell estático) en un proceso y un puerto, con env aislado por módulo, Redis compartido, health agregado y apagado ordenado. Ejemplos de imagen, compose y k8s.                                                                 | [allinone.md](../guide/allinone.md)             |
+| `TelemetryModule` (bff-kit)    | OpenTelemetry opcional (`OTEL_ENABLED`): trazas HTTP, Postgres, Redis, Prisma y salientes con `traceparent`; el traceId se usa en `X-Request-Id`, auditoría y aserción del actor.                                                                      | [observabilidad.md](../guide/observabilidad.md) |
+| `@konnectere/e2e-kit`          | Playwright: config del ecosistema (puertos por `E2E_PORT`), sesión simulada con permisos por test, login por formulario o API, page object del shell, mocks, diagnóstico y a11y.                                                                       | [e2e-kit.md](../guide/e2e-kit.md)               |
+
+### Flujo resumido
+
+```mermaid
+flowchart LR
+  A["knx:new<br/>wizard + elecciones"] --> B["knx:brand import<br/>brand.json"]
+  A --> C["BFF proxy<br/>proxy-routes.yaml + M2M"]
+  C --> D["knx:crud<br/>pantallas + rutas"]
+  D --> E["core: verificador m2m<br/>reautoriza al actor"]
+  E --> F["local: compose<br/>o allinone"]
+  F --> G["e2e-kit + CI<br/>release por canal"]
+  G --> H["knx:config<br/>cambiar decisiones"]
+```
+
+### Decisiones al instanciar
+
+| Elección           | Flags de `knx:new`                                                                         | Recomendado                                         |
+| ------------------ | ------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| Identidad          | `--identity local,guardian` (`keycloak`, `auth0`, `entra`, `google`, `oidc`)               | IdP corporativo + `local` de emergencia             |
+| Fuente de permisos | `--permissions-source local\|token\|endpoint\|mixed`, `--permissions-format`               | `endpoint` con guardian; `token` con claims del IdP |
+| BFF de negocio     | `--bff <id>-bff=db\|proxy` (un `<id>-bff` nuevo nace proxy), `--upstream-url`, `--openapi` | `proxy` para APIs que ya existen                    |
+| M2M hacia el core  | `--m2m <id>-bff=client-credentials`, `--actor-alg <id>-bff=EdDSA`                          | `client-credentials` + aserción firmada             |
+| Auditoría          | `--audit own,guardian`, `--audit-relay on\|off`                                            | propia; guardian como fuente si existe              |
+| Notificaciones     | `--notifications inbox,email,...` o `none`                                                 | `inbox,email`                                       |
+| Despliegue         | `--deploy k8s,allinone`                                                                    | `allinone` para free tier, `k8s` para producción    |
+| Observabilidad     | `--otel on\|off`                                                                           | on donde haya collector                             |
+| Marca e idiomas    | `--brand-tokens`, `--languages`, `--default-language`                                      | tokens del equipo de diseño; `es,en`                |
+
+### Seguridad del canal proxy → core
+
+El proxy autentica al usuario (sesión, CSRF, rate limit), autoriza por ruta (deny-by-default) y se autentica ante el core con
+credenciales de cliente de corta vida y scopes mínimos. Con modos que no llevan el token del usuario, envía una **aserción firmada
+del actor** (JWT ≤ 60 s con `jti`, `htm`/`htu`, hash del cuerpo y `trace`), nunca un header de email plano. El core la verifica con
+`@konnectere/bff-kit/m2m` y **vuelve a autorizar** (scope del cliente, permiso del actor, propiedad del dato). La checklist OWASP API
+Top 10 cubierta por tests está en [bff-proxy.md §7](../guide/bff-proxy.md) y el checklist final del recorrido en
+[Un sistema nuevo en un día §12](../guide/sistema-nuevo-en-un-dia.md).
+
+### Limitaciones conocidas
+
+- No hay generador de un MFE web vacío: `sync-templates --kind web --mfe` agrega CI, Docker y k8s; el manifest y Vite se arman como
+  en [Crear un MFE nuevo](#crear-un-mfe-nuevo).
+- `knx:new` deja en `.env.template` de auth-bff solo el bloque administrado (las variables base se completan desde su
+  `configuracion.md`); `PERMISSIONS_MAP` generado lleva solo `format` (los formatos no nativos necesitan `module`); `knx:config` no
+  detecta el preset guardian y pide `--allow-pending`.
+- El compose de desarrollo no trae un perfil de guardian: se apunta el issuer a una instancia accesible.
+
+---
+
 ## Guías por repositorio
 
 Los 11 repos tienen su guía técnica en `docs/guide/`, presente en las ramas develop, qa y master.
 
 | Repo                     | Guía                                                                                                                                                                                              | Ramas                |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| `konnectere-platform`    | [`docs/guia/guia-implementacion.md`](./guia-implementacion.md) (esta guía), [`docs/guide`](../guide/README.md) (scripts y paquetes) y [`docs/adr`](../adr)                                        | develop, qa y master |
+| `konnectere-platform`    | [`docs/guia/guia-implementacion.md`](./guia-implementacion.md) (esta guía), [`docs/guide`](../guide/README.md) (scripts, paquetes y kit para sistemas nuevos) y [`docs/adr`](../adr)              | develop, qa y master |
 | `konnectere-shell`       | [docs/guide](https://github.com/josepanz/konnectere-shell/tree/develop/docs/guide): pantallas, configuración (incluye marca e idioma), implementación, MFE y CLI `mfe:*`                          | develop, qa y master |
 | `konnectere-crm-web`     | [docs/guide](https://github.com/josepanz/konnectere-crm-web/tree/develop/docs/guide): pantallas e implementación                                                                                  | develop, qa y master |
 | `konnectere-content-web` | [docs/guide](https://github.com/josepanz/konnectere-content-web/tree/develop/docs/guide): pantallas, componentes para el shell e implementación                                                   | develop, qa y master |
@@ -1566,4 +1654,8 @@ Los 11 repos tienen su guía técnica en `docs/guide/`, presente en las ramas de
 | **Toggle**               | Variable del repo (`SECURITY_*`) que activa un job de seguridad en repos privados.                                                                |
 | **Marca (brand)**        | Identidad visual (nombre, logo, favicon, fuente y tokens de color) de `@konnectere/ui`. Puede venir de la config del shell (`BRAND`/`BRAND_URL`). |
 | **Override (i18n)**      | Texto que el operador reemplaza sin recompilar, cargado desde `I18N_OVERRIDES_URL`: `{ idioma: { namespace: { clave: texto } } }`.                |
+| **Instancia**            | Copia renombrada del ecosistema para otra organización (`knx:new`), con sus elecciones en `platform.config.json`.                                 |
+| **BFF proxy**            | BFF sin base propia (`ProxyModule`) que reenvía a una API existente solo las rutas de `proxy-routes.yaml`.                                        |
+| **Aserción del actor**   | JWT corto firmado por el proxy (`X-Actor-Assertion`) que identifica al operador ante el core; lo verifica `@konnectere/bff-kit/m2m`.              |
+| **allinone**             | Modo de un solo proceso y puerto con varios BFF y el shell (`@konnectere/allinone`).                                                              |
 | **Namespace (i18n)**     | Agrupa los textos de un paquete (`ui`, `shell`, `auth`, `admin`, `crm`, `content`). El de un MFE es su `id`.                                      |
