@@ -50,7 +50,8 @@ routes:
 Campos: `method` (uno o lista), `path` (`:param`, `*` final), `upstreamPath`, `permission` (uno o lista, formato
 `<modulo>:<recurso>.<accion>`), `permissionMode` (`any`|`all`), `authenticatedOnly`, `params`, `bodyAllowlist`, `bodyMode`
 (`reject`|`strip`), `query`, `maxBodyBytes`, `scope`, `auditFields`, `timeoutMs`, `idempotent`. Se acepta JSON o un subconjunto de
-YAML (listas, mapas, `[a, b]`/`{k: v}` en línea, comentarios; sin anclas ni tabulaciones). Inventario de lo expuesto:
+YAML (listas, mapas, `[a, b]`/`{k: v}` en línea, comentarios; sin anclas ni tabulaciones). Se genera desde el OpenAPI con
+`pnpm knx:crud --proxy <repo>` ([crud.md](crud.md)). Inventario de lo expuesto:
 `GET <prefijo>/internal/routes` con `X-Api-Key` (hashes en `SERVICE_API_KEYS`).
 
 ## 3. Modos de autenticación hacia el core (`PROXY_AUTH_MODE`)

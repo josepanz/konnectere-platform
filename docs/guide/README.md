@@ -21,6 +21,7 @@ Los paquetes se publican como `@josepanz/konnectere-*` y se consumen con el alia
 | [troubleshooting-scripts.md](troubleshooting-scripts.md) | Errores reales de los scripts y su resolución.                                                                                                                |
 | [kit-sistemas.md](kit-sistemas.md)                       | Kit para sistemas nuevos: `knx:new` (wizard), `knx:config`, `platform.config.json`, `knx:brand`, PermissionMapper.                                            |
 | [bff-proxy.md](bff-proxy.md)                             | BFF proxy a una API existente: rutas, modos M2M, aserción firmada del actor, verificador para el core, checklist OWASP.                                       |
+| [crud.md](crud.md)                                       | Generador `knx:crud`: pantallas CRUD del MFE y rutas del BFF proxy desde un OpenAPI, overrides y `--check` para CI.                                           |
 
 ## Convenciones de la guía
 
