@@ -24,6 +24,7 @@ Los paquetes se publican como `@josepanz/konnectere-*` y se consumen con el alia
 | [crud.md](crud.md)                                       | Generador `knx:crud`: pantallas CRUD del MFE y rutas del BFF proxy desde un OpenAPI, overrides y `--check` para CI.                                           |
 | [allinone.md](allinone.md)                               | Todo en un proceso: `@konnectere/allinone` monta varios BFF y el shell en un puerto; imagen, compose y k8s de ejemplo.                                        |
 | [e2e-kit.md](e2e-kit.md)                                 | Kit de e2e con Playwright: config, fixtures de sesión sin IdP, page object del shell, mocks, a11y; cómo adoptarlo.                                            |
+| [sistema-nuevo-en-un-dia.md](sistema-nuevo-en-un-dia.md) | Recorrido por horas con `acme`: wizard, marca, login, BFF proxy, CRUD, verificador M2M, local, allinone, e2e, CI, `knx:config` y checklist OWASP.             |
 | [observabilidad.md](observabilidad.md)                   | OpenTelemetry opcional (`TelemetryModule` de bff-kit), perfil `observability` de compose, contrato `traceparent` del navegador.                               |
 
 ## Convenciones de la guía

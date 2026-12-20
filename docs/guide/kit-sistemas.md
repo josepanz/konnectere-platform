@@ -1,6 +1,7 @@
 # Kit para sistemas nuevos
 
-Cómo levantar un sistema propio (ej. `acme`) sobre el ecosistema sin tocar su código base.
+Cómo levantar un sistema propio (ej. `acme`) sobre el ecosistema sin tocar su código base. Recorrido completo de punta a punta,
+por horas: [Un sistema nuevo en un día](sistema-nuevo-en-un-dia.md).
 
 ## 1. Instanciar el template (`pnpm knx:new`)
 
