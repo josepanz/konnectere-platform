@@ -1,6 +1,6 @@
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { extname, resolve, sep } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import type { Env } from './config.js';
 
 /** Devuelve `true` si atendió el request. */
@@ -43,8 +43,7 @@ const TYPES: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
   '.wasm': 'application/wasm',
 };
-const NO_CACHE =
-  /(?:^\/index\.html$|^\/config\/|remoteEntry[^/]*\.js$|mf-manifest\.json$|\/sw\.js$)/;
+const NO_CACHE = /(?:^\/index\.html$|^\/config\/|\/mf-manifest\.json$|\/sw\.js$)/;
 const ORIGIN = /^https?:\/\/[A-Za-z0-9._:-]+$/;
 
 /** Orígenes para la CSP: los `url` de remotes.json + `CSP_EXTRA_ORIGINS` (igual que el contenedor nginx). */
@@ -106,6 +105,9 @@ export function createShellHandler(dir: string, env: Env = {}): ShellHandler {
   const hasShellEnv = SHELL_ENV_KEYS.some((k) => env[k] !== undefined);
   const envJs = hasShellEnv || !existsSync(envFile) ? renderEnvJs(env) : undefined;
   const headers = securityHeaders(cspOrigins(remotes, env.CSP_EXTRA_ORIGINS));
+  // El build es inmutable: se indexa al arrancar y solo se sirve lo indexado. Ningún path del request llega a fs.
+  const files = indexFiles(root);
+  const indexEntry = files.get('/index.html') as StaticFile;
 
   const generated: Record<string, { type: string; body: string }> = {
     '/config/remotes.json': { type: TYPES['.json'] as string, body: remotes },
@@ -130,21 +132,16 @@ export function createShellHandler(dir: string, env: Env = {}): ShellHandler {
       res.end(head ? undefined : fixed.body);
       return true;
     }
-    const target = fileFor(root, index, path);
+    const target = files.get(path) ?? (extname(path) === '' ? indexEntry : undefined);
     if (target === undefined) return false;
     res.writeHead(200, {
       ...headers,
-      'Content-Type': TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream',
-      'Content-Length': statSync(target).size,
-      'Cache-Control': cacheFor(
-        `/${target
-          .slice(root.length + 1)
-          .split(sep)
-          .join('/')}`,
-      ),
+      'Content-Type': target.type,
+      'Content-Length': target.size,
+      'Cache-Control': target.cache,
     });
     if (head) res.end();
-    else createReadStream(target).pipe(res);
+    else createReadStream(target.abs).pipe(res);
     return true;
   };
 }
@@ -162,19 +159,38 @@ function safePath(url: string | undefined): string | undefined {
   return path.includes('\0') || path.includes('\\') ? undefined : path;
 }
 
-/** Archivo a servir dentro de `root`: el pedido, `index.html` para rutas del SPA (sin extensión) o `undefined`. */
-function fileFor(root: string, index: string, path: string): string | undefined {
-  const file = resolve(root, `.${path}`);
-  if (file !== root && !file.startsWith(`${root}${sep}`)) return undefined;
-  try {
-    if (statSync(file).isFile()) return file;
-  } catch {
-    // no existe: puede ser una ruta del SPA
-  }
-  return extname(path) === '' ? index : undefined;
+interface StaticFile {
+  abs: string;
+  size: number;
+  type: string;
+  cache: string;
+}
+
+/** Recorre `root` (sin seguir symlinks) y arma el mapa `/ruta/relativa` → archivo, con tipo y cache precalculados. */
+function indexFiles(root: string): Map<string, StaticFile> {
+  const files = new Map<string, StaticFile>();
+  const walk = (dir: string, rel: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = join(dir, entry.name);
+      const url = `${rel}/${entry.name}`;
+      if (entry.isDirectory()) walk(abs, url);
+      else if (entry.isFile()) {
+        files.set(url, {
+          abs,
+          size: statSync(abs).size,
+          type: TYPES[extname(entry.name).toLowerCase()] ?? 'application/octet-stream',
+          cache: cacheFor(url),
+        });
+      }
+    }
+  };
+  walk(root, '');
+  return files;
 }
 
 function cacheFor(rel: string): string {
   if (rel.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
-  return NO_CACHE.test(rel) ? NO_STORE : 'public, max-age=3600';
+  const name = rel.slice(rel.lastIndexOf('/') + 1);
+  const remoteEntry = name.startsWith('remoteEntry') && name.endsWith('.js');
+  return remoteEntry || NO_CACHE.test(rel) ? NO_STORE : 'public, max-age=3600';
 }
