@@ -157,7 +157,7 @@ export function proxyRepoOutput(repo, ctx) {
   output.push(
     {
       rel: '.env.template',
-      data: Buffer.from(renderEnvTemplate('', proxyEnv(bff))),
+      data: Buffer.from(renderEnvTemplate('', proxyEnv(bff, ctx.choices, repo.module))),
       binary: false,
     },
     ...configAndDocs(output, repo, ctx),

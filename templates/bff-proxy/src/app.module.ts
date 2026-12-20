@@ -6,6 +6,7 @@ import {
   type ProxyModuleOptions,
   SessionModule,
   type SessionModuleOptions,
+  TelemetryModule,
   proxyOptionsFromEnv,
   sessionOptionsFromEnv,
 } from '@konnectere/bff-kit';
@@ -28,6 +29,8 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [
+        // OpenTelemetry: apagado salvo OTEL_ENABLED=true (ver docs/guide/observabilidad.md de platform).
+        TelemetryModule.forRoot({ serviceName: '{{REPO_NAME}}' }),
         SessionModule.forRoot(options.session ?? sessionOptionsFromEnv()),
         ProxyModule.forRoot({ mountPath: `/${options.prefix ?? GLOBAL_PREFIX}`, module: '{{MODULE}}', ...proxy }),
       ],

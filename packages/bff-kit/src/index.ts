@@ -18,3 +18,4 @@ export { SERVICE_AUTH_OPTIONS } from './constants.js';
 export * from './audit/index.js';
 export * from './permission-map.js';
 export * from './proxy/index.js';
+export * from './telemetry/index.js';

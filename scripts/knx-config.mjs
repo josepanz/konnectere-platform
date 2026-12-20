@@ -73,7 +73,7 @@ export function applyConfigChange(dir, key, value, { available, allowPending = f
   if (bff?.mode === 'proxy')
     files.push({
       rel: '.env.template',
-      content: renderEnvTemplate(read('.env.template'), proxyEnv(bff)),
+      content: renderEnvTemplate(read('.env.template'), proxyEnv(bff, choices, config.module)),
     });
   return { config: next, files, warnings: verdict.warnings };
 }

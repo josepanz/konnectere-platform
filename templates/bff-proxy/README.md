@@ -24,3 +24,10 @@ pnpm test               # e2e contra un upstream falso
 ```
 
 El archivo `.env.template` lo mantiene `pnpm knx:config`; los secretos no van al repo.
+
+## Observabilidad (opcional)
+
+OpenTelemetry está apagado por defecto. Para encenderlo: instalar los paquetes de OTel listados en
+`docs/guide/observabilidad.md` de la plataforma, definir `OTEL_ENABLED=true`,
+`OTEL_EXPORTER_OTLP_ENDPOINT` y (opcional) `OTEL_SERVICE_NAME`, y arrancar con
+`NODE_OPTIONS="--import @konnectere/bff-kit/telemetry/register"` para que también se instrumenten los módulos ESM.
