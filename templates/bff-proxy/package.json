@@ -1,0 +1,65 @@
+{
+  "name": "{{REPO_NAME}}",
+  "version": "0.0.0",
+  "private": true,
+  "description": "BFF proxy de {{MODULE}}: sesión, CSRF, permisos y reenvío seguro a una API existente (sin base de datos propia)",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./app": {
+      "types": "./dist/app.d.ts",
+      "default": "./dist/app.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "prettier": "@konnectere/prettier-config",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "start:prod": "node dist/main.js",
+    "dev": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env dist/main.js",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run --maxWorkers=2",
+    "verify:forbidden": "node scripts/check-forbidden.mjs",
+    "release:dry": "semantic-release --dry-run --no-ci"
+  },
+  "dependencies": {
+    "@konnectere/bff-kit": "npm:@josepanz/konnectere-bff-kit@{{BFF_KIT_VERSION}}",
+    "@konnectere/contracts": "npm:@josepanz/konnectere-contracts@{{BFF_KIT_VERSION}}",
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/platform-express": "12.6.3",
+    "helmet": "9.0.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@konnectere/commitlint-config": "npm:@josepanz/konnectere-commitlint-config@{{CONFIGS_VERSION}}",
+    "@konnectere/eslint-config": "npm:@josepanz/konnectere-eslint-config@{{CONFIGS_VERSION}}",
+    "@konnectere/prettier-config": "npm:@josepanz/konnectere-prettier-config@{{CONFIGS_VERSION}}",
+    "@konnectere/tsconfig": "npm:@josepanz/konnectere-tsconfig@{{CONFIGS_VERSION}}",
+    "@semantic-release/changelog": "^7.0.0",
+    "@semantic-release/git": "^11.0.1",
+    "@semantic-release/github": "^12.0.11",
+    "@swc/core": "1.16.30",
+    "@types/express": "^5.0.0",
+    "@types/node": "24.10.1",
+    "conventional-changelog-conventionalcommits": "^10.4.1",
+    "eslint": "10.17.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.0",
+    "prettier": "3.10.2",
+    "semantic-release": "26.0.2",
+    "typescript": "7.0.2",
+    "unplugin-swc": "^1.5.0",
+    "vitest": "5.1.2"
+  }
+}

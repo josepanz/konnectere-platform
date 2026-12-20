@@ -11,6 +11,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./m2m": {
+      "types": "./dist/m2m/index.d.ts",
+      "default": "./dist/m2m/index.js"
     }
   },
   "files": [

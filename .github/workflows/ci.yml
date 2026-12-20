@@ -67,6 +67,8 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+      - name: BFF proxy de ejemplo (generado desde la plantilla, contra un upstream falso)
+        run: node scripts/proxy-bff-e2e.mjs --skip-build
       - name: Términos prohibidos
         run: pnpm verify:forbidden
       - uses: actions/upload-artifact@v7
