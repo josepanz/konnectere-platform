@@ -36,6 +36,23 @@ export function defaultCredentials(
   return { user: env.E2E_USER ?? 'demo', password: env.E2E_PASSWORD ?? 'demo' };
 }
 
+/**
+ * Mezcla credenciales ignorando valores `undefined` (p. ej. `process.env.E2E_LOCAL_USER` sin definir): un campo ausente no
+ * pisa al anterior. Las fuentes se aplican en orden (la última gana).
+ */
+export function mergeCredentials(...sources: Array<Credentials | undefined>): Credentials {
+  const out: Credentials = {};
+  for (const source of sources) {
+    if (source?.user !== undefined) out.user = source.user;
+    if (source?.password !== undefined) out.password = source.password;
+  }
+  return out;
+}
+
+function resolveCredentials(credentials: Credentials): Required<Credentials> {
+  return mergeCredentials(defaultCredentials(), credentials) as Required<Credentials>;
+}
+
 /** Sesión de prueba con defaults razonables; `permissions` por test. */
 export function sessionFixture(overrides: Partial<SessionLike> = {}): SessionLike {
   return {
@@ -54,7 +71,7 @@ export function sessionFixture(overrides: Partial<SessionLike> = {}): SessionLik
 
 /** Inicia sesión con el formulario de credenciales de auth-web (la página debe estar en el login). */
 export async function loginWithForm(page: Page, credentials: Credentials = {}): Promise<void> {
-  const { user, password } = { ...defaultCredentials(), ...credentials };
+  const { user, password } = resolveCredentials(credentials);
   await page.getByLabel(LABELS.login.identifier).first().fill(user);
   await page.getByLabel(LABELS.login.password).first().fill(password);
   await page.getByRole('button', { name: LABELS.login.submit }).click();
@@ -74,7 +91,7 @@ export interface ApiLoginOptions extends Credentials {
  * de sesión quedan en el contexto del navegador. Sirve con auth-bff real (proveedor local) y con mocks que respondan igual.
  */
 export async function loginViaApi(page: Page, options: ApiLoginOptions = {}): Promise<unknown> {
-  const { user, password } = { ...defaultCredentials(), ...options };
+  const { user, password } = resolveCredentials(options);
   const base = options.baseURL ?? baseUrlOf(page);
   const csrf = randomBytes(16).toString('hex');
   await page

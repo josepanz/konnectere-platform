@@ -18,6 +18,9 @@ test.describe('e2e-kit contra la app de prueba', () => {
     await expect(page).toHaveURL(/\/auth\/login/);
     await login();
     await expect(page.getByRole('heading', { name: 'Hola, Usuario Demo' })).toBeVisible();
+    // revealNavItem despliega el grupo sin navegar; gotoModule después hace el click.
+    await expect(await shell.revealNavItem('Contactos', 'CRM')).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
     await shell.gotoModule('Contactos', /\/crm\/contacts$/, 'CRM');
     await expect(page.getByRole('heading', { name: 'Contactos' })).toBeVisible();
     await shell.runCommand('Inicio');

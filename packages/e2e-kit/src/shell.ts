@@ -26,14 +26,24 @@ export class ShellPage {
   }
 
   /**
-   * Abre un ítem de la sidebar; si está dentro de un grupo plegado (un MFE con submenú), abre el grupo primero. Devuelve
-   * el ítem ya clickeado.
+   * Muestra un ítem de la sidebar SIN navegar: si está dentro de un grupo plegado (un MFE con submenú) despliega el grupo y
+   * espera a que el ítem sea visible. Devuelve el locator del ítem (para verificar su texto, estado activo, etc.).
    */
-  async openNavItem(item: string | RegExp, group?: string | RegExp): Promise<Locator> {
+  async revealNavItem(item: string | RegExp, group?: string | RegExp): Promise<Locator> {
     const nav = this.nav();
     const target = nav.getByText(item, { exact: typeof item === 'string' }).first();
     if (group !== undefined && !(await target.isVisible()))
       await nav.getByRole('button', { name: group, exact: typeof group === 'string' }).click();
+    await target.waitFor({ state: 'visible' });
+    return target;
+  }
+
+  /**
+   * Navega con un ítem de la sidebar: lo muestra (`revealNavItem`, despliega el grupo si hace falta) y le hace click.
+   * Devuelve el ítem ya clickeado. Para solo desplegar sin navegar, `revealNavItem`.
+   */
+  async openNavItem(item: string | RegExp, group?: string | RegExp): Promise<Locator> {
+    const target = await this.revealNavItem(item, group);
     await target.click();
     return target;
   }
