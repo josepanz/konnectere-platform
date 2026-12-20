@@ -1,3 +1,10 @@
+## [1.14.0-beta.2](https://github.com/josepanz/konnectere-platform/compare/v1.14.0-beta.1...v1.14.0-beta.2) (2026-12-20)
+
+### Features
+
+* **scripts:** knx:crud genera pantallas CRUD y rutas del BFF proxy desde un OpenAPI ([4dc22d2](https://github.com/josepanz/konnectere-platform/commit/4dc22d215695d4469a5b06da6559ede5b4343639))
+* **scripts:** knx:new indica el comando knx:crud de cada BFF proxy con OpenAPI ([5b0f4a1](https://github.com/josepanz/konnectere-platform/commit/5b0f4a166d3884b7eeacbdd8fb8ce89ba5395891))
+
 ## [1.14.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.13.0...v1.14.0-beta.1) (2026-12-20)
 
 ### Features
