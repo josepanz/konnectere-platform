@@ -21,7 +21,8 @@
     "prepare": "husky",
     "test:scripts": "vitest run --config vitest.config.mjs",
     "lint:scripts": "eslint scripts",
-    "docs:pdf": "node scripts/docs/build-pdf.mjs"
+    "docs:pdf": "node scripts/docs/build-pdf.mjs",
+    "knx:new": "node scripts/instantiate.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",

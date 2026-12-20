@@ -7,13 +7,17 @@
 // --migrate (o detección automática) activa los bloques `# konnectere:if migrate` de las plantillas y el componente k8s
 // `migrate` (Job de migraciones de Prisma, ADR 0013). Se detecta si el Dockerfile destino tiene el target `migrate`
 // o si existe un `job-migrate.yaml` bajo k8s/.
-// Los archivos de destino que contengan el marcador `konnectere:keep` NO se sobrescriben.
+// Los archivos de destino que contengan el marcador `konnectere:keep` (o `<name>:keep`) NO se sobrescriben.
+// Identidad: si el destino tiene `konnectere.config.json` / `platform.config.json` (scope, owner, registry, nombre) las
+// plantillas se escriben ya renombradas; sin archivo, el resultado es el del ecosistema original.
 // `.agents/rules/architecture.md` es de dominio: sólo se crea si no existe (CREATE_ONLY_FILES).
 // Las entradas con tercer elemento `'create-only'` sólo se crean si no existen (ej. .npmrc, pnpm-workspace.yaml).
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadConfig } from './mfe/config.mjs';
+import { isOriginalIdentity, renameText, withUpstreamScope } from './lib/identity.mjs';
 
 const KEEP_MARKER = 'konnectere:keep';
 // Archivos con reglas de dominio propias de cada repo: se crean si faltan, nunca se sobrescriben.
@@ -76,11 +80,14 @@ const BUNDLE = [
   ['../scripts/check-bundle-size.mjs', 'scripts/check-bundle-size.mjs'],
   ['repo/bundle-budget.json', 'bundle-budget.json', CREATE_ONLY],
 ];
+// `lib.mjs` y el resto del mecanismo MFE leen la identidad de `config.mjs` (y de la raíz del repo).
+const MFE_CONFIG = [['../scripts/mfe/config.mjs', 'scripts/mfe/config.mjs']];
 const MFE_FILES = [
   [`${WF}/mfe-notify.yml`, `${GH_WF}/mfe-notify.yml`],
   ['gitlab/mfe-notify.yml', '.gitlab/ci/mfe-notify.yml'],
   ['../scripts/mfe/notify.mjs', 'scripts/mfe/notify.mjs'],
   [MFE_LIB, MFE_LIB_DEST],
+  ...MFE_CONFIG,
 ];
 const SHELL_FILES = [
   [`${WF}/mfe-bump.yml`, `${GH_WF}/mfe-bump.yml`],
@@ -94,7 +101,9 @@ const SHELL_FILES = [
   ['../scripts/mfe/drift.mjs', 'scripts/mfe/drift.mjs'],
   ['../scripts/mfe/promote.mjs', 'scripts/mfe/promote.mjs'],
   ['../scripts/mfe/channel-guard.mjs', 'scripts/mfe/channel-guard.mjs'],
+  ['../scripts/mfe/cli.mjs', 'scripts/mfe/cli.mjs'],
   [MFE_LIB, MFE_LIB_DEST],
+  ...MFE_CONFIG,
 ];
 
 /** Archivos de las apps desplegables (web y bff): imagen, k8s y release. */
@@ -253,14 +262,14 @@ export function inferRepoName(target) {
  * ya existente en el destino (si no es el valor de la plantilla), y por último el nombre del repo
  * (`konnectere-<modulo>`, con sufijo `-bff`/`-web` opcional, ej. `konnectere-content`).
  */
-export function resolveModule(target, repoName, explicit) {
+export function resolveModule(target, repoName, explicit, prefix = 'konnectere') {
   if (explicit) return explicit;
   const dockerfile = join(target, 'Dockerfile');
   if (existsSync(dockerfile)) {
     const declared = /^ARG MODULE_ID=([a-z0-9]+)\s*$/m.exec(readFileSync(dockerfile, 'utf8'))?.[1];
     if (declared && declared !== 'mod') return declared;
   }
-  return /^konnectere-([a-z0-9]+)(?:-(?:bff|web))?$/.exec(repoName)?.[1];
+  return new RegExp(`^${prefix}-([a-z0-9]+)(?:-(?:bff|web))?$`).exec(repoName)?.[1];
 }
 
 /** El destino adopta las migraciones como Job si su Dockerfile tiene el target `migrate` o existe un job-migrate.yaml. */
@@ -278,7 +287,7 @@ export function detectMigrate(target) {
 function personalize(
   content,
   relPath,
-  { name, module, mfe = false, shell = false, migrate = false },
+  { name, module, mfe = false, shell = false, migrate = false, config },
 ) {
   let out = applyConditionals(content, { mfe, shell, migrate });
   if (name) out = out.replaceAll('{{REPO_NAME}}', name);
@@ -287,7 +296,7 @@ function personalize(
       out = out
         .replace(/(?<=[nN]ame: )app(?=[-\s},]|$)/gm, name)
         .replace(/(?<=image: )app(-migrate)?$/gm, (_m, suffix) => `${name}${suffix ?? ''}`)
-        .replace(/ghcr\.io\/josepanz\/app\b/g, `ghcr.io/josepanz/${name}`);
+        .replace(/ghcr\.io\/josepanz\/app\b/g, `${config.imageRegistry}/${name}`);
     }
     if (module) out = out.replaceAll('/api/mod/', `/api/${module}/`);
   }
@@ -295,16 +304,17 @@ function personalize(
     out = out.replaceAll('/api/mod/', `/api/${module}/`);
   if (module && relPath === 'Dockerfile')
     out = out.replace('ARG MODULE_ID=mod', `ARG MODULE_ID=${module}`);
-  return out;
+  return withUpstreamScope(renameText(out, config, { relPath }), relPath, config);
 }
 
 /** ¿La plantilla no debe pisar el archivo destino? (create-only, k8s del shell, marcador keep). */
-function isKept({ mode, relPosix, dest, shell }) {
+function isKept({ mode, relPosix, dest, shell, config }) {
   if (!existsSync(dest)) return false;
   // En el shell, k8s/ lleva overlays, components e ingress propios: sólo se crea si falta.
   const shellK8s = shell && relPosix.startsWith('k8s/');
   if (mode === CREATE_ONLY || shellK8s || CREATE_ONLY_FILES.includes(relPosix)) return true;
-  return readFileSync(dest, 'utf8').includes(KEEP_MARKER);
+  const current = readFileSync(dest, 'utf8');
+  return current.includes(KEEP_MARKER) || current.includes(`${config.name}:keep`);
 }
 
 /** Archivos [origen, rutaRelativaDestino] de una entrada del plan (un archivo o un directorio). */
@@ -315,6 +325,7 @@ function expandEntry(from, to) {
 }
 
 const INTEGRATION_WF = `${GH_WF}/integration.yml`;
+const PLATFORM_VERIFY = `${GH_WF}/platform-verify.yml`;
 
 /** ¿El package.json del destino define el script `test:integration`? */
 function hasIntegrationScript(target) {
@@ -331,11 +342,20 @@ function omitIntegration({ kind, relPosix, target }) {
   return kind === 'bff' && relPosix === INTEGRATION_WF && !hasIntegrationScript(target);
 }
 
+/** Motivo por el que una plantilla no se copia al destino (o `undefined` si se copia). */
+function omissionReason({ kind, relPosix, target, config }) {
+  if (omitIntegration({ kind, relPosix, target }))
+    return 'integration.yml omitido: falta el script test:integration';
+  if (!isOriginalIdentity(config) && relPosix === PLATFORM_VERIFY)
+    return 'platform-verify.yml omitido: solo aplica al ecosistema original';
+  return undefined;
+}
+
 /** Valida el destino y resuelve el nombre del repo y el módulo (obligatorio en bff). */
-function resolveIdentity({ target, kind, name, module }) {
+function resolveIdentity({ target, kind, name, module, config }) {
   if (!existsSync(target)) throw new Error(`No existe el destino: ${target}`);
   const repoName = name ?? inferRepoName(target);
-  const moduleId = resolveModule(target, repoName, module);
+  const moduleId = resolveModule(target, repoName, module, config.name);
   if (kind === 'bff' && !moduleId)
     throw new Error(
       `No se pudo inferir el módulo de "${repoName}": pasar --module <id> (la plantilla usa /api/mod/ como marcador)`,
@@ -354,25 +374,24 @@ export function sync({
   shell = false,
   migrate,
 }) {
-  const { repoName, moduleId } = resolveIdentity({ target, kind, name, module });
+  const config = loadConfig(target);
+  const { repoName, moduleId } = resolveIdentity({ target, kind, name, module, config });
   const written = [];
   const kept = [];
   const skipped = [];
   const withMigrate = kind === 'bff' && (migrate ?? detectMigrate(target));
-  const ctx = { name: repoName, module: moduleId, mfe, shell, migrate: withMigrate };
+  const ctx = { name: repoName, module: moduleId, mfe, shell, migrate: withMigrate, config };
 
   for (const [from, to, mode] of planFor(kind, { mfe, shell, migrate: withMigrate })) {
     for (const [file, rel] of expandEntry(from, to)) {
       const dest = join(target, rel);
       const relPosix = rel.split('\\').join('/');
-      if (omitIntegration({ kind, relPosix, target })) {
-        skipped.push({
-          file: relPosix,
-          reason: 'integration.yml omitido: falta el script test:integration',
-        });
+      const omitted = omissionReason({ kind, relPosix, target, config });
+      if (omitted) {
+        skipped.push({ file: relPosix, reason: omitted });
         continue;
       }
-      if (isKept({ mode, relPosix, dest, shell })) {
+      if (isKept({ mode, relPosix, dest, shell, config })) {
         kept.push(relPosix);
         continue;
       }
