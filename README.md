@@ -46,6 +46,7 @@ Arquitectura completa: [ARCHITECTURE.md](./ARCHITECTURE.md) · decisiones: [docs
 | `packages/contracts`                                     | `@josepanz/konnectere-contracts`: `KonnectereModule`, `defineModule`, permisos, `HttpClient`, `EventBus`, registro de remotes, problem+json |
 | `packages/bff-kit`                                       | `@josepanz/konnectere-bff-kit`: `SessionModule`, `SessionGuard`, `@RequirePermissions`, `CsrfGuard`, `X-Request-Id`, `ProblemDetailsFilter` |
 | `packages/allinone`                                      | `@josepanz/konnectere-allinone`: host que monta varios BFF (`createApp`) y el shell en un solo proceso (free tier)                          |
+| `packages/e2e-kit`                                       | `@josepanz/konnectere-e2e-kit`: fixtures y helpers de Playwright (sesión sin IdP, page object del shell, mocks, a11y)                       |
 | `packages/eslint-config`                                 | Presets flat `base`, `react`, `nest` (con SonarJS y límites de complejidad)                                                                 |
 | `packages/tsconfig`                                      | `base.json`, `react-lib.json`, `react-app.json`, `nest.json`                                                                                |
 | `packages/prettier-config`, `packages/commitlint-config` | Formato y conventional commits                                                                                                              |

@@ -22,6 +22,7 @@ Los paquetes se publican como `@josepanz/konnectere-*` y se consumen con el alia
 | [kit-sistemas.md](kit-sistemas.md)                       | Kit para sistemas nuevos: `knx:new` (wizard), `knx:config`, `platform.config.json`, `knx:brand`, PermissionMapper.                                            |
 | [bff-proxy.md](bff-proxy.md)                             | BFF proxy a una API existente: rutas, modos M2M, aserción firmada del actor, verificador para el core, checklist OWASP.                                       |
 | [allinone.md](allinone.md)                               | Todo en un proceso: `@konnectere/allinone` monta varios BFF y el shell en un puerto; imagen, compose y k8s de ejemplo.                                        |
+| [e2e-kit.md](e2e-kit.md)                                 | Kit de e2e con Playwright: config, fixtures de sesión sin IdP, page object del shell, mocks, a11y; cómo adoptarlo.                                            |
 | [observabilidad.md](observabilidad.md)                   | OpenTelemetry opcional (`TelemetryModule` de bff-kit), perfil `observability` de compose, contrato `traceparent` del navegador.                               |
 
 ## Convenciones de la guía
