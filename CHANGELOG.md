@@ -1,3 +1,20 @@
+## [1.14.0-beta.2](https://github.com/josepanz/konnectere-platform/compare/v1.14.0-beta.1...v1.14.0-beta.2) (2026-12-20)
+
+### Features
+
+* **scripts:** knx:crud genera pantallas CRUD y rutas del BFF proxy desde un OpenAPI ([4dc22d2](https://github.com/josepanz/konnectere-platform/commit/4dc22d215695d4469a5b06da6559ede5b4343639))
+* **scripts:** knx:new indica el comando knx:crud de cada BFF proxy con OpenAPI ([5b0f4a1](https://github.com/josepanz/konnectere-platform/commit/5b0f4a166d3884b7eeacbdd8fb8ce89ba5395891))
+
+## [1.14.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.13.0...v1.14.0-beta.1) (2026-12-20)
+
+### Features
+
+* **bff-kit:** ProxyModule, verificador M2M del core y plantilla bff-proxy ([2cc45bb](https://github.com/josepanz/konnectere-platform/commit/2cc45bb7d33cc6319c78145508921bf0382ff9d6))
+* **contracts:** PermissionMapper para formatos de permisos de otros sistemas ([7ce88a0](https://github.com/josepanz/konnectere-platform/commit/7ce88a027dd39c9108c60a295879291b11d7b964))
+* **scripts:** knx:brand importa tokens de marca W3C, Style Dictionary y Tokens Studio ([d7478ff](https://github.com/josepanz/konnectere-platform/commit/d7478ff6f8af98a68f6a457a1c796cb243b705c4))
+* **scripts:** konnectere.config.json e instanciado de sistemas nuevos (knx:new) ([51c4266](https://github.com/josepanz/konnectere-platform/commit/51c42664ff47617ea3d46f01286945f6a385b573))
+* **scripts:** wizard de elecciones al instanciar y knx:config ([8e4a07e](https://github.com/josepanz/konnectere-platform/commit/8e4a07e67f72018521bf8505df62f44183b07ca8))
+
 ## [1.13.0](https://github.com/josepanz/konnectere-platform/compare/v1.12.0...v1.13.0) (2026-12-18)
 
 ### Features
