@@ -1,3 +1,15 @@
+## [1.14.0-beta.3](https://github.com/josepanz/konnectere-platform/compare/v1.14.0-beta.2...v1.14.0-beta.3) (2026-12-20)
+
+### Features
+
+* **allinone:** host que monta varios BFF y el shell en un solo proceso ([6f059a5](https://github.com/josepanz/konnectere-platform/commit/6f059a5167674845ca629384de2990146a3cf758))
+* **bff-kit:** TelemetryModule opcional de OpenTelemetry y perfil observability de compose ([fa3bd72](https://github.com/josepanz/konnectere-platform/commit/fa3bd72bd270502b26788f244a5dc9aac8f2e40c))
+* **e2e-kit:** kit de Playwright con sesión sin IdP, page object del shell, mocks y a11y ([6505a4c](https://github.com/josepanz/konnectere-platform/commit/6505a4c66d9ed6c56a05cfd53db2f0375e3170e2))
+
+### Bug Fixes
+
+* **allinone:** servir el shell desde un índice armado al arrancar, sin rutas del request en fs ([717c754](https://github.com/josepanz/konnectere-platform/commit/717c754a40924365a07e286fddce2d1509e887fd))
+
 ## [1.14.0-beta.2](https://github.com/josepanz/konnectere-platform/compare/v1.14.0-beta.1...v1.14.0-beta.2) (2026-12-20)
 
 ### Features
