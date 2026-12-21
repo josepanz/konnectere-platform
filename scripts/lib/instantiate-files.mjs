@@ -1,6 +1,6 @@
 // Lectura del origen, transformación (renombrado) y verificación de restos de los repos instanciados.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, join, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { importBrand } from '../knx-brand.mjs';
 import { names, registeredAliases, removeFromRegistry, removeSource } from '../mfe/cli.mjs';
 import { ORIGINAL_BRAND as BRAND, ORIGINAL_OWNER as OWNER } from '../mfe/config.mjs';
@@ -18,6 +18,7 @@ import {
   PLATFORM_EXCLUDED,
 } from './instantiate-constants.mjs';
 import { renamePath, renameText, withUpstreamScope } from './identity.mjs';
+import { wireShell } from './shell-wiring.mjs';
 
 // ---------------------------------------------------------------- lectura del origen
 
@@ -147,6 +148,7 @@ export function transformRepo({ repo, files, ctx }) {
     if (repo.kind === 'shell') text = transformShellFile(rel, text, repoCtx);
     return { rel: target, data: Buffer.from(text, 'utf8'), binary: false, mode };
   });
+  if (repo.kind === 'shell') wireNewModules(out, ctx);
   out.push({
     rel: CONFIG_OUT,
     data: Buffer.from(`${JSON.stringify(configFile(ctx, repo.module), null, 2)}\n`),
@@ -161,18 +163,51 @@ export function transformRepo({ repo, files, ctx }) {
   return out;
 }
 
+/** Módulos nuevos (sin repo de origen) que el shell tiene que conocer: BFF proxy `<id>-bff` y MFE `<id>-web`. */
+export function newModules(ctx) {
+  const selected = ctx.selected ?? ctx.modules ?? [];
+  const bffs = Object.entries(ctx.choices?.bffs ?? {})
+    .filter(([m, b]) => b.mode === 'proxy' && selected.includes(m))
+    .map(([m]) => ({ id: m.replace(/-bff$/, ''), port: ctx.devPorts?.[m] }));
+  const webs = selected.filter((m) => ctx.newWebs?.includes(m)).map((m) => m.replace(/-web$/, ''));
+  return { bffs, webs };
+}
+
+/** Cablea en el shell (en memoria) los BFF proxy y MFE nuevos: proxy de Vite, Ingress y registro del MFE. */
+function wireNewModules(out, ctx) {
+  const texts = Object.fromEntries(
+    out.filter((f) => !f.binary).map((f) => [f.rel, f.data.toString('utf8')]),
+  );
+  const { files } = wireShell(texts, { ...newModules(ctx), config: ctx.config });
+  for (const f of out) if (files[f.rel] !== undefined) f.data = Buffer.from(files[f.rel], 'utf8');
+}
+
+const isUrl = (text) => /^https?:\/\//i.test(String(text));
+
+/** Rutas absolutas de insumos (`brand.tokens`, `bffs.<id>.openapi`) → relativas a `dir` (con `/`); URLs sin cambios. */
+export function portableChoices(choices, dir) {
+  if (!choices || !dir) return choices;
+  const rel = (p) =>
+    p && !isUrl(p) && isAbsolute(p) ? relative(dir, p).split(sep).join('/') || '.' : p;
+  const next = structuredClone(choices);
+  if (next.brand?.tokens) next.brand.tokens = rel(next.brand.tokens);
+  for (const bff of Object.values(next.bffs ?? {})) if (bff.openapi) bff.openapi = rel(bff.openapi);
+  return next;
+}
+
 export function configFile(
-  { config, mode, upstreamVersion: version, choices, pending, selected },
+  { config, mode, upstreamVersion: version, choices, pending, selected, dest },
   module,
 ) {
   const { upstream, ...own } = config;
   const base = mode === 'fork' ? own : { ...own, upstream: { ...upstream, version } };
+  const dir = dest ? join(dest, `${config.name}-${module}`) : undefined;
   return {
     ...base,
     module,
     mode,
     modules: selected,
-    choices,
+    choices: portableChoices(choices, dir),
     ...(pending?.length ? { pending } : {}),
   };
 }
@@ -203,11 +238,14 @@ function choiceArtifacts(output, repo, ctx) {
   }
   if (repo.module === 'auth-bff') {
     const env = authEnv(ctx.choices);
-    extra.push({
-      rel: '.env.template',
-      data: Buffer.from(renderEnvTemplate('', env)),
-      binary: false,
-    });
+    // El .env.template del repo copiado conserva sus variables base (DATABASE_URL, REDIS_URL, SESSION_*...): solo se
+    // inserta/actualiza el bloque administrado, igual que knx:config.
+    const current = output.find((f) => f.rel === '.env.template');
+    const rendered = Buffer.from(
+      renderEnvTemplate(current ? current.data.toString('utf8') : '', env),
+    );
+    if (current) current.data = rendered;
+    else extra.push({ rel: '.env.template', data: rendered, binary: false });
     const map = output.find((f) => f.rel === 'k8s/base/configmap.yaml');
     if (map)
       map.data = Buffer.from(
@@ -247,7 +285,8 @@ export function findLeftovers(files, { strict = false, consume = false } = {}) {
   for (const { rel, data, binary } of files) {
     if (FIND.test(rel)) found.push(`${rel} (nombre de archivo)`);
     if (binary || (!strict && consume && rel === CONFIG_OUT)) continue;
-    const lines = data.toString('utf8').split('\n');
+    const text = data.toString('utf8');
+    const lines = (rel === CONFIG_OUT ? withoutInputs(text) : text).split('\n');
     lines.forEach((line, index) => {
       if (FIND.test(allowedTokens(line, rel, { strict, consume }))) {
         found.push(`${rel}:${index + 1}: ${line.trim().slice(0, 120)}`);
@@ -255,6 +294,23 @@ export function findLeftovers(files, { strict = false, consume = false } = {}) {
     });
   }
   return found;
+}
+
+/**
+ * `platform.config.json` sin las rutas de insumos (`brand.tokens`, `bffs.<id>.openapi`): son datos del usuario (dónde
+ * tiene sus archivos), no restos del ecosistema. Se reemplazan por un marcador conservando las líneas.
+ */
+function withoutInputs(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  const choices = parsed.choices;
+  if (choices?.brand?.tokens) choices.brand.tokens = '<insumo>';
+  for (const bff of Object.values(choices?.bffs ?? {})) if (bff.openapi) bff.openapi = '<insumo>';
+  return JSON.stringify(parsed, null, 2);
 }
 
 /** Lee un árbol ya escrito (para la verificación final en disco). */
