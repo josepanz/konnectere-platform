@@ -1,4 +1,6 @@
+/** Nombre por defecto de la cookie de sesión (`COOKIE_PREFIX=knx`); el real sale de `cookieNames`/`sessionCookieName`. */
 export const SESSION_COOKIE = 'knx_sid';
+/** Nombre por defecto de la cookie CSRF (`COOKIE_PREFIX=knx`); el real sale de `cookieNames`/`csrfCookieName`. */
 export const CSRF_COOKIE = 'knx_csrf';
 export const CSRF_HEADER = 'x-csrf-token';
 export const REQUEST_ID_HEADER = 'x-request-id';

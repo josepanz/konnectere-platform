@@ -116,21 +116,21 @@ flowchart TB
 
 ### Contratos transversales
 
-| Aspecto        | Contrato                                                                                     |
-| -------------- | -------------------------------------------------------------------------------------------- |
-| Rutas de API   | `/api/<modulo>/v1/...`                                                                       |
-| Errores        | `application/problem+json` (RFC 9457), filtro `ProblemDetailsFilter`                         |
-| Correlación    | header `X-Request-Id` (`RequestIdMiddleware`)                                                |
-| Permisos       | `<modulo>:<recurso>.<accion>`; el superpermiso `platform:admin` concede todo                 |
-| Sesión         | cookie `knx_sid` (httpOnly, Secure, SameSite=Lax) con Redis (`knx:sess:<sid>`) o JWE (`jwt`) |
-| CSRF           | cookie `knx_csrf` legible y header `X-CSRF-Token` (double submit)                            |
-| M2M            | header `X-Api-Key`; hash SHA-256 en `SERVICE_API_KEYS`; `ServiceAuthGuard`                   |
-| Notificaciones | tipo `Notification`, `NOTIFICATION_ROUTES` y eventos `notifications:*` en `contracts`        |
+| Aspecto        | Contrato                                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Rutas de API   | `/api/<modulo>/v1/...`                                                                                                          |
+| Errores        | `application/problem+json` (RFC 9457), filtro `ProblemDetailsFilter`                                                            |
+| Correlación    | header `X-Request-Id` (`RequestIdMiddleware`)                                                                                   |
+| Permisos       | `<modulo>:<recurso>.<accion>`; el superpermiso `platform:admin` concede todo                                                    |
+| Sesión         | cookie `<COOKIE_PREFIX>_sid` (por defecto `knx_sid`; httpOnly, Secure, SameSite=Lax) con Redis (`knx:sess:<sid>`) o JWE (`jwt`) |
+| CSRF           | cookie `<COOKIE_PREFIX>_csrf` legible (por defecto `knx_csrf`) y header `X-CSRF-Token` (double submit)                          |
+| M2M            | header `X-Api-Key`; hash SHA-256 en `SERVICE_API_KEYS`; `ServiceAuthGuard`                                                      |
+| Notificaciones | tipo `Notification`, `NOTIFICATION_ROUTES` y eventos `notifications:*` en `contracts`                                           |
 
 ### Flujo de autenticación
 
 1. El navegador consulta `/api/auth/v1/providers` y elige un proveedor: OIDC genérico (`/login/:providerId`, cualquier issuer con discovery) o local (`POST /login/local`). Ver [ADR 0009](../adr/0009-auth-agnostico-de-proveedor.md).
-2. `auth-bff` resuelve usuario y permisos, escribe la sesión con la estrategia `SESSION_STRATEGY` (`redis` o `jwt`, [ADR 0004](../adr/0004-sesion-redis-cookie-csrf.md)) y emite `knx_sid` y `knx_csrf`.
+2. `auth-bff` resuelve usuario y permisos, escribe la sesión con la estrategia `SESSION_STRATEGY` (`redis` o `jwt`, [ADR 0004](../adr/0004-sesion-redis-cookie-csrf.md)) y emite `knx_sid` y `knx_csrf` (o `<COOKIE_PREFIX>_sid`/`_csrf` si la instancia define `COOKIE_PREFIX`).
 3. Cada request a un BFF lleva la cookie. `SessionGuard` (de `bff-kit`) carga la sesión. El token del IdP nunca llega al navegador.
 4. En métodos no seguros el front envía `X-CSRF-Token`; `CsrfGuard` lo compara con la cookie.
 5. `@RequirePermissions('crm:contacts.read')` autoriza; `platform:admin` concede todo ([ADR 0005](../adr/0005-permisos.md)).
@@ -966,6 +966,11 @@ kubectl kustomize k8s/overlays/develop > /dev/null
 ### Sesión
 
 - Cookie `knx_sid`: httpOnly, Secure, SameSite=Lax.
+- Nombres configurables con `COOKIE_PREFIX` (por defecto `knx`; `^[a-z][a-z0-9]{1,15}$`): `<prefijo>_sid` y `<prefijo>_csrf`.
+  Una instancia en modo consume usa p. ej. `acme_sid` sin publicar paquetes propios. Lo leen auth-bff (que emite las cookies) y
+  bff-kit (`sessionOptionsFromEnv(env)` → `SessionGuard`, `CsrfGuard`, `ProxyModule`), y el shell lo publica en
+  `config/env.js` para el cliente HTTP de los MFE (`readCsrfToken()` de contracts). Detalle y contrato entre repos en
+  [cookies-y-csrf.md](../guide/cookies-y-csrf.md).
 - `SESSION_STRATEGY=redis`: cookie opaca y clave `knx:sess:<sid>` en Redis. La escribe `auth-bff` y la leen los BFF.
 - `SESSION_STRATEGY=jwt`: cookie JWE stateless (`SESSION_JWT_KEYS`, `SESSION_JWT_ACTIVE_KID`). Los BFF la descifran con la misma clave. El store de `bff-kit` avisa si la sesión excede `SESSION_JWT_MAX_BYTES` y sugiere `redis`.
 - El token del IdP nunca llega al navegador.
@@ -1556,6 +1561,7 @@ flowchart LR
 | Despliegue         | `--deploy k8s,allinone`                                                                                                        | `allinone` para free tier, `k8s` para producción              |
 | Observabilidad     | `--otel on\|off`                                                                                                               | on donde haya collector                                       |
 | Marca e idiomas    | `--brand-tokens`, `--languages`, `--default-language`                                                                          | tokens del equipo de diseño; `es,en`                          |
+| Cookies            | `--cookie-prefix acme` (`knx:config cookie.prefix <v>`)                                                                        | el nombre de la instancia (default); sin fork                 |
 
 ### Seguridad del canal proxy → core
 
@@ -1644,8 +1650,9 @@ Los 11 repos tienen su guía técnica en `docs/guide/`, presente en las ramas de
 | **M2M**                  | Comunicación servicio a servicio con `X-Api-Key`.                                                                                                 |
 | **Broadcast**            | Notificación administrable a un destino (todos, tenant, grupo, unidad, usuarios o permiso).                                                       |
 | **RecipientResolver**    | Puerto de content que resuelve los usuarios de un destino jerárquico (`claims` o `http`).                                                         |
-| **knx_sid**              | Cookie de sesión (httpOnly, Secure, SameSite=Lax).                                                                                                |
-| **knx_csrf**             | Cookie CSRF legible por el front (double submit con `X-CSRF-Token`).                                                                              |
+| **knx_sid**              | Cookie de sesión (httpOnly, Secure, SameSite=Lax). Con `COOKIE_PREFIX`, `<prefijo>_sid`.                                                          |
+| **knx_csrf**             | Cookie CSRF legible por el front (double submit con `X-CSRF-Token`). Con `COOKIE_PREFIX`, `<prefijo>_csrf`.                                       |
+| **COOKIE_PREFIX**        | Prefijo de los nombres de cookie de una instancia (`acme` → `acme_sid`, `acme_csrf`); por defecto `knx`.                                          |
 | **OIDC**                 | OpenID Connect. Flujo Authorization Code con PKCE.                                                                                                |
 | **IdP**                  | Proveedor de identidad: Keycloak, Auth0, Google, Microsoft Entra ID, u otro con discovery OIDC.                                                   |
 | **ADR**                  | Architecture Decision Record. Decisiones en `docs/adr/`.                                                                                          |

@@ -24,6 +24,16 @@ export const DB_ONLY = new Set(['admin-bff']);
 export const PROXY_MODULE = /^(?!auth-bff$)[a-z][a-z0-9]*-bff$/;
 export const NO_ACTOR_ASSERTION = new Set(['session-token', 'token-exchange']);
 export const OIDC_PROVIDERS = PROVIDERS.filter((p) => p !== 'local');
+/** `COOKIE_PREFIX` de bff-kit: nombres `<prefix>_sid` / `<prefix>_csrf` (mismo patrón que valida bff-kit). */
+export const COOKIE_PREFIX = /^[a-z][a-z0-9]{1,15}$/;
+export const DEFAULT_COOKIE_PREFIX = 'knx';
+/** Módulos que leen o emiten las cookies de sesión (llevan `COOKIE_PREFIX` en su `.env.template`/ConfigMap). */
+export const COOKIE_MODULES = ['auth-bff', 'admin-bff', 'crm-bff', 'content'];
+
+/** Prefijo de cookies por defecto de una instancia: su nombre si es válido (`acme`), si no `knx`. */
+export function defaultCookiePrefix(name) {
+  return COOKIE_PREFIX.test(String(name ?? '')) ? name : DEFAULT_COOKIE_PREFIX;
+}
 
 /** Piezas que pueden no existir todavía en el upstream: la elección se valida contra su existencia. */
 export const PENDING_PIECES = {

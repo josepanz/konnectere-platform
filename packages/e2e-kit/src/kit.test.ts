@@ -8,6 +8,7 @@ import { denyUnmockedApi, mockJson, mockSession, problem, setRuntimeEnv } from '
 import { ShellPage } from './shell.js';
 import {
   defaultCredentials,
+  e2eCookieNames,
   loginViaApi,
   loginWithForm,
   mergeCredentials,
@@ -162,6 +163,19 @@ describe('session', () => {
       ['knx_sid', true],
       ['knx_csrf', false],
     ]);
+  });
+  it('cookies con COOKIE_PREFIX propio (argumento o E2E_COOKIE_PREFIX)', async () => {
+    expect(e2eCookieNames(undefined, {})).toEqual({ session: 'knx_sid', csrf: 'knx_csrf' });
+    expect(e2eCookieNames(undefined, { E2E_COOKIE_PREFIX: 'acme' }).csrf).toBe('acme_csrf');
+    expect(() => e2eCookieNames('Mal')).toThrow(/inválido/);
+    const addCookies = vi.fn(async () => undefined);
+    await seedSessionCookies({ addCookies } as unknown as BrowserContext, {
+      baseURL: 'http://localhost:4173',
+      sid: 'sid-1',
+      cookiePrefix: 'acme',
+    });
+    const [cookies] = addCookies.mock.calls[0] as unknown as [Array<Record<string, unknown>>];
+    expect(cookies.map((c) => c.name)).toEqual(['acme_sid', 'acme_csrf']);
   });
   it('seedMockSession siembra o limpia sessionStorage', async () => {
     const addInitScript = vi.fn(async () => undefined);

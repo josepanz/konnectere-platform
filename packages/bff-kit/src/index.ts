@@ -1,6 +1,7 @@
 export * from './constants.js';
 export * from './types.js';
 export * from './cookies.js';
+export * from './cookie-config.js';
 export * from './session.store.js';
 export * from './jwt-session.store.js';
 export * from './session.module.js';

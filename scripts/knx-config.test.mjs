@@ -48,6 +48,33 @@ describe('applyConfigChange', () => {
     });
     expect(second.files).toEqual(first.files);
   });
+  it('cookie.prefix reescribe COOKIE_PREFIX en un BFF db y en la config runtime del shell', () => {
+    repo('crm-bff');
+    writeFileSync(join(dir, '.env.template'), 'DATABASE_URL=x\n');
+    const bff = applyConfigChange(dir, 'cookie.prefix', 'acme', { available: ALL });
+    expect(text(bff.files, '.env.template')).toMatch(
+      /^DATABASE_URL=x\n[\s\S]*^COOKIE_PREFIX=acme$/m,
+    );
+    expect(text(bff.files, 'k8s/base/configmap.yaml')).toContain("COOKIE_PREFIX: 'acme'");
+    expect(bff.config.choices.cookie).toEqual({ prefix: 'acme' });
+    rmSync(dir, { recursive: true, force: true });
+    repo('shell');
+    mkdirSync(join(dir, 'public/config'), { recursive: true });
+    mkdirSync(join(dir, 'docker'), { recursive: true });
+    writeFileSync(
+      join(dir, 'public/config/env.js'),
+      "window.__KNX_ENV__ = {\n  COOKIE_PREFIX: 'knx',\n};\n",
+    );
+    writeFileSync(join(dir, 'docker/18-knx-config.envsh'), 'for knx_name in APP_NAME; do\n');
+    const shell = applyConfigChange(dir, 'cookie.prefix', 'tkb', { available: ALL });
+    expect(text(shell.files, 'public/config/env.js')).toContain("COOKIE_PREFIX: 'tkb',");
+    expect(text(shell.files, 'public/config/env.js')).not.toContain("'knx'");
+    expect(text(shell.files, 'docker/18-knx-config.envsh')).toContain('APP_NAME COOKIE_PREFIX;');
+    expect(text(shell.files, 'k8s/base/configmap.yaml')).toContain("COOKIE_PREFIX: 'tkb'");
+    expect(() => applyConfigChange(dir, 'cookie.prefix', 'on', { available: ALL })).toThrow(
+      /cookie\.prefix/,
+    );
+  });
   it('un cambio inválido lanza y no devuelve archivos', () => {
     repo();
     expect(() =>

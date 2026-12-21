@@ -3,7 +3,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { BUSINESS_BFFS, MAPPED_SOURCES, actorEnabled } from './choices-constants.mjs';
+import {
+  BUSINESS_BFFS,
+  COOKIE_MODULES,
+  DEFAULT_COOKIE_PREFIX,
+  MAPPED_SOURCES,
+  actorEnabled,
+  defaultCookiePrefix,
+} from './choices-constants.mjs';
 
 export * from './choices-constants.mjs';
 import { validateChoices } from './choices-validate.mjs';
@@ -63,7 +70,7 @@ export function mergeAvailability(...list) {
   return out;
 }
 
-export function defaultChoices({ modules = [], proxyModules = [] } = {}) {
+export function defaultChoices({ modules = [], proxyModules = [], name } = {}) {
   const hasContent = modules.includes('content');
   return {
     identity: {
@@ -91,6 +98,7 @@ export function defaultChoices({ modules = [], proxyModules = [] } = {}) {
     deploy: ['k8s'],
     observability: { otel: false },
     brand: { tokens: null, languages: ['es', 'en'], defaultLanguage: 'es' },
+    cookie: { prefix: defaultCookiePrefix(name) },
   };
 }
 
@@ -188,6 +196,7 @@ export function authEnv(choices) {
   }
   const map = permissionsMap(id);
   if (map) config.push(['PERMISSIONS_MAP', JSON.stringify(map)]);
+  config.push(...cookieEnv(choices));
   config.push(...otelEnv(choices, 'auth-bff'));
   return { config, secrets };
 }
@@ -219,6 +228,43 @@ export function withDefaultPermissionsModule(choices, name) {
     .map(([m]) => m.replace(/-bff$/, ''));
   const module = proxies.length === 1 ? proxies[0] : name;
   return { ...choices, identity: { ...id, permissionsModule: module } };
+}
+
+/** Prefijo de cookies elegido (las instancias anteriores a `cookie.prefix` siguen con `knx`). */
+export function cookiePrefixOf(choices) {
+  return choices?.cookie?.prefix ?? DEFAULT_COOKIE_PREFIX;
+}
+
+/** `COOKIE_PREFIX` (bff-kit/auth-bff y el `config/env.js` del shell): `<prefix>_sid`, `<prefix>_csrf`. */
+export function cookieEnv(choices) {
+  return [['COOKIE_PREFIX', cookiePrefixOf(choices)]];
+}
+
+/** Variables administradas de un repo que no es auth-bff ni un BFF proxy (BFFs db y content): hoy solo las cookies. */
+export function serviceEnv(choices, module) {
+  return COOKIE_MODULES.includes(module) ? { config: cookieEnv(choices), secrets: [] } : undefined;
+}
+
+const ENV_JS_OPEN = /(window\.__[A-Z]+_ENV__\s*=\s*\{\n)/;
+
+/** `public/config/env.js` del shell (valores de desarrollo) con `COOKIE_PREFIX` (reemplaza o agrega la clave). */
+export function patchShellEnvJs(text, prefix) {
+  const line = /^([ \t]*)COOKIE_PREFIX:[^\n]*$/m;
+  if (line.test(text))
+    return text.replace(line, (_m, indent) => `${indent}COOKIE_PREFIX: '${prefix}',`);
+  return ENV_JS_OPEN.test(text)
+    ? text.replace(ENV_JS_OPEN, `$1  COOKIE_PREFIX: '${prefix}',\n`)
+    : text;
+}
+
+/**
+ * Script del contenedor del shell (`docker/18-knx-config.envsh`): agrega `COOKIE_PREFIX` a las variables que vuelca en
+ * `config/env.js` si su versión todavía no la incluye. Idempotente.
+ */
+export function patchShellEnvScript(text) {
+  return text.replace(/(for \w+_name in )([^;\n]*)(; do)/, (match, head, names, tail) =>
+    names.split(/\s+/).includes('COOKIE_PREFIX') ? match : `${head}${names} COOKIE_PREFIX${tail}`,
+  );
 }
 
 /** Variables de OpenTelemetry (TelemetryModule de bff-kit) si `observability.otel` está activo. */
@@ -265,6 +311,7 @@ export function proxyEnv(bff, choices, serviceName = 'bff') {
         : 'PROXY_ACTOR_ASSERTION_PRIVATE_KEY',
     );
   }
+  config.push(...cookieEnv(choices));
   config.push(...otelEnv(choices, serviceName));
   return { config, secrets };
 }
@@ -323,6 +370,60 @@ export function patchConfigMap(text, entries) {
   return out;
 }
 
+const SHELL_ENV_SCRIPT = /^docker\/\d+-[a-z0-9]+-config\.envsh$/;
+
+/**
+ * Archivos administrados de un repo según las elecciones (los que reescriben knx:new y knx:config): `.env.template` y
+ * ConfigMap de cada BFF (auth-bff, proxy, db y content: `COOKIE_PREFIX` y lo propio del modo), y en el shell el
+ * ConfigMap, `public/config/env.js` y el script del contenedor que publica `COOKIE_PREFIX` en `config/env.js`.
+ * `read(rel)` devuelve el texto actual o `undefined`; `list()` las rutas del repo. Devuelve `[{ rel, content }]`.
+ */
+export function managedFiles(module, choices, { read, list = () => [] }) {
+  if (module === 'shell') return shellFiles(choices, { read, list });
+  const bff = choices.bffs?.[module];
+  const env = moduleEnv(module, bff, choices);
+  if (!env) return [];
+  // El .env.template conserva sus variables base (DATABASE_URL, REDIS_URL, SESSION_*...): solo cambia el bloque administrado.
+  const out = [
+    { rel: '.env.template', content: renderEnvTemplate(read('.env.template') ?? '', env) },
+  ];
+  const map = read('k8s/base/configmap.yaml');
+  if (map !== undefined) {
+    const entries =
+      module === 'auth-bff'
+        ? env.config.filter(([k]) => k !== 'PERMISSIONS_MAP')
+        : cookieEnv(choices);
+    out.push({ rel: 'k8s/base/configmap.yaml', content: patchConfigMap(map, entries) });
+  }
+  return out;
+}
+
+/** Variables administradas de un repo de BFF: auth-bff, proxy o servicio (db/content). */
+function moduleEnv(module, bff, choices) {
+  if (module === 'auth-bff') return authEnv(choices);
+  if (bff?.mode === 'proxy') return proxyEnv(bff, choices, module);
+  return serviceEnv(choices, module);
+}
+
+/** Shell: ConfigMap, `public/config/env.js` y el script del contenedor que genera `config/env.js`. */
+function shellFiles(choices, { read, list }) {
+  const out = [];
+  const map = read('k8s/base/configmap.yaml');
+  if (map !== undefined)
+    out.push({ rel: 'k8s/base/configmap.yaml', content: patchConfigMap(map, cookieEnv(choices)) });
+  const envJs = read('public/config/env.js');
+  if (envJs !== undefined)
+    out.push({
+      rel: 'public/config/env.js',
+      content: patchShellEnvJs(envJs, cookiePrefixOf(choices)),
+    });
+  for (const rel of list().filter((r) => SHELL_ENV_SCRIPT.test(r))) {
+    const text = read(rel);
+    if (text !== undefined) out.push({ rel, content: patchShellEnvScript(text) });
+  }
+  return out;
+}
+
 function permissionsRow(id) {
   const map = permissionsMap(id);
   if (!map) return id.permissionsSource;
@@ -356,6 +457,10 @@ export function renderDecisions(choices, { name, mode }) {
     ['Despliegue', choices.deploy.join(' + ')],
     ['OpenTelemetry', choices.observability.otel ? 'activo' : 'apagado'],
     [
+      'Prefijo de cookies',
+      `${cookiePrefixOf(choices)} (${cookiePrefixOf(choices)}_sid, ${cookiePrefixOf(choices)}_csrf)`,
+    ],
+    [
       'Marca',
       `${choices.brand.tokens ? 'tokens importados (ruta en platform.config.json, brand.tokens)' : 'marca por defecto'}; idiomas ${choices.brand.languages.join(', ')} (default ${choices.brand.defaultLanguage})`,
     ],
@@ -370,6 +475,6 @@ Generado por \`pnpm knx:new\` (modo ${mode}). Se cambia con \`pnpm knx:config <c
 ${rows.map(([k, v]) => `| ${k} | ${v} |`).join('\n')}
 
 Ejemplos: \`pnpm knx:config identity.providers local,guardian\`, \`pnpm knx:config bffs.crm-bff.m2m.mode client-credentials\`,
-\`pnpm knx:config deploy k8s,allinone\`.
+\`pnpm knx:config deploy k8s,allinone\`, \`pnpm knx:config cookie.prefix acme\`.
 `;
 }

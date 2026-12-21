@@ -58,9 +58,15 @@ type AuditDetail = Record<string, string | number | boolean>;
 
 const RETRY_STATUS = new Set([502, 503, 504]);
 
+/** Cookies de sesión y CSRF (por defecto `knx_sid`/`knx_csrf`; `ProxyModule` pasa las de `COOKIE_PREFIX`). */
+function cookieNamesOf(options: ProxyHandlerOptions): [string, string] {
+  return [options.cookieName ?? SESSION_COOKIE, options.csrfCookieName ?? CSRF_COOKIE];
+}
+
 class ProxyEngine {
   private readonly base: URL;
   private readonly cookieName: string;
+  private readonly csrfCookieName: string;
   private readonly limits: Required<Omit<ProxyLimits, 'rateLimit'>>;
   private readonly limiter: RateLimiter;
   private readonly ipLimiter: RateLimiter;
@@ -74,7 +80,7 @@ class ProxyEngine {
     ) {
       throw new Error('upstream debe ser una URL http(s) sin credenciales');
     }
-    this.cookieName = options.cookieName ?? SESSION_COOKIE;
+    [this.cookieName, this.csrfCookieName] = cookieNamesOf(options);
     this.limits = {
       maxBodyBytes: options.limits?.maxBodyBytes ?? 1_048_576,
       maxResponseBytes: options.limits?.maxResponseBytes ?? 26_214_400,
@@ -216,7 +222,7 @@ class ProxyEngine {
 
   private csrf(call: Call): void {
     if (!isMutation(call.method)) return;
-    const cookie = parseCookies(call.req.headers.cookie)[CSRF_COOKIE];
+    const cookie = parseCookies(call.req.headers.cookie)[this.csrfCookieName];
     const header = headerValue(call.req.headers[CSRF_HEADER]);
     const a = Buffer.from(cookie ?? '');
     const b = Buffer.from(header ?? '');

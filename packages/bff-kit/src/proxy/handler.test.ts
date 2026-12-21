@@ -232,6 +232,23 @@ describe('allowlist, sesión, CSRF y permisos', () => {
     ).toBe(403);
   });
 
+  it('COOKIE_PREFIX: lee <prefix>_sid y <prefix>_csrf', async () => {
+    const p = await proxy(
+      { mode: 'none' },
+      { cookieName: 'acme_sid', csrfCookieName: 'acme_csrf' },
+    );
+    const post = (cookie: string) =>
+      p.call('/orders', {
+        method: 'POST',
+        body: '{"customer":"a","total":1}',
+        sid: 'none',
+        headers: { cookie },
+      });
+    expect((await post('acme_sid=s1; acme_csrf=tok')).status).toBe(200);
+    expect((await post('acme_sid=s1; knx_csrf=tok')).status).toBe(403);
+    expect((await post('knx_sid=s1; acme_csrf=tok')).status).toBe(401);
+  });
+
   it('permiso por ruta (BFLA): 403 auditado con lo requerido; permissionMode all', async () => {
     const p = await proxy();
     const denied = await p.call('/orders', {

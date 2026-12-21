@@ -135,6 +135,31 @@ describe('CsrfGuard', () => {
   });
 });
 
+describe('COOKIE_PREFIX en los guards', () => {
+  const cookies = { prefix: 'acme', secure: false };
+  it('SessionGuard lee <prefix>_sid y no knx_sid', async () => {
+    const redis: RedisLike = {
+      get: vi.fn().mockResolvedValue(JSON.stringify({ ...baseSession, sid: SID })),
+    };
+    const guard = new SessionGuard(new RedisSessionStore(redis, {}), new Reflector(), { cookies });
+    await expect(
+      guard.canActivate(contextFor({ method: 'GET', headers: { cookie: `acme_sid=${SID}` } })),
+    ).resolves.toBe(true);
+    await expect(
+      guard.canActivate(contextFor({ method: 'GET', headers: { cookie: `knx_sid=${SID}` } })),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+  it('CsrfGuard compara <prefix>_csrf con el header', () => {
+    const guard = new CsrfGuard(undefined, { cookies });
+    const post = (cookie: string): RequestLike => ({
+      method: 'POST',
+      headers: { cookie, 'x-csrf-token': 'tok' },
+    });
+    expect(guard.canActivate(contextFor(post('acme_csrf=tok')))).toBe(true);
+    expect(() => guard.canActivate(contextFor(post('knx_csrf=tok')))).toThrow(ForbiddenException);
+  });
+});
+
 describe('SessionGuard slidingTouch', () => {
   it('no toca el store por defecto y sí con slidingTouch', async () => {
     const stored = { ...baseSession, sid: SID };

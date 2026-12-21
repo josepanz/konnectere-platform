@@ -7,7 +7,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { SESSION_COOKIE, SESSION_OPTIONS } from './constants.js';
+import { SESSION_OPTIONS } from './constants.js';
+import { cookieNames } from './cookie-config.js';
 import { parseCookies } from './cookies.js';
 import type { SessionModuleOptions } from './session.module.js';
 import { SessionStore } from './session.store.js';
@@ -17,7 +18,7 @@ export const IS_PUBLIC = 'konnectere:public';
 /** Marca un handler/controller como público (ej. `health`). */
 export const Public = (): MethodDecorator & ClassDecorator => SetMetadata(IS_PUBLIC, true);
 
-/** Carga la sesión desde Redis usando la cookie `knx_sid` y la deja en `request.session`. */
+/** Carga la sesión usando la cookie de sesión (`<prefix>_sid`, por defecto `knx_sid`) y la deja en `request.session`. */
 @Injectable()
 export class SessionGuard implements CanActivate {
   private readonly cookieName: string;
@@ -28,7 +29,7 @@ export class SessionGuard implements CanActivate {
     private readonly reflector: Reflector,
     @Inject(SESSION_OPTIONS) options: SessionModuleOptions,
   ) {
-    this.cookieName = options.cookieName ?? SESSION_COOKIE;
+    this.cookieName = options.cookieName ?? cookieNames(options.cookies).session;
     this.slidingTouch = options.slidingTouch ?? false;
   }
 

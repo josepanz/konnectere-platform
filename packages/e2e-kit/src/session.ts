@@ -2,9 +2,23 @@ import { randomBytes } from 'node:crypto';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { LABELS } from './labels.js';
 
-/** Cookies del ecosistema (las de bff-kit: `SESSION_COOKIE`, `CSRF_COOKIE`; header `X-CSRF-Token`). */
+/** Cookies del ecosistema con el prefijo por defecto (las de bff-kit: `SESSION_COOKIE`, `CSRF_COOKIE`; header `X-CSRF-Token`). */
 export const SESSION_COOKIE = 'knx_sid';
 export const CSRF_COOKIE = 'knx_csrf';
+const COOKIE_PREFIX_PATTERN = /^[a-z][a-z0-9]{1,15}$/;
+
+/**
+ * Nombres de las cookies de una instancia con `COOKIE_PREFIX` propio: `prefix` explícito, si no `E2E_COOKIE_PREFIX` o
+ * `COOKIE_PREFIX` del entorno, si no `knx`.
+ */
+export function e2eCookieNames(
+  prefix?: string,
+  env: Record<string, string | undefined> = process.env,
+): { session: string; csrf: string } {
+  const value = prefix ?? env.E2E_COOKIE_PREFIX ?? env.COOKIE_PREFIX ?? 'knx';
+  if (!COOKIE_PREFIX_PATTERN.test(value)) throw new Error(`prefijo de cookies inválido: ${value}`);
+  return { session: `${value}_sid`, csrf: `${value}_csrf` };
+}
 export const CSRF_HEADER = 'x-csrf-token';
 export const DEFAULT_AUTH_BASE = '/api/auth/v1';
 /** Clave de `sessionStorage` donde los mocks MSW del shell guardan la sesión. */
@@ -84,6 +98,8 @@ export interface ApiLoginOptions extends Credentials {
   authBase?: string;
   /** URL absoluta del sitio (para la cookie CSRF); por defecto `baseURL` del contexto. */
   baseURL?: string;
+  /** `COOKIE_PREFIX` de la instancia; por defecto el de `e2eCookieNames()`. */
+  cookiePrefix?: string;
 }
 
 /**
@@ -94,9 +110,14 @@ export async function loginViaApi(page: Page, options: ApiLoginOptions = {}): Pr
   const { user, password } = resolveCredentials(options);
   const base = options.baseURL ?? baseUrlOf(page);
   const csrf = randomBytes(16).toString('hex');
-  await page
-    .context()
-    .addCookies([{ name: CSRF_COOKIE, value: csrf, url: base, sameSite: 'Strict' }]);
+  await page.context().addCookies([
+    {
+      name: e2eCookieNames(options.cookiePrefix).csrf,
+      value: csrf,
+      url: base,
+      sameSite: 'Strict',
+    },
+  ]);
   const res = await page.request.post(
     `${base}${options.authBase ?? DEFAULT_AUTH_BASE}/login/local`,
     {
@@ -122,11 +143,13 @@ export async function seedSessionCookies(
     baseURL,
     sid,
     csrf = randomBytes(16).toString('hex'),
-  }: { baseURL: string; sid: string; csrf?: string },
+    cookiePrefix,
+  }: { baseURL: string; sid: string; csrf?: string; cookiePrefix?: string },
 ): Promise<{ sid: string; csrf: string }> {
+  const names = e2eCookieNames(cookiePrefix);
   await context.addCookies([
-    { name: SESSION_COOKIE, value: sid, url: baseURL, httpOnly: true, sameSite: 'Lax' },
-    { name: CSRF_COOKIE, value: csrf, url: baseURL, sameSite: 'Strict' },
+    { name: names.session, value: sid, url: baseURL, httpOnly: true, sameSite: 'Lax' },
+    { name: names.csrf, value: csrf, url: baseURL, sameSite: 'Strict' },
   ]);
   return { sid, csrf };
 }

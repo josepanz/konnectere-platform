@@ -65,6 +65,7 @@ export const STRICT_SHARED_KEYS = [
   'LOG_LEVEL',
   'REDIS_URL',
   'TRUST_PROXY',
+  'COOKIE_PREFIX',
   'COOKIE_SECURE',
   'COOKIE_DOMAIN',
   'PATH',
@@ -119,6 +120,17 @@ export function moduleEnv(env: Env, id: string, mode: EnvMode = 'inherit'): Env 
     if (allowed) shared[key] = value;
   }
   return { ...shared, ...scopedEnv(env, id) };
+}
+
+/**
+ * Variables del shell (`SHELL__*` sin prefijo). `COOKIE_PREFIX` compartido se publica también en `config/env.js` si no hay
+ * `SHELL__COOKIE_PREFIX`: el cliente HTTP de los MFE lee de ahí el nombre de la cookie CSRF.
+ */
+export function shellEnv(env: Env): Env {
+  const own = scopedEnv(env, 'shell');
+  return own.COOKIE_PREFIX === undefined && env.COOKIE_PREFIX
+    ? { ...own, COOKIE_PREFIX: env.COOKIE_PREFIX }
+    : own;
 }
 
 /** Paquete por defecto de un módulo: `<prefijo><id>-bff` (content no lleva `-bff`). */
@@ -193,7 +205,7 @@ export function allInOneConfigFromEnv(env: Env = process.env): AllInOneConfig {
     modulesDir: env.ALLINONE_MODULES_DIR?.trim() || 'modules',
     port: positiveInt(env.PORT, 'PORT', 3000),
     host: env.HOST?.trim() || '0.0.0.0',
-    shell: shellDir ? { dir: shellDir, env: scopedEnv(env, 'shell') } : undefined,
+    shell: shellDir ? { dir: shellDir, env: shellEnv(env) } : undefined,
     sharedRedisUrl: sharedRedisFrom(env),
     shutdownTimeoutMs: positiveInt(
       env.ALLINONE_SHUTDOWN_TIMEOUT_MS,

@@ -25,7 +25,10 @@ export interface ProxyHandlerOptions {
   routes: readonly CompiledRoute[];
   auth: UpstreamAuth;
   store: Pick<SessionStore, 'get'>;
+  /** Cookie de sesión; por defecto `knx_sid`. */
   cookieName?: string;
+  /** Cookie CSRF del double-submit; por defecto `knx_csrf`. */
+  csrfCookieName?: string;
   assertion?: ActorAssertionSigner;
   audit?: AuditEventSink;
   /** Módulo (`orders`) que se anota en la auditoría. */
