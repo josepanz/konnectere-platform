@@ -2,6 +2,7 @@
 # Uso:  cp .env.example .env && docker compose up -d
 # Profiles: infra (postgres, redis) | idp (keycloak) | mail (mailpit) | content (konnectere-content, opcional; combinar con infra o all) | all (infra+idp+mail)
 #           observability (otel-collector + jaeger, opcional; ver docs/guide/observabilidad.md)
+#           guardian (IdP guardian en una imagen + su Postgres, opcional; ver docs/guide/kit-sistemas.md §6)
 name: konnectere
 
 services:
@@ -122,6 +123,52 @@ services:
     ports:
       - '${JAEGER_UI_PORT:-16686}:16686'
 
+  # Opcional (profile `guardian`): IdP guardian (https://github.com/josepanz/guardian) con la imagen `standalone`
+  # (auth-server + login-ui + admin-console en un proceso y un puerto; migra su base al arrancar) y su propio Postgres.
+  # La imagen NO es pública: construirla desde el repo de guardian (`docker compose --profile standalone build`, deja
+  # `guardian-standalone:local`) o apuntar GUARDIAN_IMAGE a un registro con acceso. Primer arranque: GUARDIAN_SEED_ON_START
+  # =true con GUARDIAN_SEED_ADMIN_EMAIL/PASSWORD crea el tenant `platform` y el primer admin (después, volver a false).
+  # Registrar el cliente de auth-bff: docs/guide/kit-sistemas.md §6. Issuer: http://localhost:${GUARDIAN_PORT:-8090}.
+  guardian-postgres:
+    image: postgres:18.7-alpine
+    profiles: [guardian]
+    environment:
+      POSTGRES_USER: guardian
+      POSTGRES_PASSWORD: ${GUARDIAN_POSTGRES_PASSWORD:-dev-only-guardian-password}
+      POSTGRES_DB: guardian
+    volumes:
+      - guardian-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U guardian']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  guardian:
+    image: ${GUARDIAN_IMAGE:-guardian-standalone:local}
+    profiles: [guardian]
+    depends_on:
+      guardian-postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: '3000'
+      GUARDIAN_DATABASE_URL: postgresql://guardian:${GUARDIAN_POSTGRES_PASSWORD:-dev-only-guardian-password}@guardian-postgres:5432/guardian?schema=public
+      # Mismo origen para issuer y UIs (lo que ve el navegador y auth-bff desde el host).
+      ISSUER_URL: http://localhost:${GUARDIAN_PORT:-8090}
+      LOGIN_UI_URL: http://localhost:${GUARDIAN_PORT:-8090}
+      ADMIN_CONSOLE_URL: http://localhost:${GUARDIAN_PORT:-8090}
+      # Master key DEV-ONLY (hex de 64): generar la propia con `openssl rand -hex 32` en compose/.env.
+      GUARDIAN_ROOT_V1: ${GUARDIAN_ROOT_V1:-00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff}
+      MIGRATE_ON_START: 'true'
+      SEED_ON_START: ${GUARDIAN_SEED_ON_START:-false}
+      GUARDIAN_SEED_ADMIN_EMAIL: ${GUARDIAN_SEED_ADMIN_EMAIL:-}
+      GUARDIAN_SEED_ADMIN_PASSWORD: ${GUARDIAN_SEED_ADMIN_PASSWORD:-}
+    ports:
+      - '${GUARDIAN_PORT:-8090}:3000'
+    mem_limit: 512m
+
 volumes:
   postgres-data:
   redis-data:
+  guardian-postgres-data:
