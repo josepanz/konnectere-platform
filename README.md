@@ -225,6 +225,8 @@ GitHub > Settings > Billing and plans > Usage).
 
 1. **Repo**: crear `konnectere-<mod>-web` y `konnectere-<mod>-bff`; correr
    `node konnectere-platform/scripts/sync-templates.mjs <ruta> --kind web --mfe` (o `--kind bff`) para CI/CD, Docker, k8s, docs y `.agents/`.
+   Con `--scaffold --module <mod>` agrega además un MFE vacío (manifest, Vite, tsconfig, tests) listo para `pnpm knx:crud --out`;
+   en una instancia creada con `knx:new`, `pnpm knx:new --add-web <mod> --dest <instancia>` lo crea y lo registra en el shell.
 2. **Manifest**: en el MFE, exportar el módulo con `defineModule`:
 
    ```ts

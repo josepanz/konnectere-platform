@@ -49,8 +49,8 @@ Juntar antes de empezar (en una carpeta propia, p. ej. `../acme-insumos/`):
 | Issuer de guardian y un cliente OAuth                                                            | `https://id.acme.example`, `cl_...`      | etapas 1 y 3    |
 | Cliente M2M del proxy en el IdP del core (client credentials, scopes `orders:read orders:write`) | `acme-orders-bff`                        | etapa 4         |
 
-> La ruta de los insumos **no puede contener el nombre ni el owner del ecosistema original**: `knx:new` guarda esas rutas en
-> `platform.config.json` y la verificación de restos falla (`quedaron restos del nombre original`). Usar una carpeta neutra o URLs.
+> Los insumos pueden estar en cualquier carpeta (también dentro de la de platform): `knx:new` guarda sus rutas en
+> `platform.config.json` **relativas a cada repo** y la verificación de restos no las cuenta. Con URLs no cambia nada.
 
 ## 1. Instanciar con el wizard (0:30 - 1:30)
 
@@ -67,11 +67,14 @@ Modo (consume = usa las librerías del upstream; fork = copia también las libre
 Módulos (separados por coma) [shell,auth-bff,admin-bff,admin-web,content,content-web]: shell,auth-bff,admin-bff,admin-web,content,content-web,orders-bff
 Identidad: proveedores (local|guardian|keycloak|auth0|entra|google|oidc), separados por coma [local]: local,guardian
 Fuente de permisos (local|token|endpoint|mixed) [token]: endpoint
+Formato de permisos del IdP (native|colon|dot|scope) [colon]:
+Módulo de los permisos traducidos (<modulo>:<recurso>.<accion>; el --module de knx:crud) [orders]:
 admin-bff: db (Prisma propio) o proxy (a una API existente) [db]:
 orders-bff: URL del upstream (vacío = configurar después) []: https://core.acme.example
 orders-bff: URL o archivo del OpenAPI para generar pantallas con knx:crud (vacío = ninguno) []: https://core.acme.example/openapi.json
 orders-bff: modo M2M (client-credentials|token-exchange|session-token|mtls|legacy-basic) [client-credentials]:
 orders-bff: algoritmo de la aserción firmada del actor (EdDSA|ES256|HS256) [EdDSA]:
+orders-bff: crear el MFE orders-web vacío (listo para knx:crud) (s/n) [s]:
 Auditoría (own, guardian o own,guardian) [own]: own,guardian
 Notificaciones: canales (inbox|email|sms|push|fcm) o none [inbox,email]:
 Despliegue (k8s|allinone), separados por coma [k8s]: k8s,allinone
@@ -85,8 +88,8 @@ El mismo resultado sin preguntas (CI, o para repetirlo): `--yes` + flags.
 
 ```bash
 pnpm knx:new --yes --name acme --display "Acme Backoffice" --owner acme-org --scope @acme --dest ../acme \
-  --modules shell,auth-bff,admin-bff,admin-web,content,content-web,orders-bff \
-  --identity local,guardian --permissions-source endpoint \
+  --modules shell,auth-bff,admin-bff,admin-web,content,content-web,orders-bff,orders-web \
+  --identity local,guardian --permissions-source endpoint --permissions-format colon --permissions-module orders \
   --set identity.oidc.guardian.issuer=https://id.acme.example --set identity.oidc.guardian.clientId=cl_EXAMPLE \
   --upstream-url orders-bff=https://core.acme.example --openapi orders-bff=https://core.acme.example/openapi.json \
   --m2m orders-bff=client-credentials --actor-alg orders-bff=EdDSA \
@@ -102,26 +105,27 @@ acme-shell: 206 archivo(s) -> ../acme/acme-shell
 acme-auth-bff: 203 archivo(s) -> ../acme/acme-auth-bff
 ...
 acme-orders-bff: 78 archivo(s) -> ../acme/acme-orders-bff
+acme-orders-web: 91 archivo(s) -> ../acme/acme-orders-web
 verificación de restos: OK (consume).
 Elecciones guardadas en platform.config.json (cambiarlas: pnpm knx:config <clave> <valor>); detalle en docs/decisiones-instalacion.md.
 Siguiente paso en cada repo: pnpm install (se genera un lockfile nuevo) y crear el repositorio remoto.
-Pantallas CRUD de orders-bff: pnpm knx:crud --openapi https://core.acme.example/openapi.json --module orders --resources all --out <repo orders-web> --proxy <repo orders-bff> (docs/guide/crud.md)
+Pantallas CRUD de orders-bff: pnpm knx:crud --openapi https://core.acme.example/openapi.json --module orders --resources all --out ../acme/acme-orders-web --proxy ../acme/acme-orders-bff (docs/guide/crud.md)
 ```
 
 ### Qué se decidió y por qué
 
-| Decisión           | Elección de `acme`                        | Alternativas y cuándo                                                                                                                                                                           |
-| ------------------ | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Modo               | `consume`                                 | `fork` si se van a mantener copias propias de `ui`/`auth-web`/`platform` (necesario para `--tech-prefix`).                                                                                      |
-| Identidad          | `local,guardian`                          | `keycloak`, `auth0`, `entra`, `google` (presets OIDC) u `oidc` genérico. `local` queda como acceso de emergencia (argon2id, lockout; parámetros con `--set identity.local.<clave>=<valor>`).    |
-| Fuente de permisos | `endpoint`                                | guardian no pone los permisos en el token: el preset los lee de `/v1/me`. `token` (claims del IdP, con `--permissions-format colon\|dot\|scope\|native`), `local` (base de auth-bff) o `mixed`. |
-| BFF de negocio     | `orders-bff` **proxy** (nuevo `<id>-bff`) | `db` (Prisma propio) para datos que el sistema administra él mismo. `admin-bff` es siempre `db`. Conviven: se elige por BFF.                                                                    |
-| M2M proxy → core   | `client-credentials` + aserción **EdDSA** | `token-exchange`/`session-token` si el core valida tokens del mismo IdP (sin aserción: el token ya es del usuario), `mtls`, `legacy-basic` solo compatibilidad (advertencia).                   |
-| Auditoría          | propia + guardian como fuente, relay on   | Solo `own` si no hay guardian.                                                                                                                                                                  |
-| Notificaciones     | `content` con `inbox,email`               | `sms`, `push` (VAPID), `fcm` (requiere `push`), o `none` sin `content`.                                                                                                                         |
-| Despliegue         | `k8s,allinone`                            | Solo uno de los dos.                                                                                                                                                                            |
-| Observabilidad     | OTel on                                   | Off: sin variables `OTEL_*` ni paquetes de OpenTelemetry.                                                                                                                                       |
-| Marca e idiomas    | `tokens.json`, `es,en`, default `es`      | Marca por defecto; `pt` también disponible.                                                                                                                                                     |
+| Decisión           | Elección de `acme`                                                 | Alternativas y cuándo                                                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Modo               | `consume`                                                          | `fork` si se van a mantener copias propias de `ui`/`auth-web`/`platform` (necesario para `--tech-prefix`).                                                                                                 |
+| Identidad          | `local,guardian`                                                   | `keycloak`, `auth0`, `entra`, `google` (presets OIDC) u `oidc` genérico. `local` queda como acceso de emergencia (argon2id, lockout; parámetros con `--set identity.local.<clave>=<valor>`).               |
+| Fuente de permisos | `endpoint`, formato `colon`, módulo `orders`                       | guardian no pone los permisos en el token: el preset los lee de `/v1/me` y `PERMISSIONS_MAP` traduce `orders:read` a `orders:orders.read`. `token` (claims del IdP), `local` (base de auth-bff) o `mixed`. |
+| BFF de negocio     | `orders-bff` **proxy** (nuevo `<id>-bff`) + MFE `orders-web` vacío | `db` (Prisma propio) para datos que el sistema administra él mismo. `admin-bff` es siempre `db`. Conviven: se elige por BFF.                                                                               |
+| M2M proxy → core   | `client-credentials` + aserción **EdDSA**                          | `token-exchange`/`session-token` si el core valida tokens del mismo IdP (sin aserción: el token ya es del usuario), `mtls`, `legacy-basic` solo compatibilidad (advertencia).                              |
+| Auditoría          | propia + guardian como fuente, relay on                            | Solo `own` si no hay guardian.                                                                                                                                                                             |
+| Notificaciones     | `content` con `inbox,email`                                        | `sms`, `push` (VAPID), `fcm` (requiere `push`), o `none` sin `content`.                                                                                                                                    |
+| Despliegue         | `k8s,allinone`                                                     | Solo uno de los dos.                                                                                                                                                                                       |
+| Observabilidad     | OTel on                                                            | Off: sin variables `OTEL_*` ni paquetes de OpenTelemetry.                                                                                                                                                  |
+| Marca e idiomas    | `tokens.json`, `es,en`, default `es`                               | Marca por defecto; `pt` también disponible.                                                                                                                                                                |
 
 La validación corre antes de escribir nada: p. ej. `--permissions-source token` con solo `local`, `session-token` sin un
 proveedor OIDC, `admin-bff` como proxy o `fcm` sin `push` fallan con el motivo. Con `--dry-run` se calcula y verifica sin escribir.
@@ -130,20 +134,29 @@ proveedor OIDC, `admin-bff` como proxy o `fcm` sin `push` fallan con el motivo. 
 
 ```text
 ../acme/
-  acme-shell/  acme-auth-bff/  acme-admin-bff/  acme-admin-web/  acme-content/  acme-content-web/  acme-orders-bff/
+  acme-shell/  acme-auth-bff/  acme-admin-bff/  acme-admin-web/  acme-content/  acme-content-web/  acme-orders-bff/  acme-orders-web/
 ```
 
 - Cada repo: git nuevo (ramas `master`/`qa`/`develop`, commit `chore: instancia desde ...`), versión `0.1.0`, sin `.env`,
   lockfile ni CHANGELOG, `platform.config.json` (identidad + `choices`) y `docs/decisiones-instalacion.md`.
-- `acme-auth-bff/.env.template` y su ConfigMap: bloque administrado `# knx:config:start ... # knx:config:end` con
-  `AUTH_PROVIDERS=local,guardian`, `AUTH_GUARDIAN_PRESET=guardian`, issuer, client id, parámetros de `local`, `OTEL_*`; el secreto
-  `AUTH_GUARDIAN_CLIENT_SECRET` queda vacío (va al Secret).
-- `acme-orders-bff/` desde la plantilla `bff-proxy` (Nest + bff-kit, sin Prisma): `proxy-routes.yaml` de ejemplo, `.env.template`
-  con `PROXY_UPSTREAM_URL`, `PROXY_AUTH_MODE=client-credentials`, `M2M_*`, `PROXY_ACTOR_ASSERTION_ALG=EdDSA`, `OTEL_*` y los
-  secretos `M2M_CLIENT_SECRET`, `PROXY_ACTOR_ASSERTION_PRIVATE_KEY`.
-- `acme-shell/brand/brand.json`: la marca importada de `tokens.json`.
+- `acme-auth-bff/.env.template`: el del repo (`DATABASE_URL` a `acme_auth`, `REDIS_URL`, `SESSION_*`, `PUBLIC_API_URL`...) más el
+  bloque administrado `# knx:config:start ... # knx:config:end` con `AUTH_PROVIDERS=local,guardian`, `AUTH_GUARDIAN_PRESET=guardian`,
+  issuer, client id, parámetros de `local`, `PERMISSIONS_MAP={"format":"colon","module":"orders"}` y `OTEL_*`; las variables base
+  que el bloque redefine quedan comentadas (`# (definida en el bloque knx:config) ...`). El secreto `AUTH_GUARDIAN_CLIENT_SECRET`
+  queda vacío (va al Secret). El ConfigMap lleva lo mismo salvo `PERMISSIONS_MAP` y los secretos.
+- `acme-orders-bff/` desde la plantilla `bff-proxy` (Nest + bff-kit, sin Prisma): `proxy-routes.yaml` con rutas de **ejemplo**
+  dentro del bloque `# knx:example:begin … end` (las reemplaza `knx:crud --proxy`), `.env.template` con `PORT=3005`,
+  `SESSION_STRATEGY`, `REDIS_URL`, `PROXY_ROUTES_FILE` y el bloque con `PROXY_UPSTREAM_URL`, `PROXY_AUTH_MODE=client-credentials`,
+  `M2M_*`, `PROXY_ACTOR_ASSERTION_ALG=EdDSA`, `OTEL_*` y los secretos `M2M_CLIENT_SECRET`, `PROXY_ACTOR_ASSERTION_PRIVATE_KEY`.
+- `acme-orders-web/` desde la plantilla `mfe-web`: MFE vacío (`ordersModule`, basePath `/orders`) cuyo manifest ya integra lo que
+  genere `knx:crud`, con CI, Docker, k8s y `mfe-notify`.
+- `acme-shell/`: `brand/brand.json` (la marca importada de `tokens.json`), `'/api/orders': target('DEV_PROXY_ORDERS', 3005)` en el
+  proxy de `vite.config.ts`, la ruta `/api/orders` → `acme-orders-bff` en `k8s/ingress/ingress.yaml` y el MFE registrado
+  (`src/modules/registry.ts`, `src/app.css`, dependencia `@acme/orders-web` → `npm:@acme/acme-orders-web@0.1.0`).
 
-Después, en cada repo: `env "npm_config_//npm.pkg.github.com/:_authToken=$(gh auth token)" pnpm install`.
+Después, en cada repo: `env "npm_config_//npm.pkg.github.com/:_authToken=$(gh auth token)" pnpm install`. El shell depende de
+los MFE de la instancia por versión publicada (`0.1.0`): instalarlo después de publicar `acme-admin-web`, `acme-content-web` y
+`acme-orders-web` (etapa 10), o probar antes cada MFE por separado (`pnpm dev`/tests en su repo).
 
 ## 2. Marca e idiomas (1:30 - 2:00)
 
@@ -171,17 +184,19 @@ El preset completa scopes, `CLAIM_USERNAME=email`, `PERMISSIONS_SOURCE=endpoint`
 RP-initiated; solo hacen falta issuer, client id y secret.
 
 **Traducir permisos** (`PERMISSIONS_MAP`, §6.4.1): guardian entrega `orders:read`; los BFF esperan `<modulo>:<recurso>.<accion>`.
-Las pantallas generadas en la etapa 5 piden `orders:orders.read|create|update|delete` y `orders:customers.*`, así que:
+Las pantallas generadas en la etapa 5 piden `orders:orders.read|create|update|delete` y `orders:customers.*`: `knx:new` ya dejó
+`PERMISSIONS_MAP={"format":"colon","module":"orders"}` en el bloque del `.env.template` (`orders:read` → `orders:orders.read`,
+`customers:create` → `orders:customers.create`). El módulo se cambia con `pnpm knx:config identity.permissionsModule <id>`.
+Reglas extra (no las administra `knx:config`): escribir el JSON completo en el ConfigMap/Secret del despliegue (el ConfigMap
+generado no lleva `PERMISSIONS_MAP`) y en el `.env` local:
 
 ```env
-# acme-auth-bff (ConfigMap/Secret del despliegue y .env local)
 PERMISSIONS_MAP={"format":"colon","module":"orders","rules":[{"from":"audit:read","to":"admin:audit.read"}]}
-# orders:read -> orders:orders.read, customers:create -> orders:customers.create, audit:read -> admin:audit.read
 ```
 
-Con la fuente `endpoint` el wizard no escribe `PERMISSIONS_MAP` (solo lo hace con `token`/`mixed`, y entonces solo con `format`):
-los formatos `colon`, `dot` y `scope` **exigen** `module`, así que se completa a mano. Lo que no se traduce a un permiso válido no se
-otorga. Excepciones puntuales por proveedor: `AUTH_GUARDIAN_ENDPOINT_MAP` (se aplica antes).
+Lo que no se traduce a un permiso válido no se otorga. Excepciones puntuales por proveedor: `AUTH_GUARDIAN_ENDPOINT_MAP` (se
+aplica antes). guardian local para probar: perfil `guardian` del compose (etapa 7) y registro del cliente en
+[kit-sistemas.md §6](kit-sistemas.md#6-guardian-como-idp).
 
 **Keycloak u otro OIDC** en lugar de guardian: `--identity local,keycloak --permissions-source token --permissions-format native`
 (permisos como client roles `modulo:recurso.accion`, `AUTH_KEYCLOAK_PERMISSIONS_CLAIM_PATH=resource_access.*.roles`), o
@@ -192,9 +207,9 @@ proveedores; tras el login, `GET /api/auth/v1/session` muestra los permisos ya t
 
 `acme-orders-bff` traduce la sesión (cookie `knx_sid`) en llamadas al core, sin base propia.
 
-1. **Rutas**: `proxy-routes.yaml` trae rutas de ejemplo **fuera** del bloque generado; las escritas a mano ganan sobre las que
-   genera `knx:crud` (las omite con `# GET /orders: declarada a mano, se respeta`). Borrarlas antes de la etapa 5, o dejar solo
-   las rutas que no salen del OpenAPI (acciones como `POST /orders/:id/cancel`).
+1. **Rutas**: las de ejemplo de la plantilla están en el bloque `# knx:example:begin … end`; `knx:crud --proxy` (etapa 5) lo
+   reemplaza por el bloque generado. Las rutas que no salen del OpenAPI (acciones como `POST /orders/:id/cancel`) se escriben a
+   mano **fuera** de los bloques: ganan sobre las generadas (que se omiten con `# ...: declarada a mano, se respeta`).
 2. **Credencial M2M** (`client-credentials`): completar `M2M_TOKEN_URL`, `M2M_CLIENT_ID`, `M2M_AUDIENCE`, `M2M_SCOPE` (mínimo:
    `orders:read orders:write`) y el secreto `M2M_CLIENT_SECRET`. Rotación sin corte: `M2M_CLIENT_SECRET_PREVIOUS`.
 3. **Aserción del actor** (`X-Actor-Assertion`, JWT ≤ 60 s con `sub`, `perms`, `jti`, `htm`/`htu`, `bh`, `trace`):
@@ -208,7 +223,8 @@ proveedores; tras el login, `GET /api/auth/v1/session` muestra los permisos ya t
    pública queda en `/api/orders/v1/.well-known/jwks.json`.
 
 4. **Sesión compartida**: el proxy lee la misma sesión que auth-bff: `REDIS_URL` (y `SESSION_STRATEGY`/`SESSION_JWT_*` si auth-bff
-   usa `jwt`) iguales a los de auth-bff; `PORT` libre (p. ej. `3005`).
+   usa `jwt`) iguales a los de auth-bff; ya vienen en el `.env.template` con los valores de dev, junto con `PORT=3005` (el mismo
+   puerto que el proxy de Vite del shell).
 5. **Inventario** (`GET /api/orders/v1/internal/routes` con `X-Api-Key`, hashes en `SERVICE_API_KEYS`) = lo que expone el BFF.
 
 Con `session-token` o `token-exchange` el proxy pide el token del usuario a auth-bff por M2M:
@@ -217,16 +233,10 @@ Con `session-token` o `token-exchange` el proxy pide el token del usuario a auth
 
 ## 5. Pantallas CRUD desde el OpenAPI (4:00 - 5:00)
 
-**Crear el MFE** `acme-orders-web` (repo web con el patrón de los MFE del ecosistema: `package.json`, `src/module.ts` con
-`defineModule`; ver "Crear un MFE nuevo" de la [guía de implementación](../guia/guia-implementacion.md#crear-un-mfe-nuevo)).
-Copiar `platform.config.json` de otro repo de la instancia (cambiando `"module"` a `orders-web`) y sincronizar plantillas, que
-salen ya renombradas a `acme`:
-
-```bash
-gh repo create acme-org/acme-orders-web --private
-node scripts/sync-templates.mjs ../acme/acme-orders-web --kind web --mfe --name acme-orders-web --dry-run   # revisar
-node scripts/sync-templates.mjs ../acme/acme-orders-web --kind web --mfe --name acme-orders-web
-```
+**El MFE** `acme-orders-web` ya existe (etapa 1, plantilla `mfe-web`): `src/module.tsx` con `defineModule` (id `orders`, basePath
+`/orders`) que integra `generatedRoutes`, `generatedNavigation(locale)`, `GENERATED_PERMISSIONS` e `initGenerated(ctx)`, y un
+`src/generated/index.ts` vacío que compila hasta la primera generación. Si no se eligió en `knx:new`:
+`pnpm knx:new --add-web orders --dest ../acme` (lo crea y lo registra en el shell).
 
 **Generar** (desde platform):
 
@@ -240,12 +250,13 @@ pnpm knx:crud --openapi https://core.acme.example/openapi.json --module orders -
 
 - En el MFE (`src/generated/`): lista (DataTable servidor con orden, búsqueda, filtros, paginación), detalle, alta/edición
   (react-hook-form + zod derivado del schema), baja con confirmación, estados vacío/error/403/404, i18n es/en, rutas lazy con
-  `RequirePermission`, mocks MSW y tests. Integrar una vez en el manifest con `generatedRoutes`, `generatedNavigation(locale)`,
-  `GENERATED_PERMISSIONS` e `initGenerated(ctx)` ([crud.md §2](crud.md#2-qué-genera-en-el-mfe-srcgenerated)).
-- En el proxy: bloque `# knx:generated:begin orders` con una ruta por operación, `permission` por acción, `params` tipados (IDOR),
-  `query` declarados, `bodyAllowlist` desde el schema (BOPLA), `auditFields` y `scope` sugerido (`orders:read|write`).
+  `RequirePermission`, mocks MSW y tests. El manifest ya los integra ([crud.md §2](crud.md#2-qué-genera-en-el-mfe-srcgenerated)).
+  Verificado: `pnpm install`, `pnpm typecheck`, `pnpm test`, `pnpm build` y `pnpm build:remote` en verde.
+- En el proxy: el bloque de ejemplo se reemplaza por `# knx:generated:begin orders` con una ruta por operación, `permission` por
+  acción, `params` tipados (IDOR), `query` declarados, `bodyAllowlist` desde el schema (BOPLA), `auditFields` y `scope` sugerido
+  (`orders:read|write`).
 - Personalizar en `<recurso>.overrides.tsx` (columnas, campos ocultos, celdas, campos propios); nunca se pisa.
-- Registrar en el shell: `pnpm mfe:add orders` en `acme-shell` (lee su `platform.config.json`).
+- El shell ya lo tiene registrado (etapa 1); `pnpm mfe:add orders` en `acme-shell` solo hace falta para fijar otra versión o canal.
 
 ## 6. Integrar el core con el verificador M2M (5:00 - 5:30)
 
@@ -299,16 +310,28 @@ docker compose -f compose/docker-compose.yml --profile infra --profile mail --pr
 
 Perfiles: `infra` (Postgres, Redis), `mail` (Mailpit), `observability` (otel-collector + Jaeger en `http://localhost:16686`),
 `idp` (Keycloak de dev; no hace falta con guardian), `content` (la imagen del upstream: con `acme` se corre `acme-content` desde
-su repo) y `all`. No hay perfil de guardian: apuntar `AUTH_GUARDIAN_ISSUER` a una instancia accesible
-([guardian](https://github.com/josepanz/guardian)).
+su repo), `guardian` y `all`.
+
+**guardian local** (perfil `guardian`: imagen `standalone` + su Postgres, `http://localhost:8090`). La imagen no es pública:
+construirla desde el repo de [guardian](https://github.com/josepanz/guardian) (`docker compose --profile standalone build`, deja
+`guardian-standalone:local`) o poner en `GUARDIAN_IMAGE` una imagen de un registro con acceso. En `compose/.env`, para el primer
+arranque, `GUARDIAN_SEED_ON_START=true`, `GUARDIAN_SEED_ADMIN_EMAIL` y `GUARDIAN_SEED_ADMIN_PASSWORD` (12+ caracteres):
+
+```bash
+docker compose -f compose/docker-compose.yml --profile infra --profile guardian up -d
+```
+
+Registrar el cliente de `acme-auth-bff` en la consola (`http://localhost:8090`) con la redirect
+`http://localhost:5173/api/auth/v1/callback/guardian` ([kit-sistemas.md §6](kit-sistemas.md#6-guardian-como-idp)) y completar
+`AUTH_GUARDIAN_ISSUER=http://localhost:8090`, `AUTH_GUARDIAN_CLIENT_ID`, `AUTH_GUARDIAN_CLIENT_SECRET` y
+`AUTH_GUARDIAN_ALLOW_INSECURE=true` en el `.env` de auth-bff.
 
 En cada BFF (`cp .env.template .env`, completar secretos de dev): `acme-auth-bff` (3001) primero, después `acme-admin-bff` (3002),
 `acme-content` (3004) y `acme-orders-bff` (3005); los de base con `pnpm db:migrate` antes. Con OTel, arrancar con
 `NODE_OPTIONS="--import @konnectere/bff-kit/telemetry/register"` ([observabilidad.md](observabilidad.md)).
 
-Shell: `pnpm dev` (`http://localhost:5173`). El proxy de `vite` del shell trae `/api/auth|admin|crm|content`
-(`DEV_PROXY_*`): para `/api/orders` agregar en `acme-shell/vite.config.ts` `'/api/orders': target('DEV_PROXY_ORDERS', 3005)`.
-Sin BFFs: `pnpm dev:mocks` (MSW).
+Shell: `pnpm dev` (`http://localhost:5173`). El proxy de `vite` del shell trae `/api/auth|admin|crm|content` y, desde `knx:new`,
+`/api/orders` → `DEV_PROXY_ORDERS` (default `http://localhost:3005`, el `PORT` de `acme-orders-bff`). Sin BFFs: `pnpm dev:mocks` (MSW).
 
 ## 8. Todo en un proceso: `allinone` (6:30 - 7:00)
 
@@ -392,12 +415,12 @@ pnpm knx:config observability.otel false --dir ../acme/acme-orders-bff
 pnpm knx:config deploy k8s --dir ../acme/acme-shell
 ```
 
-- Hoy `knx:config` no detecta el preset guardian (no recibe la carpeta de los repos de origen): con guardian elegido, todo cambio
-  pide `--allow-pending` (queda registrado como aviso).
-- Las rutas locales guardadas (`brand.tokens`, `bffs.<id>.openapi`) se revalidan relativas al repo: preferir URLs o rutas
-  absolutas neutras.
-- Agregar otro BFF proxy: `pnpm knx:new --add-proxy-bff billing --upstream https://billing.acme.example --dest ../acme` (crea
-  `acme-billing-bff` con la misma identidad y elecciones).
+- Lo que la instancia ya tiene instalado cuenta como disponible (guardian elegido al crearla, el preset del `acme-auth-bff`
+  hermano): `--allow-pending` solo hace falta para piezas que de verdad faltan en el upstream.
+- Las rutas de insumos que el comando no cambia no se revalidan; una nueva se guarda relativa al repo.
+- Agregar otro BFF proxy o MFE: `pnpm knx:new --add-proxy-bff billing --upstream https://billing.acme.example --dest ../acme` y
+  `pnpm knx:new --add-web billing --dest ../acme` (crean `acme-billing-bff`/`acme-billing-web` con la misma identidad y elecciones
+  y actualizan el shell: `DEV_PROXY_BILLING` con el siguiente puerto libre, Ingress, registro del MFE; commitear el shell).
 
 ## 12. Checklist final de seguridad (OWASP API Top 10)
 
@@ -419,27 +442,25 @@ pnpm knx:config deploy k8s --dir ../acme/acme-shell
 
 ## Troubleshooting
 
-| Síntoma                                                                     | Causa y solución                                                                                                                                                   |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `knx:new`: `quedaron restos del nombre original` en `platform.config.json`  | Una ruta de `--brand-tokens`/`--openapi` contiene el nombre u owner original (p. ej. un archivo dentro de la carpeta de platform). Usar una carpeta neutra o URLs. |
-| `knx:new`/`knx:config`: `... requiere un proveedor OIDC además de local`    | `--permissions-source token\|endpoint\|mixed` o `session-token`/`token-exchange` con solo `local`: agregar guardian/Keycloak/OIDC.                                 |
-| `knx:config`: `identity.providers incluye guardian, pero todavía no existe` | Ver [§11](#11-cambiar-decisiones-después-knxconfig): agregar `--allow-pending`.                                                                                    |
-| auth-bff no arranca: `el formato 'colon' requiere module`                   | `PERMISSIONS_MAP` sin `module`: completarlo (etapa 3).                                                                                                             |
-| Las pantallas generadas piden un permiso que la sesión no tiene             | Permisos `orders:<recurso>.read\|create\|update\|delete`: revisar `PERMISSIONS_MAP`/`ENDPOINT_MAP` y `GET /api/auth/v1/session`.                                   |
-| `knx:crud --proxy` no cambia una ruta (`declarada a mano, se respeta`)      | Hay una ruta escrita fuera del bloque generado (las de ejemplo de la plantilla): borrarla y volver a correr.                                                       |
-| El proxy responde `404`/`405`                                               | Ruta o método no declarado en `proxy-routes.yaml` (allowlist).                                                                                                     |
-| El proxy responde `401` con sesión válida (modo `session-token`)            | auth-bff no pudo refrescar el token (`/internal/session/refresh` `400/401/404`): clave M2M en `SERVICE_API_KEYS`, sesión `local` o sin refresh token.              |
-| El core responde `401`/`403` RFC 9457 sin motivo                            | El motivo va al hook `onRejected`: aserción vencida, `htu` distinto (revisar `baseUrl`), body alterado, `jti` repetido o scope insuficiente.                       |
-| `vite preview` con `EACCES` en Windows                                      | Rango reservado por WinNAT: `E2E_PORT`/`E2E_REMOTE_PORT` ([e2e-kit.md](e2e-kit.md#troubleshooting)).                                                               |
-| El shell en dev no llega a `/api/orders`                                    | Falta la entrada del proxy de `vite` (etapa 7).                                                                                                                    |
+| Síntoma                                                                     | Causa y solución                                                                                                                                              |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `knx:new`: `quedaron restos del nombre original`                            | Un archivo copiado conserva el nombre u owner original (`archivo:línea`). Las rutas de insumos no cuentan; revisar el archivo indicado o usar `--mode fork`.  |
+| `knx:new`/`knx:config`: `... requiere un proveedor OIDC además de local`    | `--permissions-source token\|endpoint\|mixed` o `session-token`/`token-exchange` con solo `local`: agregar guardian/Keycloak/OIDC.                            |
+| `knx:config`: `identity.providers incluye guardian, pero todavía no existe` | Ni el upstream ni la instancia tienen el preset (falta `acme-auth-bff` junto al repo, o se registró como `pending`): actualizar auth-bff o `--allow-pending`. |
+| `identity.permissionsModule requerido`                                      | Formato `colon\|dot\|scope` sin módulo: `--permissions-module <id>` (o `pnpm knx:config identity.permissionsModule <id>`).                                    |
+| Las pantallas generadas piden un permiso que la sesión no tiene             | Permisos `orders:<recurso>.read\|create\|update\|delete`: revisar `PERMISSIONS_MAP`/`ENDPOINT_MAP` y `GET /api/auth/v1/session`.                              |
+| `knx:crud --proxy` no cambia una ruta (`declarada a mano, se respeta`)      | Hay una ruta escrita fuera del bloque generado (las de ejemplo de la plantilla): borrarla y volver a correr.                                                  |
+| El proxy responde `404`/`405`                                               | Ruta o método no declarado en `proxy-routes.yaml` (allowlist).                                                                                                |
+| El proxy responde `401` con sesión válida (modo `session-token`)            | auth-bff no pudo refrescar el token (`/internal/session/refresh` `400/401/404`): clave M2M en `SERVICE_API_KEYS`, sesión `local` o sin refresh token.         |
+| El core responde `401`/`403` RFC 9457 sin motivo                            | El motivo va al hook `onRejected`: aserción vencida, `htu` distinto (revisar `baseUrl`), body alterado, `jti` repetido o scope insuficiente.                  |
+| `vite preview` con `EACCES` en Windows                                      | Rango reservado por WinNAT: `E2E_PORT`/`E2E_REMOTE_PORT` ([e2e-kit.md](e2e-kit.md#troubleshooting)).                                                          |
+| El shell en dev no llega a `/api/orders`                                    | El BFF no corre en el puerto de `DEV_PROXY_ORDERS` (default 3005, el `PORT` del `.env.template`), o se creó a mano: usar `--add-proxy-bff`.                   |
 
 ## Limitaciones conocidas
 
-- No hay generador de un MFE web vacío: `sync-templates --kind web --mfe` agrega CI, Docker y k8s; `package.json`, manifest y
-  configuración de Vite se arman siguiendo la guía de implementación (o partiendo de otro MFE de la instancia).
-- `knx:new` reemplaza el `.env.template` de `acme-auth-bff` por el bloque administrado (sin las variables base como
-  `DATABASE_URL`, `REDIS_URL`, `SESSION_*`, `PUBLIC_API_URL`): completarlas desde `configuracion.md` de auth-bff. El
-  `.env.template` de un BFF proxy tampoco trae `REDIS_URL` ni `PORT`.
-- `PERMISSIONS_MAP` generado (fuente `token`/`mixed`) lleva solo `format`; los formatos no nativos necesitan `module`.
-- `knx:config` no detecta el preset guardian (pide `--allow-pending`).
-- El compose del upstream no tiene perfil de guardian ni crea las bases `acme_*` por defecto (se configuran en `compose/.env`).
+- El shell depende de los MFE de la instancia por versión publicada: su primer `pnpm install` necesita `acme-admin-web`,
+  `acme-content-web` y `acme-orders-web` publicados (etapa 10).
+- La imagen de guardian no es pública: el perfil `guardian` del compose usa una imagen construida desde su repo
+  (`guardian-standalone:local`) o la de `GUARDIAN_IMAGE`.
+- El compose del upstream no crea las bases `acme_*` por defecto (`POSTGRES_USER` y `POSTGRES_BFF_DATABASES` en `compose/.env`).
+- Reglas extra de `PERMISSIONS_MAP` (más allá de `format`/`module`) se escriben a mano en el despliegue y el `.env` local.

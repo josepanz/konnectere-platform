@@ -621,7 +621,7 @@ Los manifests arman su navegación en `init(ctx)` con el idioma inicial y dejan 
 
 6. Tests: paridad de claves y placeholders `es`/`en` (como en `crm-web`) y al menos un render con `locale: 'en'`.
 
-Las plantillas de este repo (`sync-templates --mfe`) sólo generan CI, Docker, release y documentación: no generan código de UI ni `dev/main.tsx`, así que el patrón anterior se aplica a mano al crear el MFE.
+Las plantillas de este repo (`sync-templates --mfe`) generan CI, Docker, release y documentación; con `--scaffold --module <mod>` agregan además un MFE vacío (manifest con `defineModule`, Vite lib + remote, tsconfig, tests) listo para las pantallas de `pnpm knx:crud`. El `dev/main.tsx` y la UI propia se arman con el patrón anterior.
 
 ---
 
@@ -1516,19 +1516,19 @@ El recorrido completo por horas, con comandos verificados y troubleshooting, est
 
 ### Piezas
 
-| Pieza                          | Qué hace                                                                                                                                                                                                                                               | Guía detallada                                  |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| `pnpm knx:new` (wizard)        | Copia y renombra los repos elegidos (`consume` o `fork`), sin historia git, y los deja configurados con las elecciones de identidad, BFF, M2M, auditoría, notificaciones, despliegue, OTel y marca. Verifica que no queden restos del nombre original. | [kit-sistemas.md](../guide/kit-sistemas.md)     |
-| `pnpm knx:config`              | Cambia una elección después, de forma idempotente (`platform.config.json`, `.env.template`, ConfigMap, `docs/decisiones-instalacion.md`).                                                                                                              | [kit-sistemas.md](../guide/kit-sistemas.md)     |
-| `pnpm knx:brand import`        | Convierte tokens W3C, Style Dictionary o Tokens Studio en un `brand.json` para `brandFromConfig`, con reporte de no mapeados y contraste AA.                                                                                                           | [kit-sistemas.md](../guide/kit-sistemas.md)     |
-| `ProxyModule` (bff-kit)        | BFF proxy sin base propia hacia una API existente: allowlist `proxy-routes.yaml`, permisos por ruta, CSRF, `bodyAllowlist`, modos M2M y aserción firmada del actor. Plantilla `templates/bff-proxy`.                                                   | [bff-proxy.md](../guide/bff-proxy.md)           |
-| `@konnectere/bff-kit/m2m`      | Verificador para el core (Express o NestJS): token del cliente (scope/audience) + `X-Actor-Assertion` (firma, `htm`/`htu`, hash del cuerpo, anti-replay de `jti`); expone `req.client` y `req.actor`.                                                  | [bff-proxy.md §6](../guide/bff-proxy.md)        |
-| `pnpm knx:crud`                | Pantallas CRUD del MFE (lista, detalle, alta/edición, baja, i18n, permisos, mocks, tests) y rutas del BFF proxy desde un OpenAPI; `--check` para CI.                                                                                                   | [crud.md](../guide/crud.md)                     |
-| `PermissionMapper` (contracts) | Traduce permisos de otros formatos (`colon`, `dot`, `scope`, reglas y roles) a `<modulo>:<recurso>.<accion>`; auth-bff lo aplica con `PERMISSIONS_MAP`.                                                                                                | [kit-sistemas.md](../guide/kit-sistemas.md)     |
-| Preset `guardian` (auth-bff)   | `AUTH_<ID>_PRESET=guardian`: solo issuer, client id y secret; permisos desde `/v1/me`, PKCE, logout. Ver [guardian](https://github.com/josepanz/guardian).                                                                                             | `configuracion.md` §11 de auth-bff              |
-| `@konnectere/allinone`         | Monta varios BFF (y el shell estático) en un proceso y un puerto, con env aislado por módulo, Redis compartido, health agregado y apagado ordenado. Ejemplos de imagen, compose y k8s.                                                                 | [allinone.md](../guide/allinone.md)             |
-| `TelemetryModule` (bff-kit)    | OpenTelemetry opcional (`OTEL_ENABLED`): trazas HTTP, Postgres, Redis, Prisma y salientes con `traceparent`; el traceId se usa en `X-Request-Id`, auditoría y aserción del actor.                                                                      | [observabilidad.md](../guide/observabilidad.md) |
-| `@konnectere/e2e-kit`          | Playwright: config del ecosistema (puertos por `E2E_PORT`), sesión simulada con permisos por test, login por formulario o API, page object del shell, mocks, diagnóstico y a11y.                                                                       | [e2e-kit.md](../guide/e2e-kit.md)               |
+| Pieza                          | Qué hace                                                                                                                                                                                                                                                                                                                                                                                                                          | Guía detallada                                  |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `pnpm knx:new` (wizard)        | Copia y renombra los repos elegidos (`consume` o `fork`), sin historia git, y los deja configurados con las elecciones de identidad, BFF, M2M, auditoría, notificaciones, despliegue, OTel y marca. Genera los `<id>-bff` proxy y los `<id>-web` vacíos nuevos y los cablea en el shell (`DEV_PROXY_*`, Ingress, registro); `--add-proxy-bff`/`--add-web` los agregan después. Verifica que no queden restos del nombre original. | [kit-sistemas.md](../guide/kit-sistemas.md)     |
+| `pnpm knx:config`              | Cambia una elección después, de forma idempotente (`platform.config.json`, bloque de `.env.template`, ConfigMap, `docs/decisiones-instalacion.md`); lo ya instalado en la instancia cuenta como disponible.                                                                                                                                                                                                                       | [kit-sistemas.md](../guide/kit-sistemas.md)     |
+| `pnpm knx:brand import`        | Convierte tokens W3C, Style Dictionary o Tokens Studio en un `brand.json` para `brandFromConfig`, con reporte de no mapeados y contraste AA.                                                                                                                                                                                                                                                                                      | [kit-sistemas.md](../guide/kit-sistemas.md)     |
+| `ProxyModule` (bff-kit)        | BFF proxy sin base propia hacia una API existente: allowlist `proxy-routes.yaml`, permisos por ruta, CSRF, `bodyAllowlist`, modos M2M y aserción firmada del actor. Plantilla `templates/bff-proxy`.                                                                                                                                                                                                                              | [bff-proxy.md](../guide/bff-proxy.md)           |
+| `@konnectere/bff-kit/m2m`      | Verificador para el core (Express o NestJS): token del cliente (scope/audience) + `X-Actor-Assertion` (firma, `htm`/`htu`, hash del cuerpo, anti-replay de `jti`); expone `req.client` y `req.actor`.                                                                                                                                                                                                                             | [bff-proxy.md §6](../guide/bff-proxy.md)        |
+| `pnpm knx:crud`                | Pantallas CRUD del MFE (lista, detalle, alta/edición, baja, i18n, permisos, mocks, tests) y rutas del BFF proxy desde un OpenAPI; `--check` para CI.                                                                                                                                                                                                                                                                              | [crud.md](../guide/crud.md)                     |
+| `PermissionMapper` (contracts) | Traduce permisos de otros formatos (`colon`, `dot`, `scope`, reglas y roles) a `<modulo>:<recurso>.<accion>`; auth-bff lo aplica con `PERMISSIONS_MAP`.                                                                                                                                                                                                                                                                           | [kit-sistemas.md](../guide/kit-sistemas.md)     |
+| Preset `guardian` (auth-bff)   | `AUTH_<ID>_PRESET=guardian`: solo issuer, client id y secret; permisos desde `/v1/me`, PKCE, logout. Ver [guardian](https://github.com/josepanz/guardian). Para desarrollo, perfil `guardian` del compose (imagen `standalone`, `GUARDIAN_IMAGE`).                                                                                                                                                                                | [kit-sistemas.md §6](../guide/kit-sistemas.md)  |
+| `@konnectere/allinone`         | Monta varios BFF (y el shell estático) en un proceso y un puerto, con env aislado por módulo, Redis compartido, health agregado y apagado ordenado. Ejemplos de imagen, compose y k8s.                                                                                                                                                                                                                                            | [allinone.md](../guide/allinone.md)             |
+| `TelemetryModule` (bff-kit)    | OpenTelemetry opcional (`OTEL_ENABLED`): trazas HTTP, Postgres, Redis, Prisma y salientes con `traceparent`; el traceId se usa en `X-Request-Id`, auditoría y aserción del actor.                                                                                                                                                                                                                                                 | [observabilidad.md](../guide/observabilidad.md) |
+| `@konnectere/e2e-kit`          | Playwright: config del ecosistema (puertos por `E2E_PORT`), sesión simulada con permisos por test, login por formulario o API, page object del shell, mocks, diagnóstico y a11y.                                                                                                                                                                                                                                                  | [e2e-kit.md](../guide/e2e-kit.md)               |
 
 ### Flujo resumido
 
@@ -1545,17 +1545,17 @@ flowchart LR
 
 ### Decisiones al instanciar
 
-| Elección           | Flags de `knx:new`                                                                         | Recomendado                                         |
-| ------------------ | ------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| Identidad          | `--identity local,guardian` (`keycloak`, `auth0`, `entra`, `google`, `oidc`)               | IdP corporativo + `local` de emergencia             |
-| Fuente de permisos | `--permissions-source local\|token\|endpoint\|mixed`, `--permissions-format`               | `endpoint` con guardian; `token` con claims del IdP |
-| BFF de negocio     | `--bff <id>-bff=db\|proxy` (un `<id>-bff` nuevo nace proxy), `--upstream-url`, `--openapi` | `proxy` para APIs que ya existen                    |
-| M2M hacia el core  | `--m2m <id>-bff=client-credentials`, `--actor-alg <id>-bff=EdDSA`                          | `client-credentials` + aserción firmada             |
-| Auditoría          | `--audit own,guardian`, `--audit-relay on\|off`                                            | propia; guardian como fuente si existe              |
-| Notificaciones     | `--notifications inbox,email,...` o `none`                                                 | `inbox,email`                                       |
-| Despliegue         | `--deploy k8s,allinone`                                                                    | `allinone` para free tier, `k8s` para producción    |
-| Observabilidad     | `--otel on\|off`                                                                           | on donde haya collector                             |
-| Marca e idiomas    | `--brand-tokens`, `--languages`, `--default-language`                                      | tokens del equipo de diseño; `es,en`                |
+| Elección           | Flags de `knx:new`                                                                                                             | Recomendado                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| Identidad          | `--identity local,guardian` (`keycloak`, `auth0`, `entra`, `google`, `oidc`)                                                   | IdP corporativo + `local` de emergencia                       |
+| Fuente de permisos | `--permissions-source local\|token\|endpoint\|mixed`, `--permissions-format`, `--permissions-module`                           | `endpoint` + `colon` con guardian; `token` con claims del IdP |
+| BFF de negocio     | `--bff <id>-bff=db\|proxy` (un `<id>-bff` nuevo nace proxy, un `<id>-web` nuevo nace MFE vacío), `--upstream-url`, `--openapi` | `proxy` + `<id>-web` para APIs que ya existen                 |
+| M2M hacia el core  | `--m2m <id>-bff=client-credentials`, `--actor-alg <id>-bff=EdDSA`                                                              | `client-credentials` + aserción firmada                       |
+| Auditoría          | `--audit own,guardian`, `--audit-relay on\|off`                                                                                | propia; guardian como fuente si existe                        |
+| Notificaciones     | `--notifications inbox,email,...` o `none`                                                                                     | `inbox,email`                                                 |
+| Despliegue         | `--deploy k8s,allinone`                                                                                                        | `allinone` para free tier, `k8s` para producción              |
+| Observabilidad     | `--otel on\|off`                                                                                                               | on donde haya collector                                       |
+| Marca e idiomas    | `--brand-tokens`, `--languages`, `--default-language`                                                                          | tokens del equipo de diseño; `es,en`                          |
 
 ### Seguridad del canal proxy → core
 
@@ -1568,12 +1568,12 @@ Top 10 cubierta por tests está en [bff-proxy.md §7](../guide/bff-proxy.md) y e
 
 ### Limitaciones conocidas
 
-- No hay generador de un MFE web vacío: `sync-templates --kind web --mfe` agrega CI, Docker y k8s; el manifest y Vite se arman como
-  en [Crear un MFE nuevo](#crear-un-mfe-nuevo).
-- `knx:new` deja en `.env.template` de auth-bff solo el bloque administrado (las variables base se completan desde su
-  `configuracion.md`); `PERMISSIONS_MAP` generado lleva solo `format` (los formatos no nativos necesitan `module`); `knx:config` no
-  detecta el preset guardian y pide `--allow-pending`.
-- El compose de desarrollo no trae un perfil de guardian: se apunta el issuer a una instancia accesible.
+- El shell de la instancia depende de sus MFE por versión publicada (`0.1.0`): su primer `pnpm install` va después de publicar
+  `acme-*-web`.
+- La imagen de guardian no es pública: el perfil `guardian` del compose usa la construida desde su repo
+  (`guardian-standalone:local`) o la de `GUARDIAN_IMAGE`.
+- El compose no crea las bases `acme_*` por defecto (`POSTGRES_USER`/`POSTGRES_BFF_DATABASES` en `compose/.env`) y las reglas extra
+  de `PERMISSIONS_MAP` (más allá de `format`/`module`) se escriben a mano en el despliegue.
 
 ---
 
