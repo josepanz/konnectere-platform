@@ -130,6 +130,7 @@ describe('sessionOptionsFromEnv / SessionModule.forRoot', () => {
       strategy: 'redis',
       redisUrl: 'redis://x',
       cookies: { prefix: 'knx', secure: true },
+      origins: { allowedOrigins: [], allowSameSite: false },
     });
     expect(() => sessionOptionsFromEnv({})).toThrow('REDIS_URL');
   });

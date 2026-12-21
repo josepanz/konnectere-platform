@@ -88,6 +88,7 @@ export class ProxyModule implements OnModuleInit {
               store,
               cookieName: session.cookieName ?? names.session,
               csrfCookieName: names.csrf,
+              ...(session.origins ? { origins: session.origins } : {}),
               ...(options.actorAssertion
                 ? { assertion: new ActorAssertionSigner(options.actorAssertion) }
                 : {}),

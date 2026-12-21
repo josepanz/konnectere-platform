@@ -123,7 +123,7 @@ flowchart TB
 | Correlación    | header `X-Request-Id` (`RequestIdMiddleware`)                                                                                   |
 | Permisos       | `<modulo>:<recurso>.<accion>`; el superpermiso `platform:admin` concede todo                                                    |
 | Sesión         | cookie `<COOKIE_PREFIX>_sid` (por defecto `knx_sid`; httpOnly, Secure, SameSite=Lax) con Redis (`knx:sess:<sid>`) o JWE (`jwt`) |
-| CSRF           | cookie `<COOKIE_PREFIX>_csrf` legible (por defecto `knx_csrf`) y header `X-CSRF-Token` (double submit)                          |
+| CSRF           | origen validado + cookie `__Host-<COOKIE_PREFIX>_csrf` (o `<COOKIE_PREFIX>_csrf` sin `Secure`) legible y header `X-CSRF-Token`  |
 | M2M            | header `X-Api-Key`; hash SHA-256 en `SERVICE_API_KEYS`; `ServiceAuthGuard`                                                      |
 | Notificaciones | tipo `Notification`, `NOTIFICATION_ROUTES` y eventos `notifications:*` en `contracts`                                           |
 
@@ -132,7 +132,7 @@ flowchart TB
 1. El navegador consulta `/api/auth/v1/providers` y elige un proveedor: OIDC genérico (`/login/:providerId`, cualquier issuer con discovery) o local (`POST /login/local`). Ver [ADR 0009](../adr/0009-auth-agnostico-de-proveedor.md).
 2. `auth-bff` resuelve usuario y permisos, escribe la sesión con la estrategia `SESSION_STRATEGY` (`redis` o `jwt`, [ADR 0004](../adr/0004-sesion-redis-cookie-csrf.md)) y emite `knx_sid` y `knx_csrf` (o `<COOKIE_PREFIX>_sid`/`_csrf` si la instancia define `COOKIE_PREFIX`).
 3. Cada request a un BFF lleva la cookie. `SessionGuard` (de `bff-kit`) carga la sesión. El token del IdP nunca llega al navegador.
-4. En métodos no seguros el front envía `X-CSRF-Token`; `CsrfGuard` lo compara con la cookie.
+4. En métodos no seguros el front envía `X-CSRF-Token`; `CsrfGuard` valida el origen (`Origin`/`Sec-Fetch-Site`) y compara el header con la cookie.
 5. `@RequirePermissions('crm:contacts.read')` autoriza; `platform:admin` concede todo ([ADR 0005](../adr/0005-permisos.md)).
 
 ---
@@ -978,7 +978,17 @@ kubectl kustomize k8s/overlays/develop > /dev/null
 
 ### CSRF
 
-Double submit en `bff-kit` (`CsrfGuard`): en métodos no seguros, la cookie `knx_csrf` debe ser igual al header `X-CSRF-Token`. El front lee la cookie y envía el header.
+En `bff-kit` (`CsrfGuard` y `ProxyModule`), en métodos no seguros y en dos capas:
+
+1. **Origen**: el `Origin` debe ser el del propio host o estar en `ALLOWED_ORIGINS` (por defecto el origen de `APP_BASE_URL`);
+   sin `Origin` decide `Sec-Fetch-Site` (`cross-site` se rechaza, `same-site` solo con `CSRF_ALLOW_SAME_SITE=true`); sin
+   ninguno de los dos, solo pasan clientes sin cookie de sesión o rutas `@ServiceToService()`.
+2. **Double submit**: la cookie CSRF debe ser igual al header `X-CSRF-Token`. Con `COOKIE_SECURE=true` y sin `COOKIE_DOMAIN`
+   la cookie es `__Host-<prefijo>_csrf` (`Secure`, `Path=/`, sin `Domain`: un subdominio no puede pisarla); en http local,
+   `<prefijo>_csrf`. El front la lee con `readCsrfToken()` de contracts y envía el header.
+
+El rechazo es 403 problem+json y el evento de auditoría `CSRF_REJECTED` (en el proxy, `PROXY_REQUEST_DENIED` con
+`reason: origin:<motivo>`). Detalle en [cookies-y-csrf.md](../guide/cookies-y-csrf.md).
 
 ### M2M
 

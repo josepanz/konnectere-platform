@@ -5,11 +5,11 @@ Cómo se nombran, emiten y validan las cookies del ecosistema, y qué tiene que 
 
 ## 1. Prefijo configurable (`COOKIE_PREFIX`)
 
-| Variable        | Default | Efecto                                                                                  |
-| --------------- | ------- | --------------------------------------------------------------------------------------- |
-| `COOKIE_PREFIX` | `knx`   | Nombres `<prefijo>_sid` (sesión, httpOnly) y `<prefijo>_csrf` (double submit, legible). |
-| `COOKIE_SECURE` | `true`  | Atributo `Secure`. `false` solo en http local.                                          |
-| `COOKIE_DOMAIN` | —       | Atributo `Domain` (compartir entre subdominios). Sin él, la cookie es del host exacto.  |
+| Variable        | Default | Efecto                                                                                                         |
+| --------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| `COOKIE_PREFIX` | `knx`   | Nombres `<prefijo>_sid` (sesión, httpOnly) y `<prefijo>_csrf` (double submit, legible).                        |
+| `COOKIE_SECURE` | `true`  | Atributo `Secure`; con él (y sin dominio) la CSRF es `__Host-<prefijo>_csrf` (§2). `false` solo en http local. |
+| `COOKIE_DOMAIN` | —       | Atributo `Domain` (compartir entre subdominios). Sin él, la cookie es del host exacto.                         |
 
 El prefijo se valida con `^[a-z][a-z0-9]{1,15}$` (falla al arrancar si no cumple). Una instancia en modo **consume** usa
 `COOKIE_PREFIX=acme` y obtiene `acme_sid`/`acme_csrf` sin fork ni paquetes publicados bajo su scope. `knx:new` lo escribe en
@@ -22,15 +22,16 @@ prefijo para el cliente HTTP de los MFE. Cambiarlo cierra las sesiones abiertas.
 
 ### API de bff-kit
 
-| Export                                           | Qué hace                                                                                                         |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `cookieSettingsFromEnv(env)`                     | `{ prefix, secure, domain? }` desde `COOKIE_PREFIX`/`COOKIE_SECURE`/`COOKIE_DOMAIN` (valida).                    |
-| `cookieNames(settings)`                          | `{ session, csrf }` para una configuración.                                                                      |
-| `cookieNamesFromEnv(env)`                        | Atajo de los dos anteriores.                                                                                     |
-| `sessionCookieName(env)`, `csrfCookieName(env)`  | Nombre de cada cookie según el entorno.                                                                          |
-| `sessionCookieOptions(settings, maxAgeSeconds?)` | Opciones de `res.cookie` para la sesión: httpOnly, `SameSite=Lax`, `Path=/`, `Secure`, `Domain`.                 |
-| `csrfCookieOptions(settings, maxAgeSeconds?)`    | Opciones de la cookie CSRF: legible (no httpOnly), `SameSite=Lax`, `Path=/`, `Secure`, `Domain`.                 |
-| `SessionModuleOptions.cookies`                   | `CookieSettings` que usan `SessionGuard`, `CsrfGuard` y `ProxyModule`; `sessionOptionsFromEnv(env)` lo completa. |
+| Export                                                                 | Qué hace                                                                                                         |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `cookieSettingsFromEnv(env)`                                           | `{ prefix, secure, domain? }` desde `COOKIE_PREFIX`/`COOKIE_SECURE`/`COOKIE_DOMAIN` (valida).                    |
+| `cookieNames(settings)`                                                | `{ session, csrf }` para una configuración.                                                                      |
+| `cookieNamesFromEnv(env)`                                              | Atajo de los dos anteriores.                                                                                     |
+| `sessionCookieName(env)`, `csrfCookieName(env)`                        | Nombre de cada cookie según el entorno.                                                                          |
+| `sessionCookieOptions(settings, maxAgeSeconds?)`                       | Opciones de `res.cookie` para la sesión: httpOnly, `SameSite=Lax`, `Path=/`, `Secure`, `Domain`.                 |
+| `csrfCookieOptions(settings, maxAgeSeconds?)`                          | Opciones de la cookie CSRF: legible (no httpOnly), `SameSite=Lax`, `Path=/`, `Secure`, `Domain`.                 |
+| `originPolicyFromEnv(env)`, `checkRequestOrigin(headers, policy, ctx)` | Política de origen (`ALLOWED_ORIGINS`, `APP_BASE_URL`, `CSRF_ALLOW_SAME_SITE`) y su validación.                  |
+| `SessionModuleOptions.cookies`                                         | `CookieSettings` que usan `SessionGuard`, `CsrfGuard` y `ProxyModule`; `sessionOptionsFromEnv(env)` lo completa. |
 
 `env` es siempre el entorno **aislado** que recibe el BFF (`createApp({ env })` en allinone) y no `process.env` directo: en
 allinone `COOKIE_PREFIX`, `COOKIE_SECURE` y `COOKIE_DOMAIN` se comparten entre módulos (también en modo `strict`).
@@ -44,12 +45,45 @@ allinone `COOKIE_PREFIX`, `COOKIE_SECURE` y `COOKIE_DOMAIN` se comparten entre m
 | `csrfCookieName()`  | El candidato presente en `document.cookie` (o `<prefijo>_csrf`).                                                          |
 | `readCsrfToken()`   | Valor para `X-CSRF-Token`: primero `__Host-<prefijo>_csrf`, después `<prefijo>_csrf`. Default de `createFetchHttpClient`. |
 
-## 2. Contrato entre repos
+## 2. CSRF: `__Host-` y validación de origen
 
-| Repo                         | Qué adopta                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| auth-bff (emite las cookies) | Leer `COOKIE_PREFIX` junto a `COOKIE_SECURE`/`COOKIE_DOMAIN` (`cookieSettingsFromEnv(env)`), nombrar las cookies con `cookieNames(settings)` y emitirlas/borrarlas con `sessionCookieOptions`/`csrfCookieOptions` en vez de `SESSION_COOKIE`/`CSRF_COOKIE` fijos. Leer `<prefijo>_sid` al refrescar/cerrar sesión. Pasar `cookies` a `SessionModule.forRoot`. |
-| shell                        | Publicar `COOKIE_PREFIX` en `config/env.js` (`window.__KNX_ENV__.COOKIE_PREFIX`): agregarlo a la lista de `docker/18-knx-config.envsh`, al ConfigMap y a `public/config/env.js` de desarrollo. `knx:new`/`knx:config` ya parchean los tres en una instancia.                                                                                                  |
-| MFE web                      | Usar `createFetchHttpClient` (ya lee el token con `readCsrfToken()`) o, si arman requests a mano, `readCsrfToken()` de `@konnectere/contracts` en vez de una regex sobre `knx_csrf`.                                                                                                                                                                          |
-| BFFs (db, content, proxy)    | Construir las opciones de sesión con `sessionOptionsFromEnv(env)` o agregar `cookies: cookieSettingsFromEnv(env)` a su `SessionModule.forRoot(...)` (con el `env` aislado de `createApp`). Sin eso usan los defaults (`knx`).                                                                                                                                 |
-| e2e                          | `e2eCookieNames(prefix?)` de e2e-kit; `loginViaApi`/`seedSessionCookies` aceptan `cookiePrefix` (o `E2E_COOKIE_PREFIX`).                                                                                                                                                                                                                                      |
+### Cookie `__Host-`
+
+Con `COOKIE_SECURE=true` (default) y sin `COOKIE_DOMAIN`, la cookie CSRF se llama `__Host-<prefijo>_csrf` y se emite con
+`Secure`, `Path=/` y **sin** `Domain` (`csrfCookieOptions`): el navegador no deja que un subdominio hermano la pise (cookie
+tossing), que es lo que rompería el double-submit. En http local (`COOKIE_SECURE=false`) o con `COOKIE_DOMAIN` el nombre no lleva
+el prefijo (`<prefijo>_csrf`). `CsrfGuard` y `ProxyModule` aceptan **solo** el nombre que corresponde a la configuración (nunca
+los dos: aceptar el nombre sin prefijo anularía la protección). El cliente web prueba `__Host-<prefijo>_csrf` y después
+`<prefijo>_csrf`.
+
+### Origen en métodos no seguros
+
+`CsrfGuard` y `ProxyModule` validan el origen antes del double-submit (`checkRequestOrigin`):
+
+| Request                                              | Resultado                                                                                                 |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `Origin` del propio host (`Host`)                    | Pasa (shell e ingress en el mismo dominio, proxy de Vite con `changeOrigin: false`, allinone).            |
+| `Origin` en la allowlist                             | Pasa. Allowlist: `ALLOWED_ORIGINS` (CSV) o, si falta, el origen de `APP_BASE_URL`/`PUBLIC_APP_URL`.       |
+| Otro `Origin` (o `null`)                             | 403 `origin-not-allowed`.                                                                                 |
+| Sin `Origin`, `Sec-Fetch-Site: same-origin` o `none` | Pasa.                                                                                                     |
+| Sin `Origin`, `Sec-Fetch-Site: same-site`            | Pasa solo con `CSRF_ALLOW_SAME_SITE=true`; si no, 403 `same-site-not-allowed`.                            |
+| Sin `Origin`, `Sec-Fetch-Site: cross-site`           | 403 `cross-site`.                                                                                         |
+| Sin ninguno (curl, otro servicio)                    | Pasa si no trae cookie de sesión o la ruta es `@ServiceToService()`; si no, 403 `no-origin-with-session`. |
+
+El rechazo es `403` problem+json (`ProblemDetailsFilter`). `CsrfGuard` emite el evento de auditoría `CSRF_REJECTED` (detalle
+`reason` y `origin`) por el sink de `DataAuditModule`, o un warning de log si no hay sink; el proxy lo registra como
+`PROXY_REQUEST_DENIED` con `reason: origin:<motivo>`. Las variables se leen con `originPolicyFromEnv(env)` (incluida en
+`sessionOptionsFromEnv` como `SessionModuleOptions.origins`).
+
+Scripts y pruebas que muten con una cookie de sesión tienen que mandar `Origin` (el del host al que llaman) o
+`Sec-Fetch-Site: same-origin`, como hace un navegador.
+
+## 3. Contrato entre repos
+
+| Repo                         | Qué adopta                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| auth-bff (emite las cookies) | Leer `COOKIE_PREFIX` junto a `COOKIE_SECURE`/`COOKIE_DOMAIN` (`cookieSettingsFromEnv(env)`), nombrar las cookies con `cookieNames(settings)` y emitirlas/borrarlas con `sessionCookieOptions`/`csrfCookieOptions` en vez de `SESSION_COOKIE`/`CSRF_COOKIE` fijos. Leer `<prefijo>_sid` al refrescar/cerrar sesión. Con `COOKIE_SECURE=true` y sin `COOKIE_DOMAIN` el nombre CSRF pasa a ser `__Host-<prefijo>_csrf` (sin `Domain`): desplegar auth-bff y los BFFs con la misma versión de bff-kit. Pasar `cookies` y `origins` a `SessionModule.forRoot` (o usar `sessionOptionsFromEnv(env)`); `APP_BASE_URL` ya es la base de la allowlist de origen.                                            |
+| shell                        | Publicar `COOKIE_PREFIX` en `config/env.js` (`window.__KNX_ENV__.COOKIE_PREFIX`): agregarlo a la lista de `docker/18-knx-config.envsh`, al ConfigMap y a `public/config/env.js` de desarrollo. `knx:new`/`knx:config` ya parchean los tres en una instancia.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| MFE web                      | Usar `createFetchHttpClient` (ya lee el token con `readCsrfToken()`) o, si arman requests a mano, `readCsrfToken()` de `@konnectere/contracts` en vez de una regex sobre `knx_csrf`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| BFFs (db, content, proxy)    | Construir las opciones de sesión con `sessionOptionsFromEnv(env)` o agregar `cookies: cookieSettingsFromEnv(env)` y `origins: originPolicyFromEnv(env)` a su `SessionModule.forRoot(...)` (con el `env` aislado de `createApp`). Sin eso usan los defaults (`knx`, `Secure` → `__Host-knx_csrf`, solo el propio host como origen): en http local hace falta `COOKIE_SECURE=false`. Configurar `ALLOWED_ORIGINS` (o `APP_BASE_URL`) si el shell se sirve desde otro origen. Tests e2e que muten con sesión: mandar `Origin` o `Sec-Fetch-Site: same-origin`. Las subclases de `CsrfGuard` (p. ej. `CsrfGuardExceptInternal` de crm-bff) heredan la inyección; mejor migrar a `@ServiceToService()`. |
+| e2e                          | `e2eCookieNames(prefix?, env?, baseURL?)` de e2e-kit (`__Host-` con `baseURL` https); `loginViaApi`/`seedSessionCookies` aceptan `cookiePrefix` (o `E2E_COOKIE_PREFIX`) y `loginViaApi` manda `Origin`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |

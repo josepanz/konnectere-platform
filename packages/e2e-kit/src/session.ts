@@ -9,15 +9,18 @@ const COOKIE_PREFIX_PATTERN = /^[a-z][a-z0-9]{1,15}$/;
 
 /**
  * Nombres de las cookies de una instancia con `COOKIE_PREFIX` propio: `prefix` explícito, si no `E2E_COOKIE_PREFIX` o
- * `COOKIE_PREFIX` del entorno, si no `knx`.
+ * `COOKIE_PREFIX` del entorno, si no `knx`. Con `baseURL` https la cookie CSRF es `__Host-<prefijo>_csrf` (la que emite
+ * auth-bff con `COOKIE_SECURE=true` y sin `COOKIE_DOMAIN`).
  */
 export function e2eCookieNames(
   prefix?: string,
   env: Record<string, string | undefined> = process.env,
+  baseURL?: string,
 ): { session: string; csrf: string } {
   const value = prefix ?? env.E2E_COOKIE_PREFIX ?? env.COOKIE_PREFIX ?? 'knx';
   if (!COOKIE_PREFIX_PATTERN.test(value)) throw new Error(`prefijo de cookies inválido: ${value}`);
-  return { session: `${value}_sid`, csrf: `${value}_csrf` };
+  const secure = baseURL?.startsWith('https:') === true;
+  return { session: `${value}_sid`, csrf: `${secure ? '__Host-' : ''}${value}_csrf` };
 }
 export const CSRF_HEADER = 'x-csrf-token';
 export const DEFAULT_AUTH_BASE = '/api/auth/v1';
@@ -112,7 +115,7 @@ export async function loginViaApi(page: Page, options: ApiLoginOptions = {}): Pr
   const csrf = randomBytes(16).toString('hex');
   await page.context().addCookies([
     {
-      name: e2eCookieNames(options.cookiePrefix).csrf,
+      name: e2eCookieNames(options.cookiePrefix, process.env, base).csrf,
       value: csrf,
       url: base,
       sameSite: 'Strict',
@@ -121,7 +124,8 @@ export async function loginViaApi(page: Page, options: ApiLoginOptions = {}): Pr
   const res = await page.request.post(
     `${base}${options.authBase ?? DEFAULT_AUTH_BASE}/login/local`,
     {
-      headers: { [CSRF_HEADER]: csrf },
+      // Origin del sitio: bff-kit valida el origen de las mutaciones (APIRequestContext no lo manda solo).
+      headers: { [CSRF_HEADER]: csrf, origin: new URL(base).origin },
       data: {
         identifier: user,
         password,
@@ -146,7 +150,7 @@ export async function seedSessionCookies(
     cookiePrefix,
   }: { baseURL: string; sid: string; csrf?: string; cookiePrefix?: string },
 ): Promise<{ sid: string; csrf: string }> {
-  const names = e2eCookieNames(cookiePrefix);
+  const names = e2eCookieNames(cookiePrefix, process.env, baseURL);
   await context.addCookies([
     { name: names.session, value: sid, url: baseURL, httpOnly: true, sameSite: 'Lax' },
     { name: names.csrf, value: csrf, url: baseURL, sameSite: 'Strict' },

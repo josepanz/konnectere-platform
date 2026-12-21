@@ -7,6 +7,8 @@ export type CookieEnv = Record<string, string | undefined>;
 export const DEFAULT_COOKIE_PREFIX = 'knx';
 /** Prefijo válido: minúscula inicial, 2 a 16 letras/números (`knx`, `acme`, `tkb`). */
 export const COOKIE_PREFIX_PATTERN = /^[a-z][a-z0-9]{1,15}$/;
+/** Prefijo de nombre que el navegador solo acepta con `Secure`, `Path=/` y sin `Domain` (RFC 6265bis). */
+export const HOST_COOKIE_PREFIX = '__Host-';
 
 /** Cómo se emiten y leen las cookies de sesión y CSRF. Debe ser igual en auth-bff y en todos los BFFs. */
 export interface CookieSettings {
@@ -14,14 +16,14 @@ export interface CookieSettings {
   prefix: string;
   /** `Secure` (por defecto `true`; `false` solo en http local). */
   secure: boolean;
-  /** `Domain` (opcional). */
+  /** `Domain` (opcional). Con dominio la cookie CSRF no puede llevar `__Host-`. */
   domain?: string;
 }
 
 export interface CookieNames {
   /** Cookie httpOnly de sesión: `<prefix>_sid`. */
   session: string;
-  /** Cookie legible del double-submit: `<prefix>_csrf`. */
+  /** Cookie legible del double-submit: `__Host-<prefix>_csrf` si es `Secure` y sin `Domain`; si no, `<prefix>_csrf`. */
   csrf: string;
 }
 
@@ -79,12 +81,18 @@ export const DEFAULT_COOKIE_SETTINGS: CookieSettings = Object.freeze({
   secure: true,
 });
 
+/** `true` si la cookie CSRF lleva `__Host-` (exige `Secure`, `Path=/` y sin `Domain`). */
+export function usesHostPrefix(settings: Pick<CookieSettings, 'secure' | 'domain'>): boolean {
+  return settings.secure && !settings.domain;
+}
+
 /** Nombres de las cookies para una configuración. */
 export function cookieNames(settings: CookieSettings = DEFAULT_COOKIE_SETTINGS): CookieNames {
   const prefix = parseCookiePrefix(settings.prefix);
+  const plainCsrf = prefix === DEFAULT_COOKIE_PREFIX ? CSRF_COOKIE : `${prefix}_csrf`;
   return {
     session: prefix === DEFAULT_COOKIE_PREFIX ? SESSION_COOKIE : `${prefix}_sid`,
-    csrf: prefix === DEFAULT_COOKIE_PREFIX ? CSRF_COOKIE : `${prefix}_csrf`,
+    csrf: usesHostPrefix(settings) ? `${HOST_COOKIE_PREFIX}${plainCsrf}` : plainCsrf,
   };
 }
 
@@ -98,7 +106,7 @@ export function sessionCookieName(env: CookieEnv = process.env): string {
   return cookieNamesFromEnv(env).session;
 }
 
-/** Nombre de la cookie CSRF (`<prefix>_csrf`) según el entorno. */
+/** Nombre de la cookie CSRF (`__Host-<prefix>_csrf` o `<prefix>_csrf`) según el entorno. */
 export function csrfCookieName(env: CookieEnv = process.env): string {
   return cookieNamesFromEnv(env).csrf;
 }
@@ -124,7 +132,10 @@ export function sessionCookieOptions(
   );
 }
 
-/** Opciones de la cookie CSRF: legible por el MFE (no httpOnly), `SameSite=Lax`, `Path=/`, `Secure` y `Domain`. */
+/**
+ * Opciones de la cookie CSRF: legible por el MFE (no httpOnly), `SameSite=Lax`, `Path=/`. Con `__Host-` nunca lleva
+ * `Domain` (el navegador la rechazaría); sin `Secure` tampoco puede llevar el prefijo.
+ */
 export function csrfCookieOptions(
   settings: Pick<CookieSettings, 'secure' | 'domain'>,
   maxAgeSeconds?: number,
@@ -135,6 +146,7 @@ export function csrfCookieOptions(
       secure: settings.secure,
       sameSite: 'lax',
       path: '/',
+      // Con `Domain` el nombre no lleva `__Host-` (ver `cookieNames`): se puede compartir entre subdominios.
       ...(settings.domain ? { domain: settings.domain } : {}),
     },
     maxAgeSeconds,

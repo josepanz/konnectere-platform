@@ -104,6 +104,12 @@ export const AUDIT_CODES = defineAuditCodes({
     'Acceso denegado a {{resource}}: faltan permisos ({{required}}).',
     'Access to {{resource}} was denied: missing permissions ({{required}}).',
   ),
+  CSRF_REJECTED: T(
+    'Solicitud rechazada por CSRF',
+    'Request rejected by CSRF',
+    'Se rechazó {{resource}} por origen o token CSRF ({{reason}}).',
+    '{{resource}} was rejected by origin or CSRF token ({{reason}}).',
+  ),
   PROXY_REQUEST_DENIED: T(
     'Solicitud al proxy rechazada',
     'Proxy request denied',

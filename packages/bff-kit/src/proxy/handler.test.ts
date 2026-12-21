@@ -161,7 +161,8 @@ async function proxy(
   return {
     async call(path, init = {}) {
       const sid = init.sid ?? 's1';
-      const headers: Record<string, string> = { ...init.headers };
+      // Como un navegador en el mismo origen (sin esto, una mutación con sesión es 403 por origen).
+      const headers: Record<string, string> = { 'sec-fetch-site': 'same-origin', ...init.headers };
       if (sid !== 'none') headers.cookie = `knx_sid=${sid}; knx_csrf=tok; other=1`;
       if (init.csrf !== false) headers['x-csrf-token'] = 'tok';
       if (init.body !== undefined) headers['content-type'] = init.contentType ?? 'application/json';
@@ -230,6 +231,31 @@ describe('allowlist, sesión, CSRF y permisos', () => {
         })
       ).status,
     ).toBe(403);
+  });
+
+  it('mutaciones: Origin/Sec-Fetch-Site de otro sitio o ausentes con sesión -> 403 auditado', async () => {
+    const p = await proxy(
+      { mode: 'none' },
+      { origins: { allowedOrigins: ['https://app.acme.test'], allowSameSite: false } },
+    );
+    const post = (headers: Record<string, string>) =>
+      p.call('/orders', { method: 'POST', body: '{"customer":"a","total":1}', headers });
+    expect((await post({ origin: 'https://app.acme.test' })).status).toBe(200);
+    const evil = await post({ origin: 'https://evil.example.test' });
+    expect(evil.status).toBe(403);
+    expect(evil.headers.get('content-type')).toBe('application/problem+json');
+    expect(events.at(-1)).toMatchObject({
+      code: 'PROXY_REQUEST_DENIED',
+      detail: { reason: 'origin:origin-not-allowed' },
+    });
+    expect((await post({ 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    expect((await post({ 'sec-fetch-site': '' })).status).toBe(403);
+    expect(events.at(-1)?.detail).toMatchObject({ reason: 'origin:no-origin-with-session' });
+    // GET no se valida (no muta).
+    expect(
+      (await p.call('/orders', { headers: { origin: 'https://evil.example.test' } })).status,
+    ).toBe(200);
+    expect(seen.filter((s) => s.method === 'POST')).toHaveLength(1);
   });
 
   it('COOKIE_PREFIX: lee <prefix>_sid y <prefix>_csrf', async () => {

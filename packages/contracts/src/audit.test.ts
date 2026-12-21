@@ -28,6 +28,7 @@ describe('catálogo de códigos', () => {
       'LOGOUT',
       'PERMISSION_DENIED',
       'NEW_DEVICE',
+      'CSRF_REJECTED',
     ]) {
       expect(Object.keys(AUDIT_CODES)).toContain(code);
     }

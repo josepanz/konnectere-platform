@@ -168,6 +168,7 @@ describe('session', () => {
     expect(e2eCookieNames(undefined, {})).toEqual({ session: 'knx_sid', csrf: 'knx_csrf' });
     expect(e2eCookieNames(undefined, { E2E_COOKIE_PREFIX: 'acme' }).csrf).toBe('acme_csrf');
     expect(() => e2eCookieNames('Mal')).toThrow(/inválido/);
+    expect(e2eCookieNames('acme', {}, 'https://app.acme.test').csrf).toBe('__Host-acme_csrf');
     const addCookies = vi.fn(async () => undefined);
     await seedSessionCookies({ addCookies } as unknown as BrowserContext, {
       baseURL: 'http://localhost:4173',

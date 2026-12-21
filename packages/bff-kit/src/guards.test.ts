@@ -109,11 +109,12 @@ describe('PermissionsGuard', () => {
 });
 
 describe('CsrfGuard', () => {
+  // Por defecto la cookie es Secure y sin Domain: `__Host-knx_csrf`.
   const guard = new CsrfGuard();
   const req = (method: string, cookie?: string, header?: string): RequestLike => ({
     method,
     headers: {
-      ...(cookie ? { cookie: `knx_csrf=${cookie}` } : {}),
+      ...(cookie ? { cookie: `__Host-knx_csrf=${cookie}` } : {}),
       ...(header ? { 'x-csrf-token': header } : {}),
     },
   });
@@ -132,6 +133,95 @@ describe('CsrfGuard', () => {
     ]) {
       expect(() => guard.canActivate(contextFor(r))).toThrow(ForbiddenException);
     }
+  });
+});
+
+describe('CsrfGuard: __Host- y origen', () => {
+  const SID_COOKIE = `knx_sid=${SID}`;
+  const audit = () => {
+    const events: Array<Record<string, unknown>> = [];
+    return { events, sink: { emit: (e: Record<string, unknown>) => void events.push(e) } };
+  };
+  const make = (sink?: { emit: (e: Record<string, unknown>) => void }) =>
+    new CsrfGuard(
+      undefined,
+      {
+        cookies: { prefix: 'knx', secure: true },
+        origins: { allowedOrigins: ['https://app.acme.test'], allowSameSite: false },
+      },
+      sink as never,
+    );
+  const post = (headers: Record<string, string>): RequestLike => ({
+    method: 'POST',
+    url: '/api/crm/v1/contacts?x=1',
+    headers: {
+      host: 'bff.acme.test',
+      cookie: `${SID_COOKIE}; __Host-knx_csrf=tok`,
+      'x-csrf-token': 'tok',
+      ...headers,
+    },
+  });
+
+  it('con Secure exige __Host-<prefix>_csrf; la cookie sin prefijo no sirve', () => {
+    const guard = make();
+    expect(guard.canActivate(contextFor(post({ 'sec-fetch-site': 'same-origin' })))).toBe(true);
+    expect(() =>
+      guard.canActivate(
+        contextFor(
+          post({ 'sec-fetch-site': 'same-origin', cookie: `${SID_COOKIE}; knx_csrf=tok` }),
+        ),
+      ),
+    ).toThrow(ForbiddenException);
+  });
+  it('Origin: el propio host o la allowlist pasan; otro origen o null se rechazan y se auditan', () => {
+    const { events, sink } = audit();
+    const guard = make(sink);
+    expect(guard.canActivate(contextFor(post({ origin: 'https://bff.acme.test' })))).toBe(true);
+    expect(guard.canActivate(contextFor(post({ origin: 'https://app.acme.test' })))).toBe(true);
+    for (const origin of ['https://evil.example.test', 'null']) {
+      expect(() => guard.canActivate(contextFor(post({ origin })))).toThrow(
+        'Origen de la solicitud no permitido',
+      );
+    }
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatchObject({
+      code: 'CSRF_REJECTED',
+      outcome: 'denied',
+      resource: 'POST /api/crm/v1/contacts',
+      detail: { reason: 'origin-not-allowed', origin: 'https://evil.example.test' },
+    });
+  });
+  it('sin Origin decide Sec-Fetch-Site; sin ninguno, solo sin cookie de sesión', () => {
+    const { events, sink } = audit();
+    const guard = make(sink);
+    expect(guard.canActivate(contextFor(post({ 'sec-fetch-site': 'none' })))).toBe(true);
+    expect(() => guard.canActivate(contextFor(post({ 'sec-fetch-site': 'cross-site' })))).toThrow(
+      ForbiddenException,
+    );
+    expect(() => guard.canActivate(contextFor(post({ 'sec-fetch-site': 'same-site' })))).toThrow(
+      ForbiddenException,
+    );
+    expect(() => guard.canActivate(contextFor(post({})))).toThrow(ForbiddenException);
+    const noSession = post({ cookie: '__Host-knx_csrf=tok' });
+    expect(guard.canActivate(contextFor(noSession))).toBe(true);
+    expect(events.map((e) => (e.detail as { reason: string }).reason)).toEqual([
+      'cross-site',
+      'same-site-not-allowed',
+      'no-origin-with-session',
+    ]);
+  });
+  it('un token inválido también se audita y un sink que falla no cambia el 403', () => {
+    const guard = make({
+      emit: () => {
+        throw new Error('sink caído');
+      },
+    });
+    expect(() =>
+      guard.canActivate(contextFor(post({ 'sec-fetch-site': 'same-origin', 'x-csrf-token': 'x' }))),
+    ).toThrow('Token CSRF inválido');
+    expect(() => make().canActivate(contextFor(post({ 'sec-fetch-site': 'cross-site' })))).toThrow(
+      ForbiddenException,
+    );
   });
 });
 

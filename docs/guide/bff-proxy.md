@@ -14,7 +14,9 @@ Plantilla: `templates/bff-proxy/` (`sync-templates --kind bff --proxy`).
 2. **Rate limit** por sesión y por IP (`429`, `Retry-After`).
 3. **Allowlist**: `proxy-routes.yaml`. Ruta no declarada `404`; método no declarado `405` con `Allow`. Los path params se
    validan por tipo (`uuid|int|slug|{pattern}`) y el path se rechaza si trae traversal (`..`, `%2e%2e`, `%2f`, `\`, NUL).
-4. **CSRF** (`knx_csrf` + `X-CSRF-Token`) en métodos no seguros.
+4. **CSRF** en métodos no seguros: origen permitido (`Origin` del propio host o de `ALLOWED_ORIGINS`/`APP_BASE_URL`; sin
+   `Origin`, `Sec-Fetch-Site` distinto de `cross-site`; sin ninguno, `403`) y double-submit (`__Host-<prefijo>_csrf` o
+   `<prefijo>_csrf` + `X-CSRF-Token`). Ver [cookies-y-csrf.md](cookies-y-csrf.md).
 5. **AuthZ capa 1**: permiso por ruta y método (`permission`, `permissionMode`), deny-by-default: una ruta sin `permission` ni
    `authenticatedOnly: true` es un error de configuración al arrancar.
 6. **Cuerpo**: límite de tamaño (`413`), `bodyAllowlist` (rechaza `400` o descarta con `bodyMode: strip` lo no declarado),
@@ -157,19 +159,19 @@ cliente, el permiso o rol del actor para el recurso y la propiedad del dato (own
 
 ## 7. Checklist OWASP API Top 10 (cubierto por tests)
 
-| Riesgo                                | Control                                                                                                                 | Test                                  |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| API1 BOLA/IDOR                        | params validados por tipo antes de reenviar; traversal rechazado; el core reautoriza con el actor firmado               | `handler.test` (IDOR), `routes.test`  |
-| API2 Broken authN                     | sesión obligatoria, CSRF, tokens M2M cortos, sin rutas públicas salvo health, aserción ≤ 60 s con `jti`                 | `handler.test`, `m2m.test`            |
-| API3 BOPLA / mass assignment          | `bodyAllowlist` (`reject` por defecto)                                                                                  | `handler.test` (BOPLA)                |
-| API4 Consumo sin límites              | rate limit, `maxBodyBytes`, timeouts, tamaño máximo de respuesta, `query` allowlist                                     | `handler.test` (413, 429, 504)        |
-| API5 BFLA                             | permiso por método+ruta; `permissionMode: all`                                                                          | `handler.test` (BFLA)                 |
-| API6 Flujos sensibles                 | CSRF + auditoría de cada mutación                                                                                       | `handler.test` (CSRF, PROXY_MUTATION) |
-| API7 SSRF                             | upstream fijo por configuración, sin URLs del usuario, redirecciones nunca seguidas                                     | `handler.test` (SSRF)                 |
-| API8 Misconfiguration                 | cabeceras de seguridad, sin `Set-Cookie`/`Server` del upstream, errores sin stack, ruta sin permiso = error al arrancar | `handler.test`, `routes.test`         |
-| API9 Inventario                       | las rutas expuestas son exactamente `proxy-routes.yaml`; `/internal/routes` (M2M)                                       | `handler.test` (inventario)           |
-| API10 Consumo inseguro de APIs        | respuesta con tamaño máximo; errores del upstream saneados (la validación contra OpenAPI llega con el generador CRUD)   | `handler.test`                        |
-| Suplantación del actor / replay (M2M) | aserción firmada con `jti`, `htm/htu`, `bh/qh`; header plano ignorado                                                   | `m2m.test` (8 ataques)                |
+| Riesgo                                | Control                                                                                                                                    | Test                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| API1 BOLA/IDOR                        | params validados por tipo antes de reenviar; traversal rechazado; el core reautoriza con el actor firmado                                  | `handler.test` (IDOR), `routes.test`  |
+| API2 Broken authN                     | sesión obligatoria, CSRF (origen + double-submit `__Host-`), tokens M2M cortos, sin rutas públicas salvo health, aserción ≤ 60 s con `jti` | `handler.test`, `m2m.test`            |
+| API3 BOPLA / mass assignment          | `bodyAllowlist` (`reject` por defecto)                                                                                                     | `handler.test` (BOPLA)                |
+| API4 Consumo sin límites              | rate limit, `maxBodyBytes`, timeouts, tamaño máximo de respuesta, `query` allowlist                                                        | `handler.test` (413, 429, 504)        |
+| API5 BFLA                             | permiso por método+ruta; `permissionMode: all`                                                                                             | `handler.test` (BFLA)                 |
+| API6 Flujos sensibles                 | CSRF con validación de origen + auditoría de cada mutación                                                                                 | `handler.test` (CSRF, PROXY_MUTATION) |
+| API7 SSRF                             | upstream fijo por configuración, sin URLs del usuario, redirecciones nunca seguidas                                                        | `handler.test` (SSRF)                 |
+| API8 Misconfiguration                 | cabeceras de seguridad, sin `Set-Cookie`/`Server` del upstream, errores sin stack, ruta sin permiso = error al arrancar                    | `handler.test`, `routes.test`         |
+| API9 Inventario                       | las rutas expuestas son exactamente `proxy-routes.yaml`; `/internal/routes` (M2M)                                                          | `handler.test` (inventario)           |
+| API10 Consumo inseguro de APIs        | respuesta con tamaño máximo; errores del upstream saneados (la validación contra OpenAPI llega con el generador CRUD)                      | `handler.test`                        |
+| Suplantación del actor / replay (M2M) | aserción firmada con `jti`, `htm/htu`, `bh/qh`; header plano ignorado                                                                      | `m2m.test` (8 ataques)                |
 
 ## 8. Auditoría y trazas
 

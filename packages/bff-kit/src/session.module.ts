@@ -10,6 +10,7 @@ import {
 import { Redis } from 'ioredis';
 import { REDIS_CLIENT, SERVICE_AUTH_OPTIONS, SESSION_OPTIONS } from './constants.js';
 import { type CookieSettings, cookieSettingsFromEnv } from './cookie-config.js';
+import { type OriginPolicy, originPolicyFromEnv } from './origin-check.js';
 import { CsrfGuard } from './csrf.guard.js';
 import { JwtSessionStore, type JwtSessionOptions } from './jwt-session.store.js';
 import { PermissionsGuard } from './permissions.guard.js';
@@ -35,6 +36,11 @@ export interface SessionModuleOptions {
    * `SessionGuard`, `CsrfGuard` y `ProxyModule`. Por defecto `knx` (`knx_sid`/`knx_csrf`). Deben coincidir con auth-bff.
    */
   cookies?: CookieSettings;
+  /**
+   * Orígenes aceptados en métodos no seguros (`CsrfGuard` y `ProxyModule`): `ALLOWED_ORIGINS` o el origen de
+   * `APP_BASE_URL`, más el propio host. Por defecto solo el propio host.
+   */
+  origins?: OriginPolicy;
   /** Nombre de la cookie de sesión; por defecto `<cookies.prefix>_sid` (`knx_sid`). Gana sobre `cookies`. */
   cookieName?: string;
   /**
@@ -59,7 +65,8 @@ function parseMaxBytes(raw: string): number {
  * `SESSION_STRATEGY` (redis|jwt), `REDIS_URL`, `SESSION_JWT_KEYS` (`kid:base64,kid2:base64`),
  * `SESSION_JWT_ACTIVE_KID`, `SESSION_JWT_MAX_BYTES` (entero positivo; si no, falla al arrancar),
  * `SERVICE_API_KEYS` (`id:sha256hex[,id:sha256hex]`, opcional, para `ServiceAuthGuard`) y las cookies
- * (`COOKIE_PREFIX`, `COOKIE_SECURE`, `COOKIE_DOMAIN`; ver `cookieSettingsFromEnv`). Pasá el `env` aislado del host.
+ * (`COOKIE_PREFIX`, `COOKIE_SECURE`, `COOKIE_DOMAIN`; ver `cookieSettingsFromEnv`) y los orígenes (`ALLOWED_ORIGINS`,
+ * `APP_BASE_URL`, `CSRF_ALLOW_SAME_SITE`; ver `originPolicyFromEnv`). Pasá el `env` aislado del host.
  */
 export function sessionOptionsFromEnv(
   env: Record<string, string | undefined> = process.env,
@@ -74,6 +81,7 @@ export function sessionOptionsFromEnv(
       strategy,
       redisUrl: env.REDIS_URL,
       cookies: cookieSettingsFromEnv(env),
+      origins: originPolicyFromEnv(env),
       ...serviceKeysFromEnv(env),
     };
   }
@@ -95,6 +103,7 @@ export function sessionOptionsFromEnv(
       ...(env.SESSION_JWT_MAX_BYTES ? { maxBytes: parseMaxBytes(env.SESSION_JWT_MAX_BYTES) } : {}),
     },
     cookies: cookieSettingsFromEnv(env),
+    origins: originPolicyFromEnv(env),
     ...serviceKeysFromEnv(env),
   };
 }
