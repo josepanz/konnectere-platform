@@ -68,4 +68,8 @@ export const LIBS = UPSTREAM_LIBS.join('|');
 export const isProxyOnly = (m) =>
   !APP_MODULES[m] && !LIB_MODULES.includes(m) && /^[a-z][a-z0-9]*-bff$/.test(m);
 
+/** Un `<id>-web` que no es uno de los repos originales se genera como MFE vacío desde `templates/mfe-web`. */
+export const isWebOnly = (m) =>
+  !APP_MODULES[m] && !LIB_MODULES.includes(m) && /^[a-z][a-z0-9]*-web$/.test(m);
+
 export const NAME_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;

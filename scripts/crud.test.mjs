@@ -251,6 +251,27 @@ describe('proxy-routes.yaml', () => {
     expect(fewer).toContain('/health-extra');
   });
 
+  it('reemplaza las rutas de ejemplo de la plantilla bff-proxy (bloque knx:example)', () => {
+    const template = readFileSync(
+      resolve(import.meta.dirname, '../templates/bff-proxy/proxy-routes.yaml'),
+      'utf8',
+    ).replaceAll('{{MODULE}}', 'acme');
+    // La plantilla sola es válida para el ProxyModule (rutas de ejemplo dentro del bloque).
+    expect(compileRoutes(parseRoutes(template)).length).toBeGreaterThan(0);
+    const first = renderProxyRoutes(template, model, 'acme');
+    expect(first).not.toContain('# knx:example:begin');
+    expect(first).not.toContain('declarada a mano');
+    expect(first).toContain('# knx:generated:begin acme');
+    const routes = compileRoutes(parseRoutes(first));
+    expect(routes).toHaveLength(14);
+    expect(matchRoute(routes, 'POST', '/orders').route.spec.bodyAllowlist).not.toEqual([
+      'customerId',
+      'items',
+      'note',
+    ]);
+    expect(renderProxyRoutes(first, model, 'acme')).toBe(first);
+  });
+
   it('no toca un proxy-routes en JSON', () => {
     expect(() => renderProxyRoutes('{"routes": []}', model, 'acme')).toThrow(/JSON/);
   });

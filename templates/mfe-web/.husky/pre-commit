@@ -1,0 +1,2 @@
+pnpm exec lint-staged --config .husky/lint-staged.json
+node scripts/check-forbidden.mjs

@@ -2,11 +2,15 @@ import { EventEmitter } from 'node:events';
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import { describe, expect, it, vi } from 'vitest';
 import { collectProblems } from './diagnostics.js';
-import { konnectereConfig } from './config.js';
+import { e2ePorts, konnectereConfig } from './config.js';
 import { escapeRegExp, LABELS, userMenuLabel } from './labels.js';
 import { denyUnmockedApi, mockJson, mockSession, problem, setRuntimeEnv } from './mocks.js';
+import { ShellPage } from './shell.js';
 import {
   defaultCredentials,
+  loginViaApi,
+  loginWithForm,
+  mergeCredentials,
   seedMockSession,
   seedSessionCookies,
   sessionFixture,
@@ -59,7 +63,83 @@ describe('konnectereConfig', () => {
   });
 });
 
+describe('puertos (E2E_PORT / E2E_REMOTE_PORT)', () => {
+  it('defaults 4173/4175 (5173 con E2E_REAL) y la opción port', () => {
+    expect(e2ePorts({}, {})).toEqual({ port: 4173, remotePort: 4175 });
+    expect(e2ePorts({}, { E2E_REAL: 'true' })).toEqual({ port: 5173, remotePort: 4175 });
+    expect(e2ePorts({ port: 4500, remotePort: 4501 }, {})).toEqual({
+      port: 4500,
+      remotePort: 4501,
+    });
+  });
+  it('el env pisa la opción; vacío se ignora; inválido falla', () => {
+    expect(
+      e2ePorts({ port: 4500 }, { E2E_PORT: '5300', E2E_REMOTE_PORT: '5301', E2E_REAL: 'true' }),
+    ).toEqual({ port: 5300, remotePort: 5301 });
+    expect(e2ePorts({}, { E2E_PORT: ' ' }).port).toBe(4173);
+    expect(() => e2ePorts({}, { E2E_PORT: '4173x' })).toThrow(/E2E_PORT inválido/);
+    expect(() => e2ePorts({}, { E2E_REMOTE_PORT: '70000' })).toThrow(/E2E_REMOTE_PORT/);
+  });
+  it('konnectereConfig usa E2E_PORT en baseURL y pasa los puertos a los comandos', () => {
+    const config = konnectereConfig({
+      env: { E2E_PORT: '5300', E2E_REMOTE_PORT: '5301' },
+      webServer: ({ port }) => `vite preview --port ${port} --strictPort`,
+      extraWebServers: ({ remotePort }) => [
+        { command: `remote --port ${remotePort}`, url: `http://localhost:${remotePort}` },
+      ],
+    });
+    expect(config.use?.baseURL).toBe('http://localhost:5300');
+    expect(config.webServer).toEqual([
+      expect.objectContaining({
+        command: 'vite preview --port 5300 --strictPort',
+        url: 'http://localhost:5300',
+      }),
+      { command: 'remote --port 5301', url: 'http://localhost:5301' },
+    ]);
+  });
+});
+
 describe('session', () => {
+  it('mergeCredentials ignora undefined (no pisa los defaults)', () => {
+    expect(
+      mergeCredentials({ user: 'demo', password: 'demo' }, { user: undefined, password: 'x' }),
+    ).toEqual({ user: 'demo', password: 'x' });
+    expect(mergeCredentials(undefined, { user: 'ana' }, {})).toEqual({ user: 'ana' });
+  });
+  it('loginWithForm con credenciales undefined usa los defaults', async () => {
+    const filled: string[] = [];
+    const locator = {
+      first: () => locator,
+      fill: async (v: string) => {
+        filled.push(v);
+      },
+      click: async () => undefined,
+    };
+    const page = { getByLabel: () => locator, getByRole: () => locator } as unknown as Page;
+    vi.stubEnv('E2E_USER', 'ana');
+    vi.stubEnv('E2E_PASSWORD', 'secreto');
+    try {
+      await loginWithForm(page, { user: undefined, password: undefined });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(filled).toEqual(['ana', 'secreto']);
+  });
+  it('loginViaApi con credenciales undefined manda los defaults', async () => {
+    const post = vi.fn(async () => ({ ok: () => true, json: async () => ({ ok: 1 }) }));
+    const page = {
+      context: () => ({ addCookies: async () => undefined }),
+      request: { post },
+    } as unknown as Page;
+    await loginViaApi(page, { baseURL: 'http://localhost:4173', user: undefined });
+    const [url, init] = post.mock.calls[0] as unknown as [string, { data: unknown }];
+    expect(url).toBe('http://localhost:4173/api/auth/v1/login/local');
+    expect(init.data).toEqual({
+      identifier: defaultCredentials().user,
+      password: defaultCredentials().password,
+    });
+  });
+
   it('credenciales por defecto y sesión de prueba', () => {
     expect(defaultCredentials({})).toEqual({ user: 'demo', password: 'demo' });
     expect(defaultCredentials({ E2E_USER: 'ana', E2E_PASSWORD: 'x' })).toEqual({
@@ -95,6 +175,41 @@ describe('session', () => {
       'otra',
       null,
     ]);
+  });
+});
+
+describe('ShellPage', () => {
+  function fakeNav(visible: boolean) {
+    const calls: string[] = [];
+    const item = {
+      first: () => item,
+      isVisible: async () => visible,
+      waitFor: async () => {
+        calls.push('wait');
+      },
+      click: async () => {
+        calls.push('click-item');
+      },
+    };
+    const groupButton = {
+      click: async () => {
+        calls.push('click-group');
+      },
+    };
+    const nav = { getByText: () => item, getByRole: () => groupButton };
+    const page = { getByRole: () => nav } as unknown as Page;
+    return { shell: new ShellPage(page), calls };
+  }
+  it('revealNavItem despliega el grupo plegado sin hacer click en el ítem', async () => {
+    const { shell, calls } = fakeNav(false);
+    await shell.revealNavItem('Contactos', 'CRM');
+    expect(calls).toEqual(['click-group', 'wait']);
+  });
+  it('revealNavItem no toca el grupo si el ítem ya se ve; openNavItem además navega', async () => {
+    const { shell, calls } = fakeNav(true);
+    await shell.revealNavItem('Contactos', 'CRM');
+    await shell.openNavItem('Contactos', 'CRM');
+    expect(calls).toEqual(['wait', 'wait', 'click-item']);
   });
 });
 

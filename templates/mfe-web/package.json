@@ -1,0 +1,102 @@
+{
+  "name": "@josepanz/konnectere-{{MODULE}}-web",
+  "version": "0.0.0",
+  "description": "Micro frontend de {{MODULE}}: pantallas generadas con knx:crud desde el OpenAPI del sistema",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "scripts": {
+    "build": "vite build && pnpm build:types",
+    "build:types": "tsc -p tsconfig.build.json",
+    "build:remote": "vite build --config vite.remote.config.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage",
+    "test:watch": "vitest",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify:forbidden": "node scripts/check-forbidden.mjs",
+    "check:size": "node scripts/check-bundle-size.mjs",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm build:remote && pnpm check:size && pnpm verify:forbidden",
+    "prepare": "husky"
+  },
+  "peerDependencies": {
+    "@konnectere/auth-web": "{{AUTH_WEB_VERSION}}",
+    "@konnectere/contracts": "{{BFF_KIT_VERSION}}",
+    "@konnectere/ui": "{{UI_VERSION}}",
+    "@tanstack/react-query": "^5.0.0",
+    "@tanstack/react-table": "^9.3.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-hook-form": "^7.60.0",
+    "react-router": "^8.5.0"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "7.0.14",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@konnectere/auth-web": "npm:@josepanz/konnectere-auth-web@{{AUTH_WEB_VERSION}}",
+    "@konnectere/commitlint-config": "npm:@josepanz/konnectere-commitlint-config@{{CONFIGS_VERSION}}",
+    "@konnectere/contracts": "npm:@josepanz/konnectere-contracts@{{BFF_KIT_VERSION}}",
+    "@konnectere/eslint-config": "npm:@josepanz/konnectere-eslint-config@{{CONFIGS_VERSION}}",
+    "@konnectere/prettier-config": "npm:@josepanz/konnectere-prettier-config@{{CONFIGS_VERSION}}",
+    "@konnectere/tsconfig": "npm:@josepanz/konnectere-tsconfig@{{CONFIGS_VERSION}}",
+    "@konnectere/ui": "npm:@josepanz/konnectere-ui@{{UI_VERSION}}",
+    "@module-federation/vite": "1.26.0",
+    "@semantic-release/changelog": "^7.0.0",
+    "@semantic-release/exec": "^7.1.0",
+    "@semantic-release/git": "^11.0.1",
+    "@semantic-release/github": "^12.0.11",
+    "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-table": "9.3.1",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/node": "^26.6.12",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "conventional-changelog-conventionalcommits": "^10.4.1",
+    "eslint": "10.17.0",
+    "husky": "9.1.7",
+    "jsdom": "31.2.0",
+    "lint-staged": "17.7.0",
+    "msw": "3.0.10",
+    "prettier": "3.10.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "7.93.0",
+    "react-router": "8.5.4",
+    "semantic-release": "26.0.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  },
+  "prettier": "@konnectere/prettier-config"
+}

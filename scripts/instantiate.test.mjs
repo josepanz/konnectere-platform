@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   addProxyBff,
+  addWeb,
   findLeftovers,
   instantiate,
   parseArgs,
@@ -82,6 +83,32 @@ export const modules = [
     src,
     `${B}-shell/k8s/base/kustomization.yaml`,
     `newName: ghcr.io/${O}/${B}-shell\nnamespace: ${B}-develop\n`,
+  );
+  put(
+    src,
+    `${B}-shell/vite.config.ts`,
+    `  const proxy = {
+    '/api/auth': target('DEV_PROXY_AUTH', 3001),
+    '/api/crm': target('DEV_PROXY_CRM', 3003),
+  };
+`,
+  );
+  put(
+    src,
+    `${B}-shell/k8s/ingress/ingress.yaml`,
+    `      paths:
+          - path: /api/auth
+            pathType: Prefix
+            backend: { service: { name: ${B}-auth-bff, port: { number: 80 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: ${B}-shell, port: { number: 80 } } }
+`,
+  );
+  put(
+    src,
+    `${B}-auth-bff/.env.template`,
+    `DATABASE_URL=postgresql://${B}:pw@localhost:5432/${B}_auth\nREDIS_URL=redis://localhost:6379\nSESSION_STRATEGY=redis\nAUTH_PROVIDERS=keycloak,local\n`,
   );
   put(src, `${B}-shell/README.md`, `# ${B}-shell\nVer ../${B}-platform/compose y @${O}/${B}-ui.\n`);
   put(
@@ -526,5 +553,150 @@ describe('marca (tokens.json)', () => {
     expect(() =>
       options({ modules: 'shell,auth-bff', brandTokens: join(root, 'nope.json') }),
     ).toThrow(/brand.tokens/);
+  });
+});
+
+describe('instancia real de punta a punta (fallas corregidas)', () => {
+  const acme = (extra = {}) =>
+    run({
+      modules: 'shell,auth-bff,admin-web,orders-bff,orders-web',
+      identity: 'local,guardian',
+      permissionsSource: 'endpoint',
+      permissionsFormat: 'colon',
+      upstreamUrl: ['orders-bff=https://core.example.test'],
+      ...extra,
+    });
+
+  it('auth-bff conserva su .env.template base y solo agrega el bloque administrado', () => {
+    acme();
+    const env = read('auth-bff', '.env.template');
+    expect(env).toContain('DATABASE_URL=postgresql://acme:pw@localhost:5432/acme_auth');
+    expect(env).toContain('REDIS_URL=redis://localhost:6379');
+    expect(env).toContain('SESSION_STRATEGY=redis');
+    expect(env).toContain('# (definida en el bloque knx:config) AUTH_PROVIDERS=keycloak,local');
+    expect(env.match(/^AUTH_PROVIDERS=/gm)).toEqual(['AUTH_PROVIDERS=']);
+    expect(env).toContain('AUTH_PROVIDERS=local,guardian');
+  });
+
+  it('PERMISSIONS_MAP con fuente endpoint y formato colon lleva module (default: el único BFF proxy)', () => {
+    acme();
+    expect(read('auth-bff', '.env.template')).toContain(
+      'PERMISSIONS_MAP={"format":"colon","module":"orders"}',
+    );
+    expect(
+      JSON.parse(read('shell', 'platform.config.json')).choices.identity.permissionsModule,
+    ).toBe('orders');
+    rmSync(dest, { recursive: true, force: true });
+    acme({ permissionsModule: 'acme' });
+    expect(read('auth-bff', '.env.template')).toContain('"module":"acme"');
+    expect(() =>
+      options({
+        modules: 'shell,auth-bff',
+        identity: 'local,keycloak',
+        permissionsSource: 'token',
+        permissionsFormat: 'dot',
+        permissionsModule: 'Mal',
+      }),
+    ).toThrow(/permissionsModule/);
+  });
+
+  it('BFF proxy: .env.template con servidor, sesión y puerto libre; rutas de ejemplo marcadas', () => {
+    acme();
+    const env = read('orders-bff', '.env.template');
+    expect(env).toMatch(/^PORT=3005$/m);
+    expect(env).toContain('REDIS_URL=redis://localhost:6379');
+    expect(env).toContain('SESSION_STRATEGY=redis');
+    expect(env).toContain('PROXY_ROUTES_FILE=proxy-routes.yaml');
+    expect(env).toContain('PROXY_UPSTREAM_URL=https://core.example.test');
+    expect(read('orders-bff', 'proxy-routes.yaml')).toContain('# knx:example:begin');
+  });
+
+  it('el shell conoce los módulos nuevos: proxy de Vite, Ingress y registro del MFE', () => {
+    acme();
+    expect(read('shell', 'vite.config.ts')).toContain(
+      "'/api/orders': target('DEV_PROXY_ORDERS', 3005),",
+    );
+    expect(read('shell', 'k8s/ingress/ingress.yaml')).toContain(
+      'backend: { service: { name: acme-orders-bff, port: { number: 80 } } }',
+    );
+    expect(read('shell', 'src/modules/registry.ts')).toContain(
+      "import { ordersModule } from '@acme/orders-web';",
+    );
+    expect(read('shell', 'src/app.css')).toContain('@acme/orders-web/dist');
+    expect(JSON.parse(read('shell', 'package.json')).dependencies['@acme/orders-web']).toBe(
+      'npm:@acme/acme-orders-web@0.1.0',
+    );
+  });
+
+  it('un <id>-web nuevo nace como MFE vacío listo para knx:crud, sin restos', () => {
+    const { repos } = acme();
+    expect(repos.map((r) => r.name)).toContain('acme-orders-web');
+    const pkg = JSON.parse(read('orders-web', 'package.json'));
+    expect(pkg).toMatchObject({ name: '@acme/acme-orders-web', version: '0.1.0' });
+    expect(pkg.devDependencies[`@${B}/ui`]).toMatch(new RegExp(`^npm:@${O}/${B}-ui@`));
+    expect(read('orders-web', 'src/module.tsx')).toContain('export const ordersModule');
+    expect(read('orders-web', 'src/generated/index.ts')).toContain('knx:generated');
+    expect(existsSync(join(dest, 'acme-orders-web', '.github/workflows/mfe-notify.yml'))).toBe(
+      true,
+    );
+    expect(JSON.parse(read('orders-web', 'platform.config.json')).module).toBe('orders-web');
+    expect(findLeftovers(readTree(join(dest, 'acme-orders-web')), { consume: true })).toEqual([]);
+  });
+
+  it('rutas de insumos con el nombre del ecosistema: no son restos y se guardan relativas al repo', () => {
+    const tokens = join(root, `${B}-insumos`, 'tokens.json');
+    put(
+      root,
+      `${B}-insumos/tokens.json`,
+      JSON.stringify({ color: { primary: { $value: '#1d4ed8', $type: 'color' } } }),
+    );
+    instantiate(
+      options({
+        modules: 'shell,auth-bff',
+        brandTokens: tokens,
+        mode: 'fork',
+        strict: true,
+        available: ALL,
+      }),
+    );
+    const cfg = JSON.parse(read('shell', 'platform.config.json'));
+    expect(cfg.choices.brand.tokens).toBe(`../../../${B}-insumos/tokens.json`);
+    expect(read('shell', 'docs/decisiones-instalacion.md')).not.toContain(B);
+    expect(existsSync(join(dest, 'acme-shell', 'brand', 'brand.json'))).toBe(true);
+  });
+
+  it('--add-web y --add-proxy-bff agregan módulos a una instancia y los cablean en el shell', () => {
+    run({ modules: 'shell,auth-bff' });
+    const platformRoot = join(src, `${B}-platform`);
+    const web = addWeb({ addWeb: 'billing', dest, noGit: true, available: ALL }, { platformRoot });
+    expect(web.repo.name).toBe('acme-billing-web');
+    expect(web.shell.sort()).toEqual([
+      'acme-shell/package.json',
+      'acme-shell/src/app.css',
+      'acme-shell/src/modules/registry.ts',
+    ]);
+    expect(read('billing-web', 'src/module.tsx')).toContain('billingModule');
+    const bff = addProxyBff(
+      {
+        addProxyBff: 'billing',
+        upstream: 'https://billing.example.test',
+        dest,
+        noGit: true,
+        available: ALL,
+      },
+      { platformRoot },
+    );
+    expect(bff.shell.sort()).toEqual([
+      'acme-shell/k8s/ingress/ingress.yaml',
+      'acme-shell/vite.config.ts',
+    ]);
+    expect(read('billing-bff', '.env.template')).toMatch(/^PORT=3005$/m);
+    expect(read('shell', 'vite.config.ts')).toContain("target('DEV_PROXY_BILLING', 3005)");
+    expect(() =>
+      addWeb({ addWeb: 'billing', dest, noGit: true, available: ALL }, { platformRoot }),
+    ).toThrow(/ya existe/);
+    expect(() =>
+      addWeb({ addWeb: 'crm', dest, noGit: true, available: ALL }, { platformRoot }),
+    ).toThrow(/ecosistema/);
   });
 });

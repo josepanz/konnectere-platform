@@ -4,3 +4,4 @@ CHANGELOG.md
 pnpm-lock.yaml
 compose/keycloak/konnectere-realm.json
 templates/bff-proxy/
+templates/mfe-web/

@@ -10,6 +10,7 @@ import {
   inferRepoName,
   parseArgs,
   planFor,
+  planSync,
   resolveModule,
   sync,
 } from './sync-templates.mjs';
@@ -560,5 +561,54 @@ describe('sync-templates CLI', () => {
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('ERROR: No existe el destino');
     expect(res.stderr).not.toContain('at ');
+  });
+});
+
+describe('MFE vacío (--scaffold, plantilla mfe-web)', () => {
+  it('solo con --kind web --mfe; el esqueleto es create-only', () => {
+    expect(() => planFor('web', { scaffold: true })).toThrow(/--scaffold/);
+    expect(() => planFor('bff', { scaffold: true })).toThrow(/--scaffold/);
+    expect(planFor('web', { mfe: true, scaffold: true })[0]).toEqual([
+      'mfe-web',
+      '.',
+      'create-only',
+    ]);
+    expect(parseArgs(['x', '--kind', 'web', '--mfe', '--scaffold']).scaffold).toBe(true);
+  });
+
+  it('personaliza manifest, paquete y marcador de src/generated para el módulo', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'knx-scaffold-'));
+    const { files } = planSync({
+      target: dir,
+      kind: 'web',
+      mfe: true,
+      scaffold: true,
+      name: 'konnectere-sales-orders-web',
+      module: 'sales-orders',
+    });
+    const file = (rel) => files.find((f) => f.rel === rel)?.content ?? '';
+    expect(file('src/module.tsx')).toContain('export const salesOrdersModule: KonnectereModule');
+    expect(file('src/module.tsx')).toContain("displayName: 'Sales Orders'");
+    expect(file('src/module.tsx')).toContain("export const BASE_PATH = '/sales-orders';");
+    expect(file('vite.remote.config.ts')).toContain("name: 'konnectere_sales_orders'");
+    expect(file('src/generated/index.ts').startsWith('// knx:generated')).toBe(true);
+    const pkg = JSON.parse(file('package.json'));
+    expect(pkg.name).toMatch(/-sales-orders-web$/);
+    expect(pkg.devDependencies['@konnectere/contracts']).toMatch(/^npm:.+@\^\d/);
+    expect(pkg.devDependencies['@konnectere/ui']).toMatch(/@\^\d/);
+    expect(files.map((f) => f.rel)).toContain('.github/workflows/ci.yml');
+    expect(files.filter((f) => /\{\{[A-Z_]+\}\}/.test(f.content)).map((f) => f.rel)).toEqual([]);
+    // Lo existente en el repo no se pisa (create-only).
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    writeFileSync(join(dir, 'src/module.tsx'), '// propio');
+    const again = planSync({
+      target: dir,
+      kind: 'web',
+      mfe: true,
+      scaffold: true,
+      name: 'konnectere-sales-orders-web',
+      module: 'sales-orders',
+    });
+    expect(again.kept).toContain('src/module.tsx');
   });
 });

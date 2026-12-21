@@ -1,0 +1,10 @@
+{
+  "extends": "@konnectere/tsconfig/react-lib.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "emitDeclarationOnly": false,
+    "types": ["vite/client", "node"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "include": ["src", "vitest.setup.ts", "vite*.config.ts"]
+}

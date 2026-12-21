@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defaultChoices } from './lib/choices.mjs';
+import { defaultChoices, setPath } from './lib/choices.mjs';
 import { applyConfigChange } from './knx-config.mjs';
 
 const ALL = { guardian: true, allinone: true, crud: true, otel: true, proxy: true };
@@ -94,5 +94,89 @@ describe('applyConfigChange', () => {
   it('sin choices o sin config falla con un mensaje claro', () => {
     dir = mkdtempSync(join(tmpdir(), 'knx-cfg-cmd-'));
     expect(() => applyConfigChange(dir, 'deploy', 'k8s')).toThrow(/no hay platform.config.json/);
+  });
+});
+
+describe('instancia ya creada', () => {
+  /** Instancia en disco: <root>/acme-<module> con su config, y el auth-bff hermano con el preset guardian. */
+  function instance(module, choices, extra = {}) {
+    const root = mkdtempSync(join(tmpdir(), 'knx-cfg-inst-'));
+    dir = root;
+    const modules = ['shell', 'auth-bff', 'orders-bff'];
+    const repoDir = join(root, `acme-${module}`);
+    mkdirSync(join(root, 'acme-auth-bff', 'src', 'config'), { recursive: true });
+    writeFileSync(
+      join(root, 'acme-auth-bff', 'src', 'config', 'provider-presets.ts'),
+      'export const PROVIDER_PRESETS = { guardian: GUARDIAN };\n',
+    );
+    mkdirSync(repoDir, { recursive: true });
+    writeFileSync(
+      join(repoDir, 'platform.config.json'),
+      JSON.stringify({ name: 'acme', module, mode: 'consume', modules, choices, ...extra }),
+    );
+    return { root, repoDir, platformRoot: join(root, 'platform') };
+  }
+  const guardian = () =>
+    setPath(
+      setPath(
+        defaultChoices({ modules: ['shell', 'auth-bff'] }),
+        'identity.providers',
+        'local,guardian',
+      ),
+      'identity.permissionsSource',
+      'endpoint',
+    );
+
+  it('con guardian ya instalado no exige --allow-pending (preset del auth-bff hermano)', () => {
+    // Registrado como pendiente al instanciar, pero el auth-bff de la instancia ya trae el preset.
+    const { repoDir, platformRoot } = instance('shell', guardian(), { pending: ['guardian'] });
+    const out = applyConfigChange(repoDir, 'deploy', 'k8s', { platformRoot });
+    expect(out.warnings.join()).not.toMatch(/guardian/);
+    expect(JSON.parse(text(out.files, 'platform.config.json')).pending).toBeUndefined();
+  });
+
+  it('lo elegido y no pendiente cuenta como instalado; lo pendiente sigue pidiendo --allow-pending', () => {
+    const choices = setPath(
+      defaultChoices({ modules: ['shell', 'auth-bff'] }),
+      'deploy',
+      'k8s,allinone',
+    );
+    const installed = instance('shell', choices);
+    expect(() =>
+      applyConfigChange(installed.repoDir, 'brand.languages', 'es,en,pt', installed),
+    ).not.toThrow();
+    rmSync(dir, { recursive: true, force: true });
+    const pending = instance('shell', choices, { pending: ['allinone'] });
+    expect(() =>
+      applyConfigChange(pending.repoDir, 'brand.languages', 'es,en,pt', pending),
+    ).toThrow(/allinone/);
+  });
+
+  it('no revalida rutas de insumos que no cambian; las nuevas se guardan relativas al repo', () => {
+    const choices = setPath(guardian(), 'brand.tokens', '../../otra-maquina/tokens.json');
+    const { root, repoDir, platformRoot } = instance('shell', choices);
+    const out = applyConfigChange(repoDir, 'deploy', 'k8s', { platformRoot });
+    expect(JSON.parse(text(out.files, 'platform.config.json')).choices.brand.tokens).toBe(
+      '../../otra-maquina/tokens.json',
+    );
+    writeFileSync(join(root, 'tokens.json'), '{}');
+    const moved = applyConfigChange(repoDir, 'brand.tokens', 'tokens.json', {
+      platformRoot,
+      cwd: root,
+    });
+    expect(JSON.parse(text(moved.files, 'platform.config.json')).choices.brand.tokens).toBe(
+      '../tokens.json',
+    );
+    expect(() =>
+      applyConfigChange(repoDir, 'brand.tokens', 'no-existe.json', { platformRoot, cwd: root }),
+    ).toThrow(/brand.tokens/);
+  });
+
+  it('cambiar a un formato no nativo completa el módulo de PERMISSIONS_MAP', () => {
+    const { repoDir, platformRoot } = instance('auth-bff', guardian());
+    const out = applyConfigChange(repoDir, 'identity.permissionsFormat', 'colon', { platformRoot });
+    expect(text(out.files, '.env.template')).toContain(
+      'PERMISSIONS_MAP={"format":"colon","module":"acme"}',
+    );
   });
 });

@@ -4,8 +4,10 @@
 # - bodyAllowlist: campos permitidos del cuerpo JSON; bodyMode: reject (default) | strip.
 # - scope: scope OAuth2 mínimo del token M2M para la ruta.
 # - auditFields: campos del cuerpo cuyo valor puede ir al evento PROXY_MUTATION (el resto nunca).
-# Se puede generar desde el OpenAPI del sistema con `pnpm knx:crud --proxy` (parte del kit).
+# Se puede generar desde el OpenAPI del sistema con `pnpm knx:crud --proxy` (parte del kit): reemplaza el bloque de
+# ejemplo (knx:example) por el bloque generado (knx:generated). Las rutas escritas a mano fuera de ambos bloques ganan.
 routes:
+  # knx:example:begin — rutas de EJEMPLO de la plantilla: `pnpm knx:crud --proxy` borra este bloque al generar.
   - { method: GET, path: /orders, upstreamPath: /api/orders, permission: '{{MODULE}}:orders.read', query: [page, size, sort] }
   - { method: GET, path: /orders/:id, upstreamPath: /api/orders/:id, params: { id: uuid }, permission: '{{MODULE}}:orders.read' }
   - method: POST
@@ -22,3 +24,4 @@ routes:
     permission: '{{MODULE}}:orders.write'
     scope: orders:write
     bodyAllowlist: [status, note]
+  # knx:example:end

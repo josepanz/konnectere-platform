@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Copia/actualiza las plantillas de Konnectere en un repo destino.
-// Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--migrate] [--proxy] [--dry-run]
+// Uso: node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--migrate] [--proxy] [--scaffold] [--dry-run]
 //   --proxy  el repo es un BFF proxy (sin Prisma): agrega el esqueleto de templates/bff-proxy (solo si falta)
+//   --scaffold  (con --kind web --mfe) agrega el esqueleto de un MFE vacío de templates/mfe-web (solo si falta),
+//            listo para `knx:crud --out`
 //   --mfe    el repo es un MFE (kind lib|web): agrega mfe-notify.yml y scripts/mfe/notify.mjs (ADR 0011)
 //   --shell  el repo es el shell (kind web): agrega mfe-bump.yml, mfe-refresh.yml, mfe-drift-report.yml, mfe-promote.yml, platform-verify.yml y scripts/mfe/* (ADR 0015)
 // docs/CONTRIBUTING.md usa bloques `<!-- konnectere:if mfe|shell -->...<!-- konnectere:end -->` según --mfe/--shell.
@@ -18,6 +20,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './mfe/config.mjs';
+import { templateVars } from './lib/template-vars.mjs';
 import { isOriginalIdentity, renameText, withUpstreamScope } from './lib/identity.mjs';
 
 const KEEP_MARKER = 'konnectere:keep';
@@ -38,6 +41,7 @@ export function parseArgs(argv) {
     else if (arg === '--shell') args.shell = true;
     else if (arg === '--migrate') args.migrate = true;
     else if (arg === '--proxy') args.proxy = true;
+    else if (arg === '--scaffold') args.scaffold = true;
     else rest.push(arg);
   }
   args.target = rest[0];
@@ -136,8 +140,10 @@ function libPlan(mfe) {
   ];
 }
 
-function webPlan({ mfe, shell, migrate }) {
+function webPlan({ mfe, shell, migrate, scaffold }) {
   return [
+    // MFE vacío (manifest, Vite, tsconfig, tests) para un módulo nuevo. Es del repo: solo se crea si falta.
+    ...(scaffold ? [['mfe-web', '.', CREATE_ONLY]] : []),
     [`${WF}/ci-web.yml`, `${GH_WF}/ci.yml`],
     ['docker/Dockerfile.web', 'Dockerfile'],
     ['docker/nginx.conf', 'nginx.conf'],
@@ -168,20 +174,25 @@ function bffPlan(migrate, proxy = false) {
 }
 
 /** Devuelve [rutaPlantilla (relativa a templates/), rutaDestino (relativa al repo)] por tipo de repo. */
-function checkPlanFlags(kind, { mfe, shell, proxy }) {
+function checkPlanFlags(kind, { mfe, shell, proxy, scaffold }) {
   if (proxy && kind !== 'bff') throw new Error('--proxy sólo aplica a --kind bff');
+  if (scaffold && (kind !== 'web' || !mfe))
+    throw new Error('--scaffold sólo aplica a --kind web --mfe');
   if (mfe && kind === 'bff') throw new Error('--mfe sólo aplica a --kind lib|web');
   if (shell && kind !== 'web') throw new Error('--shell sólo aplica a --kind web');
   if (mfe && shell) throw new Error('--mfe y --shell son excluyentes');
 }
 
-export function planFor(kind, { mfe = false, shell = false, migrate = false, proxy = false } = {}) {
-  checkPlanFlags(kind, { mfe, shell, proxy });
+export function planFor(
+  kind,
+  { mfe = false, shell = false, migrate = false, proxy = false, scaffold = false } = {},
+) {
+  checkPlanFlags(kind, { mfe, shell, proxy, scaffold });
   switch (kind) {
     case 'lib':
       return libPlan(mfe);
     case 'web':
-      return webPlan({ mfe, shell, migrate });
+      return webPlan({ mfe, shell, migrate, scaffold });
     case 'bff':
       return bffPlan(migrate, proxy);
     default:
@@ -293,23 +304,6 @@ export function detectMigrate(target) {
   return existsSync(k8s) && [...walk(k8s)].some((f) => basename(f) === 'job-migrate.yaml');
 }
 
-let versionsCache;
-/** Versiones publicadas de las librerías de esta plataforma (rango caret para las plantillas). */
-function platformVersions() {
-  if (!versionsCache) {
-    const read = (pkg) => {
-      try {
-        const file = join(templatesDir, '..', 'packages', pkg, 'package.json');
-        return `^${JSON.parse(readFileSync(file, 'utf8')).version}`;
-      } catch {
-        return '*';
-      }
-    };
-    versionsCache = { kit: read('bff-kit'), configs: read('eslint-config') };
-  }
-  return versionsCache;
-}
-
 function personalize(
   content,
   relPath,
@@ -318,9 +312,8 @@ function personalize(
   let out = applyConditionals(content, { mfe, shell, migrate });
   if (name) out = out.replaceAll('{{REPO_NAME}}', name);
   if (module) out = out.replaceAll('{{MODULE}}', module);
-  out = out
-    .replaceAll('{{BFF_KIT_VERSION}}', platformVersions().kit)
-    .replaceAll('{{CONFIGS_VERSION}}', platformVersions().configs);
+  for (const [token, value] of Object.entries(templateVars(module)))
+    out = out.replaceAll(token, value);
   if (relPath.startsWith('k8s')) {
     if (name) {
       out = out
@@ -382,11 +375,11 @@ function omissionReason({ kind, relPosix, target, config }) {
 }
 
 /** Valida el destino y resuelve el módulo; el módulo es obligatorio en bff (marcador `/api/mod/`). */
-function identityOf({ target, kind, name, module, config, virtual }) {
+function identityOf({ target, kind, name, module, config, virtual, scaffold }) {
   if (!virtual && !existsSync(target)) throw new Error(`No existe el destino: ${target}`);
   const repoName = name ?? inferRepoName(target);
   const moduleId = resolveModule(target, repoName, module, config.name);
-  if (kind === 'bff' && !moduleId)
+  if ((kind === 'bff' || scaffold) && !moduleId)
     throw new Error(
       `No se pudo inferir el módulo de "${repoName}": pasar --module <id> (la plantilla usa /api/mod/ como marcador)`,
     );
@@ -406,18 +399,28 @@ export function planSync({
   shell = false,
   migrate,
   proxy = false,
+  scaffold = false,
   virtual = false,
   config: givenConfig,
 }) {
   const config = givenConfig ?? loadConfig(target);
-  const { repoName, moduleId } = identityOf({ target, kind, name, module, config, virtual });
+  const { repoName, moduleId } = identityOf({
+    target,
+    kind,
+    name,
+    module,
+    config,
+    virtual,
+    scaffold,
+  });
   const files = [];
   const kept = [];
   const skipped = [];
   const withMigrate = kind === 'bff' && !proxy && (migrate ?? (!virtual && detectMigrate(target)));
   const ctx = { name: repoName, module: moduleId, mfe, shell, migrate: withMigrate, config };
 
-  for (const [from, to, mode] of planFor(kind, { mfe, shell, migrate: withMigrate, proxy })) {
+  const flags = { mfe, shell, migrate: withMigrate, proxy, scaffold };
+  for (const [from, to, mode] of planFor(kind, flags)) {
     for (const [file, rel] of expandEntry(from, to)) {
       const relPosix = rel.split('\\').join('/');
       const omitted = omissionReason({ kind, relPosix, target, config });
@@ -455,7 +458,7 @@ function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.target || !args.kind) {
     console.error(
-      'Uso: sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--migrate] [--proxy] [--dry-run]',
+      'Uso: sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe] [--shell] [--migrate] [--proxy] [--scaffold] [--dry-run]',
     );
     process.exit(2);
   }

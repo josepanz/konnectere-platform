@@ -4,6 +4,7 @@ import { mockSession } from './mocks.js';
 import {
   loginViaApi,
   loginWithForm,
+  mergeCredentials,
   seedMockSession,
   sessionFixture,
   type Credentials,
@@ -81,7 +82,7 @@ export const test = base.extend<KonnectereFixtures & KonnectereOptions>({
 
   login: async ({ page, shell, credentials, loginMode, baseURL }, use) => {
     await use(async (override) => {
-      const creds = { ...credentials, ...override };
+      const creds = mergeCredentials(credentials, override);
       if (loginMode === 'api') {
         await loginViaApi(page, { ...creds, ...(baseURL ? { baseURL } : {}) });
         await page.goto('/');
