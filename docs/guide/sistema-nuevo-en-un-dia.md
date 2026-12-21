@@ -435,21 +435,21 @@ for r in shell auth-bff admin-bff content orders-bff; do pnpm knx:config cookie.
 
 ## 12. Checklist final de seguridad (OWASP API Top 10)
 
-| Riesgo / control                | Verificar en `acme`                                                                                                                   |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| API1 BOLA/IDOR                  | `params` tipados en cada ruta con `:id` (`uuid`/`int`/`pattern`); el core reautoriza con `req.actor` y verifica propiedad del dato.   |
-| API2 Broken authentication      | Ninguna ruta de negocio pública (solo `/health`); cookies `HttpOnly; Secure; SameSite`; tokens M2M cortos; aserción ≤ 60 s con `jti`. |
-| API3 BOPLA / mass assignment    | `bodyAllowlist` en toda mutación (`bodyMode: reject`); rutas sin schema en el OpenAPI completadas a mano.                             |
-| API4 Consumo sin límites        | Rate limit por sesión/IP, `maxBodyBytes`, timeouts, `query` allowlist, paginación máxima del core.                                    |
-| API5 BFLA                       | `permission` por método + ruta; roles de guardian mapeados al mínimo necesario (`PERMISSIONS_MAP`).                                   |
-| API6 Flujos sensibles           | CSRF en mutaciones; `PROXY_MUTATION` auditado con `auditFields` sin datos personales.                                                 |
-| API7 SSRF                       | `PROXY_UPSTREAM_URL` fijo por config; sin redirecciones seguidas.                                                                     |
-| API8 Misconfiguration           | Issuer `https` en producción (sin `ALLOW_INSECURE`); CORS cerrado; errores RFC 9457 sin stack; secretos solo en Secret/`*_FILE`.      |
-| API9 Inventario                 | `proxy-routes.yaml` revisado (sin rutas de ejemplo de la plantilla); `/internal/routes` coincide con lo esperado.                     |
-| API10 Consumo inseguro de APIs  | Errores del upstream saneados; tamaño máximo de respuesta.                                                                            |
-| Suplantación del actor / replay | `X-Actor-Assertion` activo (salvo `session-token`/`token-exchange`); el core usa `RedisReplayCache` con varias réplicas.              |
-| Secretos y rotación             | `M2M_CLIENT_SECRET_PREVIOUS` para rotar; clave del actor rotada con `kid`; nada en `.env.template` ni en el repo (gitleaks en CI).    |
-| Trazabilidad                    | Mismo `traceId` en auditoría del proxy, del core y en Jaeger (OTel on).                                                               |
+| Riesgo / control                | Verificar en `acme`                                                                                                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API1 BOLA/IDOR                  | `params` tipados en cada ruta con `:id` (`uuid`/`int`/`pattern`); el core reautoriza con `req.actor` y verifica propiedad del dato.                                                                                       |
+| API2 Broken authentication      | Ninguna ruta de negocio pública (solo `/health`); cookies `HttpOnly; Secure; SameSite`; tokens M2M cortos; aserción ≤ 60 s con `jti`.                                                                                     |
+| API3 BOPLA / mass assignment    | `bodyAllowlist` obligatorio en toda mutación (el BFF no arranca sin él; `bodyMode: reject`); sin schema en el OpenAPI, `[]` y los campos a mano. `bodyPassthrough: true` solo como escape explícito (avisado y auditado). |
+| API4 Consumo sin límites        | Rate limit por sesión/IP, `maxBodyBytes`, timeouts, `query` allowlist, paginación máxima del core.                                                                                                                        |
+| API5 BFLA                       | `permission` por método + ruta; roles de guardian mapeados al mínimo necesario (`PERMISSIONS_MAP`).                                                                                                                       |
+| API6 Flujos sensibles           | CSRF en mutaciones; `PROXY_MUTATION` auditado con `auditFields` sin datos personales.                                                                                                                                     |
+| API7 SSRF                       | `PROXY_UPSTREAM_URL` fijo por config; sin redirecciones seguidas.                                                                                                                                                         |
+| API8 Misconfiguration           | Issuer `https` en producción (sin `ALLOW_INSECURE`); CORS cerrado; errores RFC 9457 sin stack; secretos solo en Secret/`*_FILE`.                                                                                          |
+| API9 Inventario                 | `proxy-routes.yaml` revisado (sin rutas de ejemplo de la plantilla); `/internal/routes` coincide con lo esperado.                                                                                                         |
+| API10 Consumo inseguro de APIs  | Errores del upstream saneados; tamaño máximo de respuesta.                                                                                                                                                                |
+| Suplantación del actor / replay | `X-Actor-Assertion` activo (salvo `session-token`/`token-exchange`); el core usa `RedisReplayCache` con varias réplicas.                                                                                                  |
+| Secretos y rotación             | `M2M_CLIENT_SECRET_PREVIOUS` para rotar; clave del actor rotada con `kid`; nada en `.env.template` ni en el repo (gitleaks en CI).                                                                                        |
+| Trazabilidad                    | Mismo `traceId` en auditoría del proxy, del core y en Jaeger (OTel on).                                                                                                                                                   |
 
 ## Troubleshooting
 

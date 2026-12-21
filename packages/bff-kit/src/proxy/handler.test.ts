@@ -361,6 +361,29 @@ describe('reenvío seguro', () => {
     expect((await p.call('/orders', { method: 'POST', body: '[1]' })).status).toBe(400);
   });
 
+  it('bodyPassthrough: reenvía el cuerpo sin filtrar y queda en PROXY_MUTATION', async () => {
+    const p = await proxy(
+      { mode: 'none' },
+      {
+        routes: compileRoutes([
+          {
+            method: 'POST',
+            path: '/orders',
+            upstreamPath: '/api/orders',
+            permission: 'orders:orders.write',
+            bodyPassthrough: true,
+          },
+        ]),
+      },
+    );
+    expect((await p.call('/orders', { method: 'POST', body: '{"libre":1}' })).status).toBe(200);
+    expect(seen[0]?.body).toBe('{"libre":1}');
+    expect(events.at(-1)).toMatchObject({
+      code: 'PROXY_MUTATION',
+      detail: { bodyPassthrough: true },
+    });
+  });
+
   it('límite de tamaño del cuerpo -> 413', async () => {
     const p = await proxy();
     const big = JSON.stringify({ customer: 'x'.repeat(500), total: 1 });

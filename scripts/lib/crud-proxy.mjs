@@ -54,7 +54,9 @@ export function routesOf(resource, module) {
       ...(params && path === item ? { params } : {}),
       permission: perm(action),
       scope: write,
-      ...(fields ? { bodyAllowlist: fields } : { noSchema: true }),
+      // bodyAllowlist es obligatorio en mutaciones (bff-kit falla al arrancar sin él): sin schema, [] (solo {} o vacío).
+      bodyAllowlist: fields ?? [],
+      ...(fields ? {} : { noSchema: true }),
       ...(audit.length ? { auditFields: audit } : {}),
     });
   };
@@ -130,7 +132,7 @@ export function routeYaml(route) {
   if (route.bodyAllowlist) lines.push(`    bodyAllowlist: ${flowList(route.bodyAllowlist)}`);
   if (route.noSchema)
     lines.push(
-      '    # sin schema de cuerpo en el OpenAPI: declarar bodyAllowlist (BOPLA) a mano fuera de este bloque',
+      '    # sin schema de cuerpo en el OpenAPI: bodyAllowlist vacío; declarar los campos a mano fuera de este bloque',
     );
   if (route.auditFields) lines.push(`    auditFields: ${flowList(route.auditFields)}`);
   return lines;

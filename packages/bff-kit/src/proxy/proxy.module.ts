@@ -67,7 +67,9 @@ export class ProxyModule implements OnModuleInit {
 
   static forRoot(options: ProxyModuleOptions): DynamicModule {
     // Falla al arrancar (no en la primera request) si las rutas o la configuración son inválidas.
-    const routes = compileRoutes(loadRoutes(options.routes));
+    const routes = compileRoutes(loadRoutes(options.routes), {
+      warn: (m) => console.warn(`[proxy] ${m}`),
+    });
     return {
       module: ProxyModule,
       providers: [

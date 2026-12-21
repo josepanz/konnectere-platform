@@ -12,7 +12,7 @@ import {
 import { parseArgs, plan, resolveOptions, run } from './crud.mjs';
 import { buildModel } from './lib/crud-model.mjs';
 import { parseOpenApi } from './lib/crud-openapi.mjs';
-import { renderProxyRoutes } from './lib/crud-proxy.mjs';
+import { renderProxyRoutes, routeYaml, routesOf } from './lib/crud-proxy.mjs';
 import { HEADER } from './lib/crud-web.mjs';
 
 const FIXTURE = resolve(import.meta.dirname, 'fixtures/crud/acme-openapi.yaml');
@@ -270,6 +270,25 @@ describe('proxy-routes.yaml', () => {
       'note',
     ]);
     expect(renderProxyRoutes(first, model, 'acme')).toBe(first);
+  });
+
+  it('toda mutación lleva bodyAllowlist; sin schema de cuerpo, [] (compila con bff-kit)', () => {
+    for (const route of compileRoutes(parseRoutes(yaml)))
+      if (route.methods.some((m) => ['POST', 'PUT', 'PATCH'].includes(m)))
+        expect(Array.isArray(route.spec.bodyAllowlist)).toBe(true);
+    const resource = {
+      id: 'tickets',
+      ops: { create: {}, update: { method: 'PUT' } },
+      upstream: { collection: '/api/tickets', item: '/api/tickets/{id}' },
+      idParam: { param: 'id', type: 'uuid' },
+    };
+    const routes = routesOf(resource, 'acme');
+    expect(routes.map((r) => r.bodyAllowlist)).toEqual([[], []]);
+    const lines = routeYaml(routes[0]);
+    expect(lines).toContain('    bodyAllowlist: []');
+    expect(lines.join('\n')).toContain('sin schema de cuerpo en el OpenAPI: bodyAllowlist vacío');
+    const generated = `routes:\n${routes.flatMap(routeYaml).join('\n')}\n`;
+    expect(compileRoutes(parseRoutes(generated))).toHaveLength(2);
   });
 
   it('no toca un proxy-routes en JSON', () => {

@@ -1,7 +1,9 @@
 # Rutas que este BFF expone hacia el sistema existente. Lo que no figura acá responde 404 (allowlist, nunca proxy abierto).
 # - permission: obligatorio (o `authenticatedOnly: true`). Formato <modulo>:<recurso>.<accion>.
 # - params: uuid | int | slug | { pattern: '<regex>' } (por defecto slug). Se validan antes de reenviar.
-# - bodyAllowlist: campos permitidos del cuerpo JSON; bodyMode: reject (default) | strip.
+# - bodyAllowlist: campos permitidos del cuerpo JSON; OBLIGATORIO en POST/PUT/PATCH ([] si no lleva cuerpo; sin él el BFF no
+#   arranca). bodyMode: reject (default) | strip. Escape explícito: bodyPassthrough: true (avisa al arrancar y queda en
+#   PROXY_MUTATION); no combinarlo con bodyAllowlist.
 # - scope: scope OAuth2 mínimo del token M2M para la ruta.
 # - auditFields: campos del cuerpo cuyo valor puede ir al evento PROXY_MUTATION (el resto nunca).
 # Se puede generar desde el OpenAPI del sistema con `pnpm knx:crud --proxy` (parte del kit): reemplaza el bloque de
@@ -24,4 +26,11 @@ routes:
     permission: '{{MODULE}}:orders.write'
     scope: orders:write
     bodyAllowlist: [status, note]
+  - method: POST
+    path: /orders/:id/cancel
+    upstreamPath: /api/orders/:id/cancel
+    params: { id: uuid }
+    permission: '{{MODULE}}:orders.write'
+    scope: orders:write
+    bodyAllowlist: [] # sin cuerpo: solo {} o vacío
   # knx:example:end

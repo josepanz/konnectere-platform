@@ -133,6 +133,7 @@ class ProxyEngine {
           permissions: r.permissions,
           scope: r.spec.scope ?? null,
           bodyAllowlist: r.spec.bodyAllowlist ?? null,
+          bodyPassthrough: r.spec.bodyPassthrough === true,
         })),
       );
       res.writeHead(200, {
@@ -345,6 +346,7 @@ class ProxyEngine {
         route: route.spec.path,
         status: result.status,
         durationMs: Date.now() - call.started,
+        ...(route.spec.bodyPassthrough === true ? { bodyPassthrough: true } : {}),
         ...auditedFields(route, body),
       });
     }
