@@ -1,3 +1,26 @@
+## [1.14.0-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.13.0...v1.14.0-next.1) (2026-12-21)
+
+### Features
+
+* **allinone:** host que monta varios BFF y el shell en un solo proceso ([6f059a5](https://github.com/josepanz/konnectere-platform/commit/6f059a5167674845ca629384de2990146a3cf758))
+* **bff-kit:** ProxyModule, verificador M2M del core y plantilla bff-proxy ([2cc45bb](https://github.com/josepanz/konnectere-platform/commit/2cc45bb7d33cc6319c78145508921bf0382ff9d6))
+* **bff-kit:** TelemetryModule opcional de OpenTelemetry y perfil observability de compose ([fa3bd72](https://github.com/josepanz/konnectere-platform/commit/fa3bd72bd270502b26788f244a5dc9aac8f2e40c))
+* **compose:** agrega el perfil opcional guardian para desarrollo ([20b05e5](https://github.com/josepanz/konnectere-platform/commit/20b05e5336b05d6d72263448eebff50ccadb9965))
+* **contracts:** PermissionMapper para formatos de permisos de otros sistemas ([7ce88a0](https://github.com/josepanz/konnectere-platform/commit/7ce88a027dd39c9108c60a295879291b11d7b964))
+* **e2e-kit:** kit de Playwright con sesión sin IdP, page object del shell, mocks y a11y ([6505a4c](https://github.com/josepanz/konnectere-platform/commit/6505a4c66d9ed6c56a05cfd53db2f0375e3170e2))
+* **scripts:** knx:brand importa tokens de marca W3C, Style Dictionary y Tokens Studio ([d7478ff](https://github.com/josepanz/konnectere-platform/commit/d7478ff6f8af98a68f6a457a1c796cb243b705c4))
+* **scripts:** knx:crud genera pantallas CRUD y rutas del BFF proxy desde un OpenAPI ([4dc22d2](https://github.com/josepanz/konnectere-platform/commit/4dc22d215695d4469a5b06da6559ede5b4343639))
+* **scripts:** knx:new genera MFE vacíos y cablea los módulos nuevos en el shell ([17862ad](https://github.com/josepanz/konnectere-platform/commit/17862ad29148ed633439033c838ccfb84082c852))
+* **scripts:** knx:new indica el comando knx:crud de cada BFF proxy con OpenAPI ([5b0f4a1](https://github.com/josepanz/konnectere-platform/commit/5b0f4a166d3884b7eeacbdd8fb8ce89ba5395891))
+* **scripts:** konnectere.config.json e instanciado de sistemas nuevos (knx:new) ([51c4266](https://github.com/josepanz/konnectere-platform/commit/51c42664ff47617ea3d46f01286945f6a385b573))
+* **scripts:** wizard de elecciones al instanciar y knx:config ([8e4a07e](https://github.com/josepanz/konnectere-platform/commit/8e4a07e67f72018521bf8505df62f44183b07ca8))
+
+### Bug Fixes
+
+* **allinone:** servir el shell desde un índice armado al arrancar, sin rutas del request en fs ([717c754](https://github.com/josepanz/konnectere-platform/commit/717c754a40924365a07e286fddce2d1509e887fd))
+* **e2e-kit:** agrega revealNavItem, ignora credenciales undefined y permite puertos por env ([f9543de](https://github.com/josepanz/konnectere-platform/commit/f9543de1201bd9c2cdac075446eb1408f79c9bfa))
+* **scripts:** corrige env base, módulo de permisos, knx:config y rutas de ejemplo del proxy ([722150c](https://github.com/josepanz/konnectere-platform/commit/722150caae850ec8246017a1871927b22631c8a6))
+
 ## [1.14.0-beta.4](https://github.com/josepanz/konnectere-platform/compare/v1.14.0-beta.3...v1.14.0-beta.4) (2026-12-21)
 
 ### Features
