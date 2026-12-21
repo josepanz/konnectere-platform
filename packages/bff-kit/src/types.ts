@@ -26,6 +26,8 @@ export interface RequestLike {
   headers: Record<string, string | string[] | undefined>;
   session?: StoredSession;
   requestId?: string;
+  /** traceId de la traza (OTel activo) o, sin OTel, ausente: los consumidores caen a `requestId`. */
+  traceId?: string;
   /** IP del cliente (Express la resuelve según `trust proxy`). */
   ip?: string;
 }

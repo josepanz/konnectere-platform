@@ -40,7 +40,7 @@ Convenciones:
 **Invocación.**
 
 ```bash
-node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe | --shell] [--migrate] [--dry-run]
+node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [--module <id>] [--mfe | --shell] [--migrate] [--proxy] [--scaffold] [--dry-run]
 ```
 
 **Opciones.**
@@ -54,6 +54,8 @@ node scripts/sync-templates.mjs <repoPath> --kind web|lib|bff [--name <repo>] [-
 | `--mfe`      | boolean                 | `false`                | El repo es un MFE (`lib` o `web`). Agrega `mfe-notify.yml` (GitHub y GitLab) y `scripts/mfe/notify.mjs` y `lib.mjs`.                                                                                                                            | `:31`, `:78-83`, `:151`                 |
 | `--shell`    | boolean                 | `false`                | El repo es el shell (sólo `web`). Agrega `mfe-bump.yml`, `mfe-drift-report.yml`, `mfe-promote.yml` (y `.gitlab/ci/mfe-promote.yml`), `platform-verify.yml`, `scripts/mfe/{bump,drift,lib,promote,channel-guard}.mjs`. Protege `k8s/` existente. | `:32`, `:84-92`, `:152`, `:281`         |
 | `--migrate`  | boolean                 | Detectado              | Activa Job de migraciones (sólo `bff`). Si no se pasa, se detecta por target `migrate` en el Dockerfile o por `job-migrate.yaml` bajo `k8s/`.                                                                                                   | `:33`, `:243-252`, `:313`               |
+| `--proxy`    | boolean                 | `false`                | Con `--kind bff`: agrega el esqueleto del BFF proxy (`templates/bff-proxy`, create-only) y omite el Job de migraciones.                                                                                                                         |
+| `--scaffold` | boolean                 | `false`                | Con `--kind web --mfe`: agrega el esqueleto de un MFE vacío (`templates/mfe-web`, create-only) listo para `knx:crud --out`; exige un módulo (`--module` o inferido).                                                                            |
 | `--dry-run`  | boolean                 | `false`                | Lista qué escribiría sin escribir.                                                                                                                                                                                                              | `:30`, `:324`                           |
 
 **Nota sobre `--module`.** Orden de resolución: `--module`; luego `ARG MODULE_ID=<id>` del Dockerfile destino si existe y no es `mod`; luego el nombre del repo con el patrón `konnectere-<id>` (con sufijo `-bff` o `-web` opcional). Para `--kind bff` si no se resuelve, falla (`:307-310`).

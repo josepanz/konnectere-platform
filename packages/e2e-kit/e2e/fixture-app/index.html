@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Acme Backoffice</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      const T = {
+        es: {
+          nav: 'Navegación principal',
+          home: 'Inicio',
+          contacts: 'Contactos',
+          menu: (n) => `Menú de ${n}`,
+          logout: 'Cerrar sesión',
+          lang: 'Idioma',
+          theme: 'Cambiar tema',
+          light: 'Claro',
+          dark: 'Oscuro',
+          system: 'Sistema',
+          hello: (n) => `Hola, ${n}`,
+          user: 'Usuario',
+          password: 'Contraseña',
+          submit: 'Ingresar',
+        },
+        en: {
+          nav: 'Main navigation',
+          home: 'Home',
+          contacts: 'Contacts',
+          menu: (n) => `${n} menu`,
+          logout: 'Sign out',
+          lang: 'Language',
+          theme: 'Change theme',
+          light: 'Light',
+          dark: 'Dark',
+          system: 'System',
+          hello: (n) => `Hello, ${n}`,
+          user: 'Username',
+          password: 'Password',
+          submit: 'Sign in',
+        },
+      };
+      let locale = localStorage.getItem('locale') || 'es';
+      let session = null;
+      const app = document.getElementById('app');
+      const go = (path) => {
+        history.pushState({}, '', path);
+        render();
+      };
+
+      async function loadSession() {
+        const mock = sessionStorage.getItem('knx:mock:session');
+        if (mock) return JSON.parse(mock);
+        const res = await fetch('/api/auth/v1/session');
+        return res.ok ? res.json() : null;
+      }
+
+      function loginView(t) {
+        app.innerHTML = `<main><h1>Login</h1><form id="f">
+          <label for="u">${t.user}</label><input id="u" autocomplete="username" />
+          <label for="p">${t.password}</label><input id="p" type="password" />
+          <button type="submit">${t.submit}</button><p role="alert" id="err"></p></form></main>`;
+        document.getElementById('f').onsubmit = async (e) => {
+          e.preventDefault();
+          const csrf = Math.random().toString(16).slice(2);
+          document.cookie = `knx_csrf=${csrf}; path=/`;
+          const res = await fetch('/api/auth/v1/login/local', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-csrf-token': csrf },
+            body: JSON.stringify({
+              identifier: document.getElementById('u').value,
+              password: document.getElementById('p').value,
+            }),
+          });
+          if (!res.ok) {
+            document.getElementById('err').textContent = 'Credenciales inválidas';
+            return;
+          }
+          session = await (await fetch('/api/auth/v1/session')).json();
+          go('/');
+        };
+      }
+
+      function shellView(t) {
+        const path = location.pathname;
+        const name = session.displayName;
+        app.innerHTML = `
+          <header>
+            <button role="combobox" aria-label="${t.lang}" aria-expanded="false" id="lang">${locale}</button>
+            <div role="listbox" id="langs" hidden><div role="option" data-l="es">Español</div><div role="option" data-l="en">English</div></div>
+            <button aria-label="${t.theme}" aria-haspopup="menu" id="theme">☀</button>
+            <div role="menu" id="themes" hidden>
+              <div role="menuitemradio" aria-checked="false" data-t="light">${t.light}</div>
+              <div role="menuitemradio" aria-checked="false" data-t="dark">${t.dark}</div>
+              <div role="menuitemradio" aria-checked="false" data-t="system">${t.system}</div>
+            </div>
+            <button aria-haspopup="menu" id="um">${t.menu(name)}</button>
+            <div role="menu" id="umm" hidden><div role="menuitem" id="lo">${t.logout}</div></div>
+          </header>
+          <nav aria-label="${t.nav}">
+            <a href="/" data-go="/">${t.home}</a>
+            <button id="crm" aria-expanded="false">CRM</button>
+            <div id="crmItems" hidden><a href="/crm/contacts" data-go="/crm/contacts">${t.contacts}</a></div>
+          </nav>
+          <main>${path === '/crm/contacts' ? `<h1>${t.contacts}</h1>` : `<h1>${t.hello(name)}</h1>`}
+            <img src="data:," alt="" /></main>
+          <div role="dialog" id="palette" aria-label="Paleta" hidden><button data-go="/">${t.home}</button></div>`;
+        app.querySelectorAll('[data-go]').forEach(
+          (a) =>
+            (a.onclick = (e) => {
+              e.preventDefault();
+              go(a.dataset.go);
+            }),
+        );
+        document.getElementById('crm').onclick = () =>
+          (document.getElementById('crmItems').hidden = false);
+        document.getElementById('lang').onclick = () =>
+          (document.getElementById('langs').hidden = false);
+        app.querySelectorAll('[data-l]').forEach(
+          (o) =>
+            (o.onclick = () => {
+              locale = o.dataset.l;
+              localStorage.setItem('locale', locale);
+              render();
+            }),
+        );
+        document.getElementById('theme').onclick = () =>
+          (document.getElementById('themes').hidden = false);
+        app.querySelectorAll('[data-t]').forEach(
+          (o) =>
+            (o.onclick = () => {
+              document.documentElement.classList.toggle('dark', o.dataset.t === 'dark');
+              document.getElementById('themes').hidden = true;
+            }),
+        );
+        document.getElementById('um').onclick = () =>
+          (document.getElementById('umm').hidden = false);
+        document.getElementById('lo').onclick = async () => {
+          await fetch('/api/auth/v1/logout', { method: 'POST' });
+          sessionStorage.removeItem('knx:mock:session');
+          session = null;
+          go('/auth/logged-out');
+        };
+      }
+
+      async function render() {
+        const t = T[locale];
+        document.documentElement.lang = locale;
+        const path = location.pathname;
+        if (path === '/auth/logged-out') {
+          app.innerHTML = '<main><h1>Sesión cerrada</h1></main>';
+          return;
+        }
+        if (path === '/boom') {
+          await fetch('/api/boom');
+          console.error('algo falló');
+        }
+        if (path.startsWith('/auth/login')) return loginView(t);
+        session ??= await loadSession();
+        if (!session) return go('/auth/login');
+        shellView(t);
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+          e.preventDefault();
+          document.getElementById('palette').hidden = false;
+        }
+      });
+      window.onpopstate = render;
+      render();
+    </script>
+  </body>
+</html>

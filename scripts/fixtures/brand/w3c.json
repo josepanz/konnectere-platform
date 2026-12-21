@@ -1,0 +1,41 @@
+{
+  "color": {
+    "$type": "color",
+    "blue": { "500": { "$value": "#2563eb" }, "300": { "$value": "#93c5fd" } },
+    "brand": {
+      "primary": { "$value": "{color.blue.500}" },
+      "on-primary": { "$value": { "colorSpace": "srgb", "components": [1, 1, 1] } }
+    },
+    "surface": { "$value": "#ffffff" },
+    "text": { "$value": "#0f172a" },
+    "danger": { "$value": "hsl(0 72% 40%)" },
+    "outline": { "$value": "#e2e8f0" },
+    "dark": {
+      "surface": { "$value": "#0b1220" },
+      "text": { "$value": "#f8fafc" },
+      "brand": {
+        "primary": { "$value": "{color.blue.300}" },
+        "on-primary": { "$value": "#0b1220" }
+      }
+    },
+    "gradient-hero": { "$value": "#ff00aa" }
+  },
+  "radius": { "md": { "$type": "dimension", "$value": { "value": 0.5, "unit": "rem" } } },
+  "font": {
+    "family": {
+      "sans": { "$type": "fontFamily", "$value": ["Inter", "Helvetica Neue", "sans-serif"] }
+    }
+  },
+  "shadow": {
+    "md": {
+      "$type": "shadow",
+      "$value": {
+        "offsetX": "0px",
+        "offsetY": "4px",
+        "blur": "12px",
+        "spread": "0px",
+        "color": "rgba(15, 23, 42, 0.12)"
+      }
+    }
+  }
+}

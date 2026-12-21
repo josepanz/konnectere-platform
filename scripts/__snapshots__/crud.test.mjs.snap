@@ -1,0 +1,825 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`knx:crud (CLI) > snapshot del código generado por recurso, catálogo e índice > src/generated/customers/routes.tsx 1`] = `
+"// knx:generated — no editar: se regenera con \`pnpm knx:crud\` (personalizar en *.overrides.tsx)
+import { lazy } from 'react';
+import type { RouteObject } from 'react-router';
+import { resourceRoutes } from '../_kit/routes';
+import { customersResource } from './resource';
+
+/** Rutas de customers (relativas al basePath del módulo), con carga diferida. */
+export const customersRoutes: RouteObject[] = resourceRoutes(customersResource, {
+  list: lazy(() => import('./list-page')),
+  detail: lazy(() => import('./detail-page')),
+  form: lazy(() => import('./form-page')),
+  edit: lazy(() => import('./edit-page')),
+});
+"
+`;
+
+exports[`knx:crud (CLI) > snapshot del código generado por recurso, catálogo e índice > src/generated/index.ts 1`] = `
+"// knx:generated — no editar: se regenera con \`pnpm knx:crud\` (personalizar en *.overrides.tsx)
+import type { ModuleContext, NavItem, Permission } from '@konnectere/contracts';
+import type { RouteObject } from 'react-router';
+import { setCrudHttp } from './_kit/http';
+import { crudText, setCrudLocale } from './_kit/i18n';
+import { customersRoutes } from './customers/routes';
+import { ordersRoutes } from './orders/routes';
+import { productsRoutes } from './products/routes';
+
+/** Rutas privadas (relativas al basePath) de las pantallas generadas: sumarlas a \`routes.private\` del manifest. */
+export const generatedRoutes: RouteObject[] = [
+  ...customersRoutes,
+  ...ordersRoutes,
+  ...productsRoutes,
+];
+
+/** Permisos que usan las pantallas generadas (para \`permissions\` del manifest). */
+export const GENERATED_PERMISSIONS: readonly Permission[] = [
+  'acme:customers.read',
+  'acme:customers.create',
+  'acme:customers.update',
+  'acme:customers.delete',
+  'acme:orders.read',
+  'acme:orders.create',
+  'acme:orders.update',
+  'acme:orders.delete',
+  'acme:products.read',
+  'acme:products.create',
+  'acme:products.update',
+];
+
+/** Entradas de navegación (una por recurso con listado), en el idioma actual. */
+export function generatedNavigation(locale?: string): NavItem[] {
+  return [
+    {
+      id: 'acme-customers',
+      key: 'nav.customers',
+      path: '/acme/customers',
+      permission: 'acme:customers.read',
+      order: 1,
+    },
+    {
+      id: 'acme-orders',
+      key: 'nav.orders',
+      path: '/acme/orders',
+      permission: 'acme:orders.read',
+      order: 2,
+    },
+    {
+      id: 'acme-products',
+      key: 'nav.products',
+      path: '/acme/products',
+      permission: 'acme:products.read',
+      order: 3,
+    },
+  ].map(({ key, ...item }) => ({
+    ...item,
+    permission: item.permission as Permission,
+    label: crudText(key, locale),
+  }));
+}
+
+/** Llamar desde \`init(ctx)\` del manifest: cliente HTTP e idioma del shell. */
+export function initGenerated(ctx: ModuleContext): void {
+  setCrudHttp(ctx.http);
+  setCrudLocale(ctx.i18n?.locale);
+}
+
+export { crudMessages, CRUD_MODULE } from './messages';
+export { customersClient, customersResource } from './customers/resource';
+export { ordersClient, ordersResource } from './orders/resource';
+export { productsClient, productsResource } from './products/resource';
+export type * from './customers/types';
+export type * from './orders/types';
+export type * from './products/types';
+"
+`;
+
+exports[`knx:crud (CLI) > snapshot del código generado por recurso, catálogo e índice > src/generated/messages.ts 1`] = `
+"// knx:generated — no editar: se regenera con \`pnpm knx:crud\` (personalizar en *.overrides.tsx)
+import { defineMessages } from '@konnectere/ui';
+import { mergeMessages } from './_kit/merge';
+import { overrides as customersOverrides } from './customers/customers.overrides';
+import { overrides as ordersOverrides } from './orders/orders.overrides';
+import { overrides as productsOverrides } from './products/products.overrides';
+
+export const CRUD_MODULE = 'acme';
+export const DEFAULT_LOCALE = 'es';
+
+const generated = {
+  es: {
+    'crud.actions': 'Acciones',
+    'crud.all': 'todos',
+    'crud.cancel': 'Cancelar',
+    'crud.confirmDelete': 'Se eliminará «{name}». Esta acción no se puede deshacer.',
+    'crud.confirmDeleteTitle': '¿Eliminar el registro?',
+    'crud.delete': 'Eliminar',
+    'crud.edit': 'Editar',
+    'crud.emptyDescription': 'Todavía no hay datos o ninguno coincide con la búsqueda.',
+    'crud.emptyTitle': 'No hay registros',
+    'crud.forbidden': 'No tenés permiso para esta acción.',
+    'crud.loadError': 'No se pudieron cargar los datos.',
+    'crud.new': 'Nuevo',
+    'crud.no': 'No',
+    'crud.none': 'Ninguno',
+    'crud.notFound': 'El registro no existe.',
+    'crud.onePerLine': 'Un valor por línea.',
+    'crud.retry': 'Reintentar',
+    'crud.save': 'Guardar',
+    'crud.search': 'Buscar…',
+    'crud.select': 'Seleccionar',
+    'crud.unexpectedError': 'Ocurrió un error inesperado. Probá de nuevo.',
+    'crud.validation.date': 'Ingresá una fecha válida.',
+    'crud.validation.email': 'Ingresá un email válido.',
+    'crud.validation.integer': 'Ingresá un número entero.',
+    'crud.validation.json': 'El JSON no es válido.',
+    'crud.validation.max': 'Debe ser menor o igual a {max}.',
+    'crud.validation.maxLength': 'Debe tener como máximo {max} caracteres.',
+    'crud.validation.min': 'Debe ser mayor o igual a {min}.',
+    'crud.validation.minLength': 'Debe tener al menos {min} caracteres.',
+    'crud.validation.number': 'Ingresá un número.',
+    'crud.validation.pattern': 'El formato no es válido.',
+    'crud.validation.required': 'Este campo es obligatorio.',
+    'crud.validation.url': 'Ingresá una URL válida (http/https).',
+    'crud.validation.uuid': 'Ingresá un identificador UUID válido.',
+    'crud.yes': 'Sí',
+    'customers.description': '',
+    'customers.edit': 'Editar customer',
+    'customers.enums.segments.online': 'Online',
+    'customers.enums.segments.retail': 'Retail',
+    'customers.enums.segments.wholesale': 'Wholesale',
+    'customers.fields.active': 'Active',
+    'customers.fields.email': 'Email',
+    'customers.fields.id': 'Id',
+    'customers.fields.name': 'Razón social',
+    'customers.fields.segments': 'Segments',
+    'customers.fields.website': 'Website',
+    'customers.filters.active': 'Active',
+    'customers.new': 'Crear customer',
+    'customers.title': 'Customers',
+    'nav.customers': 'Customers',
+    'nav.orders': 'Orders',
+    'nav.products': 'Products',
+    'orders.description': '',
+    'orders.edit': 'Editar order',
+    'orders.enums.status.CANCELLED': 'Cancelled',
+    'orders.enums.status.CONFIRMED': 'Confirmed',
+    'orders.enums.status.DRAFT': 'Draft',
+    'orders.enums.status.SHIPPED': 'Shipped',
+    'orders.fields.createdAt': 'Created at',
+    'orders.fields.customerId': 'Cliente',
+    'orders.fields.deliveryDate': 'Delivery date',
+    'orders.fields.id': 'Id',
+    'orders.fields.lines': 'Lines',
+    'orders.fields.note': 'Note',
+    'orders.fields.number': 'Número',
+    'orders.fields.shippingAddress': 'Shipping address',
+    'orders.fields.shippingAddress.city': 'City',
+    'orders.fields.shippingAddress.street': 'Street',
+    'orders.fields.shippingAddress.zip': 'Zip',
+    'orders.fields.status': 'Status',
+    'orders.fields.total': 'Total',
+    'orders.filters.customerId': 'Customer id',
+    'orders.filters.status': 'Status',
+    'orders.help.deliveryDate': 'Fecha prometida de entrega',
+    'orders.new': 'Crear order',
+    'orders.title': 'Orders',
+    'products.description': '',
+    'products.edit': 'Editar product',
+    'products.fields.name': 'Name',
+    'products.fields.price': 'Price',
+    'products.fields.secret': 'Secret',
+    'products.fields.sku': 'Sku',
+    'products.fields.stock': 'Stock',
+    'products.new': 'Crear product',
+    'products.title': 'Products',
+  },
+  en: {
+    'crud.actions': 'Actions',
+    'crud.all': 'all',
+    'crud.cancel': 'Cancel',
+    'crud.confirmDelete': '“{name}” will be deleted. This cannot be undone.',
+    'crud.confirmDeleteTitle': 'Delete the record?',
+    'crud.delete': 'Delete',
+    'crud.edit': 'Edit',
+    'crud.emptyDescription': 'There is no data yet or nothing matches the search.',
+    'crud.emptyTitle': 'No records',
+    'crud.forbidden': 'You are not allowed to perform this action.',
+    'crud.loadError': 'Could not load the data.',
+    'crud.new': 'New',
+    'crud.no': 'No',
+    'crud.none': 'None',
+    'crud.notFound': 'The record does not exist.',
+    'crud.onePerLine': 'One value per line.',
+    'crud.retry': 'Retry',
+    'crud.save': 'Save',
+    'crud.search': 'Search…',
+    'crud.select': 'Select',
+    'crud.unexpectedError': 'Something went wrong. Please try again.',
+    'crud.validation.date': 'Enter a valid date.',
+    'crud.validation.email': 'Enter a valid email.',
+    'crud.validation.integer': 'Enter a whole number.',
+    'crud.validation.json': 'The JSON is not valid.',
+    'crud.validation.max': 'Must be less than or equal to {max}.',
+    'crud.validation.maxLength': 'Must be at most {max} characters.',
+    'crud.validation.min': 'Must be greater than or equal to {min}.',
+    'crud.validation.minLength': 'Must be at least {min} characters.',
+    'crud.validation.number': 'Enter a number.',
+    'crud.validation.pattern': 'The format is not valid.',
+    'crud.validation.required': 'This field is required.',
+    'crud.validation.url': 'Enter a valid URL (http/https).',
+    'crud.validation.uuid': 'Enter a valid UUID.',
+    'crud.yes': 'Yes',
+    'customers.description': '',
+    'customers.edit': 'Edit customer',
+    'customers.enums.segments.online': 'Online',
+    'customers.enums.segments.retail': 'Retail',
+    'customers.enums.segments.wholesale': 'Wholesale',
+    'customers.fields.active': 'Active',
+    'customers.fields.email': 'Email',
+    'customers.fields.id': 'Id',
+    'customers.fields.name': 'Razón social',
+    'customers.fields.segments': 'Segments',
+    'customers.fields.website': 'Website',
+    'customers.filters.active': 'Active',
+    'customers.new': 'New customer',
+    'customers.title': 'Customers',
+    'nav.customers': 'Customers',
+    'nav.orders': 'Orders',
+    'nav.products': 'Products',
+    'orders.description': '',
+    'orders.edit': 'Edit order',
+    'orders.enums.status.CANCELLED': 'Cancelled',
+    'orders.enums.status.CONFIRMED': 'Confirmed',
+    'orders.enums.status.DRAFT': 'Draft',
+    'orders.enums.status.SHIPPED': 'Shipped',
+    'orders.fields.createdAt': 'Created at',
+    'orders.fields.customerId': 'Cliente',
+    'orders.fields.deliveryDate': 'Delivery date',
+    'orders.fields.id': 'Id',
+    'orders.fields.lines': 'Lines',
+    'orders.fields.note': 'Note',
+    'orders.fields.number': 'Número',
+    'orders.fields.shippingAddress': 'Shipping address',
+    'orders.fields.shippingAddress.city': 'City',
+    'orders.fields.shippingAddress.street': 'Street',
+    'orders.fields.shippingAddress.zip': 'Zip',
+    'orders.fields.status': 'Status',
+    'orders.fields.total': 'Total',
+    'orders.filters.customerId': 'Customer id',
+    'orders.filters.status': 'Status',
+    'orders.help.deliveryDate': 'Fecha prometida de entrega',
+    'orders.new': 'New order',
+    'orders.title': 'Orders',
+    'products.description': '',
+    'products.edit': 'Edit product',
+    'products.fields.name': 'Name',
+    'products.fields.price': 'Price',
+    'products.fields.secret': 'Secret',
+    'products.fields.sku': 'Sku',
+    'products.fields.stock': 'Stock',
+    'products.new': 'New product',
+    'products.title': 'Products',
+  },
+};
+
+/** Catálogo i18n de las pantallas generadas (los overrides de cada recurso pisan sus claves). */
+export const crudMessages = defineMessages(
+  \`\${CRUD_MODULE}-crud\`,
+  mergeMessages(generated, [
+    customersOverrides.messages,
+    ordersOverrides.messages,
+    productsOverrides.messages,
+  ]),
+);
+"
+`;
+
+exports[`knx:crud (CLI) > snapshot del código generado por recurso, catálogo e índice > src/generated/orders/resource.ts 1`] = `
+"// knx:generated — no editar: se regenera con \`pnpm knx:crud\` (personalizar en *.overrides.tsx)
+import type { TFunction } from '@konnectere/ui';
+import { resourceClient } from '../_kit/client';
+import { withOverrides, type ResourceDescriptor } from '../_kit/descriptor';
+import { buildFormSchema } from '../_kit/values';
+import { overrides } from './orders.overrides';
+import type { Order } from './types';
+
+/** Orders: descriptor derivado del OpenAPI (upstream /api/orders). */
+export const ordersDescriptor: ResourceDescriptor = {
+  id: 'orders',
+  module: 'acme',
+  apiPath: '/orders',
+  routePath: '/acme/orders',
+  idField: 'id',
+  idType: 'uuid',
+  titleField: 'number',
+  permissions: {
+    read: 'acme:orders.read',
+    create: 'acme:orders.create',
+    update: 'acme:orders.update',
+    delete: 'acme:orders.delete',
+  },
+  operations: {
+    list: true,
+    get: true,
+    create: true,
+    update: 'PATCH',
+    delete: true,
+  },
+  list: {
+    pagination: {
+      style: 'page',
+      pageParam: 'page',
+      sizeParam: 'size',
+      base: 1,
+      pageSize: 20,
+    },
+    sort: {
+      param: 'sort',
+      style: 'prefix',
+      fields: ['createdAt', 'total'],
+    },
+    searchParam: 'q',
+    filters: [
+      {
+        name: 'status',
+        type: 'string',
+        enum: ['DRAFT', 'CONFIRMED', 'SHIPPED', 'CANCELLED'],
+      },
+      {
+        name: 'customerId',
+        type: 'string',
+        format: 'uuid',
+      },
+    ],
+    itemsKey: 'items',
+    totalKey: 'total',
+  },
+  entity: [
+    {
+      name: 'id',
+      required: true,
+      type: 'string',
+      format: 'uuid',
+      readOnly: true,
+    },
+    {
+      name: 'number',
+      required: true,
+      type: 'string',
+      readOnly: true,
+    },
+    {
+      name: 'total',
+      type: 'number',
+      readOnly: true,
+    },
+    {
+      name: 'createdAt',
+      type: 'string',
+      format: 'date-time',
+      readOnly: true,
+    },
+    {
+      name: 'customerId',
+      type: 'string',
+      format: 'uuid',
+    },
+    {
+      name: 'status',
+      type: 'string',
+      enum: ['DRAFT', 'CONFIRMED', 'SHIPPED', 'CANCELLED'],
+    },
+    {
+      name: 'deliveryDate',
+      type: 'string',
+      format: 'date',
+      help: true,
+    },
+    {
+      name: 'note',
+      nullable: true,
+      type: 'string',
+      maxLength: 2000,
+    },
+    {
+      name: 'shippingAddress',
+      type: 'object',
+      fields: [
+        {
+          name: 'street',
+          required: true,
+          type: 'string',
+          maxLength: 120,
+        },
+        {
+          name: 'city',
+          required: true,
+          type: 'string',
+          maxLength: 80,
+        },
+        {
+          name: 'zip',
+          type: 'string',
+          pattern: '^[0-9]{4,6}$',
+        },
+      ],
+    },
+    {
+      name: 'lines',
+      type: 'array',
+      item: {
+        name: 'item',
+        type: 'object',
+        fields: [
+          {
+            name: 'productSku',
+            type: 'string',
+          },
+          {
+            name: 'quantity',
+            type: 'integer',
+            minimum: 1,
+          },
+        ],
+      },
+    },
+  ],
+  columns: ['number', 'total', 'createdAt', 'customerId', 'status', 'deliveryDate'],
+  createFields: [
+    {
+      name: 'customerId',
+      required: true,
+      type: 'string',
+      format: 'uuid',
+    },
+    {
+      name: 'status',
+      required: true,
+      type: 'string',
+      enum: ['DRAFT', 'CONFIRMED', 'SHIPPED', 'CANCELLED'],
+    },
+    {
+      name: 'deliveryDate',
+      type: 'string',
+      format: 'date',
+      help: true,
+    },
+    {
+      name: 'note',
+      nullable: true,
+      type: 'string',
+      maxLength: 2000,
+    },
+    {
+      name: 'shippingAddress',
+      type: 'object',
+      fields: [
+        {
+          name: 'street',
+          required: true,
+          type: 'string',
+          maxLength: 120,
+        },
+        {
+          name: 'city',
+          required: true,
+          type: 'string',
+          maxLength: 80,
+        },
+        {
+          name: 'zip',
+          type: 'string',
+          pattern: '^[0-9]{4,6}$',
+        },
+      ],
+    },
+    {
+      name: 'lines',
+      type: 'array',
+      item: {
+        name: 'item',
+        type: 'object',
+        fields: [
+          {
+            name: 'productSku',
+            type: 'string',
+          },
+          {
+            name: 'quantity',
+            type: 'integer',
+            minimum: 1,
+          },
+        ],
+      },
+    },
+  ],
+  updateFields: [
+    {
+      name: 'status',
+      type: 'string',
+      enum: ['DRAFT', 'CONFIRMED', 'SHIPPED', 'CANCELLED'],
+    },
+    {
+      name: 'deliveryDate',
+      type: 'string',
+      format: 'date',
+    },
+    {
+      name: 'note',
+      nullable: true,
+      type: 'string',
+      maxLength: 2000,
+    },
+  ],
+};
+
+export const ordersResource = withOverrides<Order>(ordersDescriptor, overrides);
+export const ordersClient = resourceClient<Order>(ordersResource);
+
+/** Schemas zod del formulario (alta y edición) derivados del OpenAPI. */
+export const createOrderSchema = (t: TFunction) => buildFormSchema(ordersResource.createFields, t);
+export const updateOrderSchema = (t: TFunction) => buildFormSchema(ordersResource.updateFields, t);
+"
+`;
+
+exports[`knx:crud (CLI) > snapshot del código generado por recurso, catálogo e índice > src/generated/orders/types.ts 1`] = `
+"// knx:generated — no editar: se regenera con \`pnpm knx:crud\` (personalizar en *.overrides.tsx)
+export type OrderStatus = 'DRAFT' | 'CONFIRMED' | 'SHIPPED' | 'CANCELLED';
+
+/** Order (respuesta del upstream). */
+export interface Order {
+  id: string;
+  number: string;
+  total?: number;
+  createdAt?: string;
+  customerId?: string;
+  status?: OrderStatus;
+  deliveryDate?: string;
+  note?: string | null;
+  shippingAddress?: { street: string; city: string; zip?: string };
+  lines?: Array<{ productSku?: string; quantity?: number }>;
+}
+
+/** Cuerpo del alta. */
+export interface OrderCreate {
+  customerId: string;
+  status: OrderStatus;
+  deliveryDate?: string;
+  note?: string | null;
+  shippingAddress?: { street: string; city: string; zip?: string };
+  lines?: Array<{ productSku?: string; quantity?: number }>;
+}
+
+/** Cuerpo de la edición. */
+export interface OrderUpdate {
+  status?: OrderStatus;
+  deliveryDate?: string;
+  note?: string | null;
+}
+"
+`;
+
+exports[`knx:crud (CLI) > snapshot del código generado por recurso, catálogo e índice > src/generated/products/resource.ts 1`] = `
+"// knx:generated — no editar: se regenera con \`pnpm knx:crud\` (personalizar en *.overrides.tsx)
+import type { TFunction } from '@konnectere/ui';
+import { resourceClient } from '../_kit/client';
+import { withOverrides, type ResourceDescriptor } from '../_kit/descriptor';
+import { buildFormSchema } from '../_kit/values';
+import { overrides } from './products.overrides';
+import type { Product } from './types';
+
+/** Products: descriptor derivado del OpenAPI (upstream /api/products). */
+export const productsDescriptor: ResourceDescriptor = {
+  id: 'products',
+  module: 'acme',
+  apiPath: '/products',
+  routePath: '/acme/products',
+  idField: 'sku',
+  idType: {
+    pattern: '[A-Z]{3}-[0-9]{4}',
+  },
+  titleField: 'name',
+  permissions: {
+    read: 'acme:products.read',
+    create: 'acme:products.create',
+    update: 'acme:products.update',
+  },
+  operations: {
+    list: true,
+    get: true,
+    create: true,
+    update: 'PUT',
+    delete: false,
+  },
+  list: {
+    pagination: {
+      style: 'none',
+      pageSize: 20,
+    },
+    filters: [],
+    itemsKey: null,
+  },
+  entity: [
+    {
+      name: 'sku',
+      required: true,
+      type: 'string',
+      pattern: '^[A-Z]{3}-[0-9]{4}$',
+    },
+    {
+      name: 'name',
+      required: true,
+      type: 'string',
+    },
+    {
+      name: 'price',
+      required: true,
+      type: 'number',
+      minimum: 0,
+    },
+    {
+      name: 'stock',
+      type: 'integer',
+      minimum: 0,
+    },
+  ],
+  columns: ['name', 'sku', 'price', 'stock'],
+  createFields: [
+    {
+      name: 'sku',
+      required: true,
+      type: 'string',
+      pattern: '^[A-Z]{3}-[0-9]{4}$',
+    },
+    {
+      name: 'name',
+      required: true,
+      type: 'string',
+    },
+    {
+      name: 'price',
+      required: true,
+      type: 'number',
+      minimum: 0,
+    },
+    {
+      name: 'stock',
+      type: 'integer',
+      minimum: 0,
+    },
+    {
+      name: 'secret',
+      type: 'string',
+      writeOnly: true,
+    },
+  ],
+  updateFields: [
+    {
+      name: 'sku',
+      required: true,
+      type: 'string',
+      pattern: '^[A-Z]{3}-[0-9]{4}$',
+    },
+    {
+      name: 'name',
+      required: true,
+      type: 'string',
+    },
+    {
+      name: 'price',
+      required: true,
+      type: 'number',
+      minimum: 0,
+    },
+    {
+      name: 'stock',
+      type: 'integer',
+      minimum: 0,
+    },
+    {
+      name: 'secret',
+      type: 'string',
+      writeOnly: true,
+    },
+  ],
+};
+
+export const productsResource = withOverrides<Product>(productsDescriptor, overrides);
+export const productsClient = resourceClient<Product>(productsResource);
+
+/** Schemas zod del formulario (alta y edición) derivados del OpenAPI. */
+export const createProductSchema = (t: TFunction) =>
+  buildFormSchema(productsResource.createFields, t);
+export const updateProductSchema = (t: TFunction) =>
+  buildFormSchema(productsResource.updateFields, t);
+"
+`;
+
+exports[`knx:crud (CLI) > snapshot del código generado por recurso, catálogo e índice > src/generated/proxy-routes.yaml 1`] = `
+"# knx:generated — rutas del BFF proxy generadas desde el OpenAPI con \`pnpm knx:crud --proxy\`.
+# Lo que no figura acá responde 404 (allowlist). Se pueden agregar rutas a mano fuera del bloque administrado.
+routes:
+  # knx:generated:begin acme — no editar: pnpm knx:crud --proxy (lo escrito fuera del bloque gana)
+  - method: GET
+    path: /customers
+    upstreamPath: /api/customers
+    permission: 'acme:customers.read'
+    scope: 'customers:read'
+    query: [cursor, limit, search, active]
+  - method: GET
+    path: '/customers/:customerId'
+    upstreamPath: '/api/customers/:customerId'
+    params:
+      customerId: int
+    permission: 'acme:customers.read'
+    scope: 'customers:read'
+  - method: POST
+    path: /customers
+    upstreamPath: /api/customers
+    permission: 'acme:customers.create'
+    scope: 'customers:write'
+    bodyAllowlist: [name, email, website, active, segments]
+  - method: PUT
+    path: '/customers/:customerId'
+    upstreamPath: '/api/customers/:customerId'
+    params:
+      customerId: int
+    permission: 'acme:customers.update'
+    scope: 'customers:write'
+    bodyAllowlist: [name, email, website, active, segments]
+  - method: DELETE
+    path: '/customers/:customerId'
+    upstreamPath: '/api/customers/:customerId'
+    params:
+      customerId: int
+    permission: 'acme:customers.delete'
+    scope: 'customers:write'
+  - method: GET
+    path: /orders
+    upstreamPath: /api/orders
+    permission: 'acme:orders.read'
+    scope: 'orders:read'
+    query: [page, size, sort, q, status, customerId]
+  - method: GET
+    path: '/orders/:id'
+    upstreamPath: '/api/orders/:id'
+    params:
+      id: uuid
+    permission: 'acme:orders.read'
+    scope: 'orders:read'
+  - method: POST
+    path: /orders
+    upstreamPath: /api/orders
+    permission: 'acme:orders.create'
+    scope: 'orders:write'
+    bodyAllowlist: [customerId, status, deliveryDate, note, shippingAddress, lines]
+    auditFields: [status]
+  - method: PATCH
+    path: '/orders/:id'
+    upstreamPath: '/api/orders/:id'
+    params:
+      id: uuid
+    permission: 'acme:orders.update'
+    scope: 'orders:write'
+    bodyAllowlist: [status, deliveryDate, note]
+    auditFields: [status]
+  - method: DELETE
+    path: '/orders/:id'
+    upstreamPath: '/api/orders/:id'
+    params:
+      id: uuid
+    permission: 'acme:orders.delete'
+    scope: 'orders:write'
+  - method: GET
+    path: /products
+    upstreamPath: /api/products
+    permission: 'acme:products.read'
+    scope: 'products:read'
+  - method: GET
+    path: '/products/:sku'
+    upstreamPath: '/api/products/:sku'
+    params:
+      sku:
+        pattern: '[A-Z]{3}-[0-9]{4}'
+    permission: 'acme:products.read'
+    scope: 'products:read'
+  - method: POST
+    path: /products
+    upstreamPath: /api/products
+    permission: 'acme:products.create'
+    scope: 'products:write'
+    bodyAllowlist: [sku, name, price, stock, secret]
+  - method: PUT
+    path: '/products/:sku'
+    upstreamPath: '/api/products/:sku'
+    params:
+      sku:
+        pattern: '[A-Z]{3}-[0-9]{4}'
+    permission: 'acme:products.update'
+    scope: 'products:write'
+    bodyAllowlist: [sku, name, price, stock, secret]
+  # knx:generated:end acme
+"
+`;

@@ -7,12 +7,12 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_CONFIG, loadConfig, mfeAliasPattern, resolveConfig } from './config.mjs';
 import { CHANNEL_BY_BRANCH, aliasPackage, installedVersion } from './lib.mjs';
 
 export const LABEL = 'mfe-drift';
 export const ISSUE_TITLE = 'Atraso de MFEs respecto a su canal';
 const REGISTRY = 'https://npm.pkg.github.com';
-const MFE_DEP = /^@konnectere\/[a-z0-9-]+-web$/;
 
 /** Parte un semver en números del núcleo y identificadores de prerrelease. */
 function parseSemver(v) {
@@ -70,11 +70,12 @@ export function newestForChannel(distTags, channel) {
 }
 
 /** MFEs registrados en un package.json: { alias, pkg, installed }. */
-export function registeredMfes(packageJson) {
+export function registeredMfes(packageJson, config = resolveConfig(DEFAULT_CONFIG)) {
+  const mfeDep = mfeAliasPattern(config);
   const deps = { ...(packageJson.devDependencies ?? {}), ...(packageJson.dependencies ?? {}) };
   const out = [];
   for (const [alias, spec] of Object.entries(deps)) {
-    if (!MFE_DEP.test(alias)) continue;
+    if (!mfeDep.test(alias)) continue;
     const pkg = aliasPackage(spec);
     if (pkg) out.push({ alias, pkg, installed: installedVersion(spec), spec });
   }
@@ -130,7 +131,7 @@ function collectRows() {
       console.log(`[mfe-drift] sin rama origin/${branch}: se omite.`);
       continue;
     }
-    for (const mfe of registeredMfes(JSON.parse(show.out))) {
+    for (const mfe of registeredMfes(JSON.parse(show.out), loadConfig())) {
       if (!tagCache.has(mfe.pkg)) tagCache.set(mfe.pkg, distTags(mfe.pkg));
       const target = newestForChannel(tagCache.get(mfe.pkg), CHANNEL_BY_BRANCH[branch]);
       rows.push({ branch, ...mfe, tagVersion: target?.version });

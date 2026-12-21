@@ -62,7 +62,7 @@ export function contextOf(request: AuditRequest): AuditContext {
   return {
     actor: actorOf(request),
     reason: reasonOf(request),
-    traceId: request.requestId,
+    traceId: request.traceId ?? request.requestId,
     ip: maskIp(request.ip),
     userAgent: summarizeUserAgent(headerValue(request.headers['user-agent'])),
     source: request.service ? 'm2m' : 'http',

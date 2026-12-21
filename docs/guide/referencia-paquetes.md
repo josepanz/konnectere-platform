@@ -707,6 +707,12 @@ export async function sealSession(data: NewSession): Promise<string> {
 
 Verificado: el ejemplo de Nest y el de JWT compilan con TypeScript 7.0.2 (`experimentalDecorators`, `emitDecoratorMetadata`, `useDefineForClassFields: false`, `skipLibCheck: true`) sobre copias compiladas de `contracts` y `bff-kit`. Comprobado en ejecución (Node, sin HTTP): `SessionModule`/`sessionOptionsFromEnv` lanzan los errores de la tabla de troubleshooting; `JwtSessionStore` hace roundtrip `create`→`get`; `RedisSessionStore` con un cliente falso hace `create`→`get` con clave `knx:sess:` y sid de 43 caracteres; `ServiceAuthGuard` y `parseServiceApiKeys` se comportan como se describe en la tabla. No se levantó un servidor HTTP (no está instalado el adaptador de Express/Fastify en el entorno de verificación).
 
+### 6.8 OpenTelemetry (`telemetry/`)
+
+`TelemetryModule.forRoot({ serviceName })`, `startTelemetry`, `activeTraceContext`, `traceLogFields` y la entrada
+`@konnectere/bff-kit/telemetry/register` (para `node --import`). Apagado salvo `OTEL_ENABLED=true`; bff-kit no depende de
+OpenTelemetry. Detalle completo en [observabilidad.md](observabilidad.md).
+
 ---
 
 ## 7. Auditoría (`@konnectere/contracts` y `@konnectere/bff-kit`)

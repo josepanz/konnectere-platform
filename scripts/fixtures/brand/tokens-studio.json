@@ -1,0 +1,45 @@
+{
+  "global": {
+    "color": {
+      "blue": {
+        "500": { "value": "#2563eb", "type": "color" },
+        "300": { "value": "#93c5fd", "type": "color" }
+      },
+      "white": { "value": "#ffffff", "type": "color" },
+      "ink": { "value": "#0b1220", "type": "color" }
+    },
+    "radii": { "md": { "value": "10px", "type": "borderRadius" } },
+    "fontFamilies": { "sans": { "value": "Inter", "type": "fontFamilies" } },
+    "elevation": {
+      "md": {
+        "value": {
+          "x": "0",
+          "y": "2",
+          "blur": "8",
+          "spread": "0",
+          "color": "#00000020",
+          "type": "dropShadow"
+        },
+        "type": "boxShadow"
+      }
+    }
+  },
+  "light": {
+    "color": {
+      "primary": { "value": "{color.blue.500}", "type": "color" },
+      "primary-foreground": { "value": "{color.white}", "type": "color" },
+      "background": { "value": "{color.white}", "type": "color" },
+      "foreground": { "value": "{color.ink}", "type": "color" }
+    }
+  },
+  "dark": {
+    "color": {
+      "primary": { "value": "{color.blue.300}", "type": "color" },
+      "primary-foreground": { "value": "{color.ink}", "type": "color" },
+      "background": { "value": "{color.ink}", "type": "color" },
+      "foreground": { "value": "{color.white}", "type": "color" }
+    }
+  },
+  "$themes": [],
+  "$metadata": { "tokenSetOrder": ["global", "light", "dark"] }
+}
