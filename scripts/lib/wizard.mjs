@@ -9,6 +9,7 @@ import {
   DEPLOYS,
   LANGUAGES,
   M2M_MODES,
+  MAPPED_SOURCES,
   PERMISSION_FORMATS,
   PERMISSION_SOURCES,
   PROVIDERS,
@@ -16,6 +17,9 @@ import {
 
 const DEFAULT_MODULES = 'shell,auth-bff,admin-bff,admin-web,content,content-web';
 const list = (text) => text.split(',').map((m) => m.trim());
+/** `<id>-bff` que no es un repo del ecosistema: nace como BFF proxy. */
+const isNewBff = (m) =>
+  /^[a-z][a-z0-9]*-bff$/.test(m) && !BUSINESS_BFFS.includes(m) && m !== 'auth-bff';
 const yes = (v) => ['s', 'si', 'sí', 'y', 'yes', 'on', 'true'].includes(String(v).toLowerCase());
 
 /** `ask` real sobre stdin/stdout. Devuelve `{ ask, close }`. */
@@ -63,13 +67,19 @@ async function askIdentity(out, fill) {
     `Fuente de permisos (${PERMISSION_SOURCES.join('|')})`,
     oidc ? 'token' : 'local',
   );
-  if (['token', 'mixed'].includes(out.permissionsSource)) {
-    await fill(
-      'permissionsFormat',
-      `Formato de permisos del IdP (${PERMISSION_FORMATS.join('|')})`,
-      'native',
-    );
-  }
+  if (!MAPPED_SOURCES.includes(out.permissionsSource)) return;
+  await fill(
+    'permissionsFormat',
+    `Formato de permisos del IdP (${PERMISSION_FORMATS.join('|')})`,
+    list(out.identity).includes('guardian') ? 'colon' : 'native',
+  );
+  if (out.permissionsFormat === 'native') return;
+  const proxies = list(out.modules ?? '').filter(isNewBff);
+  await fill(
+    'permissionsModule',
+    'Módulo de los permisos traducidos (<modulo>:<recurso>.<accion>; el --module de knx:crud)',
+    proxies.length === 1 ? proxies[0].replace(/-bff$/, '') : out.name,
+  );
 }
 
 const has = (flagList, module) => (flagList ?? []).some((i) => i.startsWith(`${module}=`));
@@ -122,10 +132,12 @@ async function askBffs(out, ask, modules) {
     if (mode === 'proxy') await askProxy(out, ask, module);
   }
   // Los <id>-bff nuevos nacen como proxy: se preguntan sus datos igual.
-  for (const module of modules.filter(
-    (m) => /^[a-z][a-z0-9]*-bff$/.test(m) && !BUSINESS_BFFS.includes(m) && m !== 'auth-bff',
-  )) {
+  for (const module of modules.filter(isNewBff)) {
     await askProxy(out, ask, module);
+    const web = module.replace(/-bff$/, '-web');
+    if (list(out.modules).includes(web)) continue;
+    if (yes(await ask(`${module}: crear el MFE ${web} vacío (listo para knx:crud) (s/n)`, 's')))
+      out.modules = `${out.modules},${web}`;
   }
 }
 

@@ -1,12 +1,14 @@
 // Elecciones de instalación (wizard de `knx:new` y `knx:config`): esquema, defaults, validación y artefactos generados.
 // Sin efectos salvo las lecturas inyectables (`exists`). Se guarda en `platform.config.json` bajo `choices`.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { BUSINESS_BFFS, actorEnabled } from './choices-constants.mjs';
+import { BUSINESS_BFFS, MAPPED_SOURCES, actorEnabled } from './choices-constants.mjs';
 
 export * from './choices-constants.mjs';
-export { validateChoices } from './choices-validate.mjs';
+import { validateChoices } from './choices-validate.mjs';
+
+export { validateChoices };
 
 /** Detecta qué piezas existen. `platformRoot` y `source` (carpeta con los repos originales) son inyectables. */
 export function detectAvailability({ platformRoot, source, exists = existsSync, read }) {
@@ -27,6 +29,38 @@ export function detectAvailability({ platformRoot, source, exists = existsSync, 
     otel: has('packages', 'bff-kit', 'src', 'telemetry'),
     proxy: has('packages', 'bff-kit', 'src', 'proxy'),
   };
+}
+
+/**
+ * Piezas ya instaladas en una instancia creada: las que sus elecciones usan y `pending` no lista (si hubieran faltado,
+ * knx:new las habría registrado como pendientes) y el preset guardian si el auth-bff hermano lo trae (`dest` = carpeta
+ * de la instancia).
+ */
+export function instanceAvailability(
+  config,
+  { dest, exists = existsSync, read = (p) => readFileSync(p, 'utf8') } = {},
+) {
+  const installed = {};
+  const { pending: required } = validateChoices(config.choices ?? {}, {
+    modules: config.modules ?? [],
+    available: {},
+    allowPending: true,
+    exists: () => true,
+  });
+  for (const piece of required)
+    if (!(config.pending ?? []).includes(piece)) installed[piece] = true;
+  if (dest && config.name) {
+    const presets = join(dest, `${config.name}-auth-bff`, 'src/config/provider-presets.ts');
+    if (exists(presets) && read(presets).includes('guardian')) installed.guardian = true;
+  }
+  return installed;
+}
+
+/** Unión de disponibilidades (una pieza está disponible si alguna fuente la ve). */
+export function mergeAvailability(...list) {
+  const out = {};
+  for (const a of list) for (const [k, v] of Object.entries(a ?? {})) out[k] = Boolean(out[k] || v);
+  return out;
 }
 
 export function defaultChoices({ modules = [], proxyModules = [] } = {}) {
@@ -152,10 +186,39 @@ export function authEnv(choices) {
       config.push([`${P}PERMISSIONS_SOURCE`, SOURCE_ENV[id.permissionsSource]]);
     secrets.push(`${P}CLIENT_SECRET`);
   }
-  if (['token', 'mixed'].includes(id.permissionsSource))
-    config.push(['PERMISSIONS_MAP', JSON.stringify({ format: id.permissionsFormat })]);
+  const map = permissionsMap(id);
+  if (map) config.push(['PERMISSIONS_MAP', JSON.stringify(map)]);
   config.push(...otelEnv(choices, 'auth-bff'));
   return { config, secrets };
+}
+
+/**
+ * `PERMISSIONS_MAP` de auth-bff (o `undefined` si no hace falta): con fuente `token`/`mixed` siempre; con `endpoint`
+ * solo si el formato no es `native`. Los formatos `colon`, `dot` y `scope` llevan `module` (lo exige el PermissionMapper).
+ */
+export function permissionsMap(id) {
+  const source = id.permissionsSource;
+  const format = id.permissionsFormat ?? 'native';
+  const needed =
+    ['token', 'mixed'].includes(source) || (MAPPED_SOURCES.includes(source) && format !== 'native');
+  if (!needed) return undefined;
+  return format === 'native' ? { format } : { format, module: id.permissionsModule };
+}
+
+/**
+ * Completa `identity.permissionsModule` si el formato lo necesita y falta: el id del único BFF proxy (las pantallas de
+ * `knx:crud --module <id>` piden `<id>:<recurso>.<accion>`) o, si no hay uno solo, el nombre de la instancia.
+ */
+export function withDefaultPermissionsModule(choices, name) {
+  const id = choices.identity ?? {};
+  const native = (id.permissionsFormat ?? 'native') === 'native';
+  if (id.permissionsModule || native || !MAPPED_SOURCES.includes(id.permissionsSource))
+    return choices;
+  const proxies = Object.entries(choices.bffs ?? {})
+    .filter(([, b]) => b.mode === 'proxy')
+    .map(([m]) => m.replace(/-bff$/, ''));
+  const module = proxies.length === 1 ? proxies[0] : name;
+  return { ...choices, identity: { ...id, permissionsModule: module } };
 }
 
 /** Variables de OpenTelemetry (TelemetryModule de bff-kit) si `observability.otel` está activo. */
@@ -209,7 +272,23 @@ export function proxyEnv(bff, choices, serviceName = 'bff') {
 const BLOCK_START = '# knx:config:start (generado por knx:new / knx:config; no editar a mano)';
 const BLOCK_END = '# knx:config:end';
 
-/** Inserta o reemplaza el bloque administrado de un `.env.template` (idempotente). */
+const OVERRIDDEN = '# (definida en el bloque knx:config) ';
+
+/** Comenta, fuera del bloque, las variables que el bloque define (si no, quedarían duplicadas y ganaría la última). */
+function neutralize(text, keys) {
+  return text
+    .split('\n')
+    .map((line) => {
+      const key = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line)?.[1];
+      return key && keys.has(key) ? `${OVERRIDDEN}${line}` : line;
+    })
+    .join('\n');
+}
+
+/**
+ * Inserta o reemplaza el bloque administrado de un `.env.template` (idempotente). El resto del archivo (las variables base
+ * del repo) se conserva; las que el bloque redefine quedan comentadas fuera de él.
+ */
 export function renderEnvTemplate(existing, { config, secrets }) {
   const body = [
     BLOCK_START,
@@ -218,11 +297,17 @@ export function renderEnvTemplate(existing, { config, secrets }) {
     ...secrets.map((k) => `${k}=`),
     BLOCK_END,
   ].join('\n');
-  const text = existing ?? '';
+  const keys = new Set([...config.map(([k]) => k), ...secrets]);
+  const text = (existing ?? '').replaceAll('\r\n', '\n');
   const a = text.indexOf(BLOCK_START);
   const b = text.indexOf(BLOCK_END);
-  if (a !== -1 && b > a) return `${text.slice(0, a)}${body}${text.slice(b + BLOCK_END.length)}`;
-  return `${text}${text && !text.endsWith('\n') ? '\n' : ''}${body}\n`;
+  if (a !== -1 && b > a) {
+    const before = neutralize(text.slice(0, a), keys);
+    const after = neutralize(text.slice(b + BLOCK_END.length), keys);
+    return `${before}${body}${after}`;
+  }
+  const rest = neutralize(text, keys);
+  return `${rest}${rest && !rest.endsWith('\n') ? '\n' : ''}${body}\n`;
 }
 
 /** Reemplaza (o agrega) las claves no sensibles en el `data:` de un ConfigMap. */
@@ -238,15 +323,18 @@ export function patchConfigMap(text, entries) {
   return out;
 }
 
+function permissionsRow(id) {
+  const map = permissionsMap(id);
+  if (!map) return id.permissionsSource;
+  return `${id.permissionsSource} (formato ${map.format}${map.module ? `, módulo ${map.module}` : ''})`;
+}
+
 /** Documento "Decisiones de instalación" del proyecto. */
 export function renderDecisions(choices, { name, mode }) {
   const id = choices.identity;
   const rows = [
     ['Proveedores de identidad', id.providers.join(', ')],
-    [
-      'Fuente de permisos',
-      `${id.permissionsSource}${['token', 'mixed'].includes(id.permissionsSource) ? ` (formato ${id.permissionsFormat})` : ''}`,
-    ],
+    ['Fuente de permisos', permissionsRow(id)],
     ...Object.entries(choices.bffs).map(([m, b]) => [
       `BFF ${m}`,
       b.mode === 'proxy'
@@ -269,7 +357,7 @@ export function renderDecisions(choices, { name, mode }) {
     ['OpenTelemetry', choices.observability.otel ? 'activo' : 'apagado'],
     [
       'Marca',
-      `${choices.brand.tokens ?? 'marca por defecto'}; idiomas ${choices.brand.languages.join(', ')} (default ${choices.brand.defaultLanguage})`,
+      `${choices.brand.tokens ? 'tokens importados (ruta en platform.config.json, brand.tokens)' : 'marca por defecto'}; idiomas ${choices.brand.languages.join(', ')} (default ${choices.brand.defaultLanguage})`,
     ],
   ];
   return `# Decisiones de instalación de ${name}

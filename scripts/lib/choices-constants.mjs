@@ -2,6 +2,10 @@
 export const PROVIDERS = ['local', 'guardian', 'keycloak', 'auth0', 'entra', 'google', 'oidc'];
 export const PERMISSION_SOURCES = ['local', 'token', 'endpoint', 'mixed'];
 export const PERMISSION_FORMATS = ['native', 'colon', 'dot', 'scope'];
+/** Fuentes de permisos que vienen del IdP (se pueden traducir con `PERMISSIONS_MAP`). */
+export const MAPPED_SOURCES = ['token', 'endpoint', 'mixed'];
+/** Prefijo de módulo de `PERMISSIONS_MAP` (mismo patrón que valida el PermissionMapper de contracts). */
+export const PERMISSION_MODULE = /^[a-z][a-z0-9-]*$/;
 export const M2M_MODES = [
   'client-credentials',
   'token-exchange',

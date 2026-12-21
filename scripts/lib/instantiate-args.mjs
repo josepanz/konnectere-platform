@@ -7,13 +7,20 @@ import {
   DEFAULT_CONFIG,
   resolveConfig,
 } from '../mfe/config.mjs';
-import { defaultChoices, detectAvailability, setPath, validateChoices } from './choices.mjs';
+import {
+  defaultChoices,
+  detectAvailability,
+  setPath,
+  validateChoices,
+  withDefaultPermissionsModule,
+} from './choices.mjs';
 import {
   APP_MODULES,
   LIB_MODULES,
   NAME_RE,
   PLATFORM_ROOT,
   isProxyOnly,
+  isWebOnly,
 } from './instantiate-constants.mjs';
 
 // ---------------------------------------------------------------- argumentos
@@ -31,6 +38,7 @@ const VALUE_FLAGS = {
   '--source': 'source',
   '--tech-prefix': 'techPrefix',
   '--add-proxy-bff': 'addProxyBff',
+  '--add-web': 'addWeb',
   '--upstream': 'upstream',
 };
 /** Flags de elecciones (1bis): cada uno se traduce a rutas de `choices` (ver `choicesFromArgs`). Repetibles: `--bff a=db --bff b=proxy`. */
@@ -38,6 +46,7 @@ const CHOICE_FLAGS = {
   '--identity': 'identity',
   '--permissions-source': 'permissionsSource',
   '--permissions-format': 'permissionsFormat',
+  '--permissions-module': 'permissionsModule',
   '--audit': 'audit',
   '--audit-relay': 'auditRelay',
   '--notifications': 'notifications',
@@ -128,6 +137,7 @@ export function choicesFromArgs(args, modules, proxyModules = []) {
     ['identity', 'identity.providers'],
     ['permissionsSource', 'identity.permissionsSource'],
     ['permissionsFormat', 'identity.permissionsFormat'],
+    ['permissionsModule', 'identity.permissionsModule'],
     ['deploy', 'deploy'],
     ['brandTokens', 'brand.tokens'],
     ['languages', 'brand.languages'],
@@ -152,7 +162,7 @@ export function choicesFromArgs(args, modules, proxyModules = []) {
     const [path, value] = perModule([item], '--set')[0];
     set(path, value);
   }
-  return c;
+  return withDefaultPermissionsModule(c, args.name);
 }
 
 function checkIdentityArgs({ name, owner, dest, scope, mode, techPrefix }) {
@@ -180,12 +190,12 @@ function parseModules(args, mode) {
     .filter(Boolean);
   if (requested.length === 0) throw new Error('--modules requiere al menos un módulo');
   const unknown = requested.filter(
-    (m) => !APP_MODULES[m] && !LIB_MODULES.includes(m) && !isProxyOnly(m),
+    (m) => !APP_MODULES[m] && !LIB_MODULES.includes(m) && !isProxyOnly(m) && !isWebOnly(m),
   );
   if (unknown.length > 0) {
     const valid = [...Object.keys(APP_MODULES), ...LIB_MODULES].join(', ');
     throw new Error(
-      `módulo(s) desconocido(s): ${unknown.join(', ')} (válidos: ${valid} o un <id>-bff nuevo, que se genera como BFF proxy)`,
+      `módulo(s) desconocido(s): ${unknown.join(', ')} (válidos: ${valid}, un <id>-bff nuevo, que se genera como BFF proxy, o un <id>-web nuevo, que se genera como MFE vacío)`,
     );
   }
   const libs = requested.filter((m) => LIB_MODULES.includes(m));
@@ -196,7 +206,8 @@ function parseModules(args, mode) {
   }
   const apps = requested.filter((m) => APP_MODULES[m]);
   const proxyOnly = requested.filter(isProxyOnly);
-  const selected = [...apps, ...proxyOnly];
+  const webOnly = requested.filter(isWebOnly);
+  const selected = [...apps, ...proxyOnly, ...webOnly];
   return {
     proxyOnly,
     selected,
@@ -220,12 +231,28 @@ function identityConfig(args, mode, platformRoot) {
   });
 }
 
+const isUrl = (text) => /^https?:\/\//i.test(String(text));
+
+/**
+ * Rutas de insumos (`brand.tokens`, `bffs.<id>.openapi`) dadas relativas al directorio actual → absolutas. Al guardar,
+ * `platform.config.json` las lleva relativas al repo (ver `portableChoices`); las URLs no cambian.
+ */
+export function absoluteInputs(choices, base = process.cwd()) {
+  const next = structuredClone(choices);
+  if (next.brand?.tokens && !isUrl(next.brand.tokens))
+    next.brand.tokens = resolve(base, next.brand.tokens);
+  for (const bff of Object.values(next.bffs ?? {})) {
+    if (bff.openapi && !isUrl(bff.openapi)) bff.openapi = resolve(base, bff.openapi);
+  }
+  return next;
+}
+
 /** Valida y completa las opciones. Devuelve `{ config, modules, mode, ... }`. */
 export function resolveOptions(args, { platformRoot = PLATFORM_ROOT } = {}) {
   const mode = args.mode ?? 'consume';
   checkIdentityArgs({ ...args, mode });
   const { proxyOnly, selected, modules } = parseModules(args, mode);
-  const choices = choicesFromArgs(args, selected, proxyOnly);
+  const choices = absoluteInputs(choicesFromArgs(args, selected, proxyOnly));
   const source = args.source ? resolve(args.source) : dirname(platformRoot);
   const verdict = validateChoices(choices, {
     modules: selected,

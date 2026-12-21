@@ -8,9 +8,13 @@ import {
   proxyDefaults,
   proxyEnv,
   renderDecisions,
+  instanceAvailability,
+  mergeAvailability,
+  permissionsMap,
   renderEnvTemplate,
   setPath,
   validateChoices,
+  withDefaultPermissionsModule,
 } from './choices.mjs';
 import { runWizard } from './wizard.mjs';
 
@@ -166,6 +170,7 @@ describe('artefactos generados', () => {
     ['identity.providers', 'local,guardian,keycloak'],
     ['identity.permissionsSource', 'mixed'],
     ['identity.permissionsFormat', 'colon'],
+    ['identity.permissionsModule', 'orders'],
   ]);
   it('authEnv cubre local, guardian y OIDC, y separa los secretos', () => {
     const env = authEnv(guardian);
@@ -175,7 +180,7 @@ describe('artefactos generados', () => {
     expect(map.AUTH_GUARDIAN_PRESET).toBe('guardian');
     expect(map.AUTH_GUARDIAN_PERMISSIONS_SOURCE).toBe('claims,database');
     expect(map.AUTH_KEYCLOAK_TYPE).toBe('oidc');
-    expect(map.PERMISSIONS_MAP).toBe('{"format":"colon"}');
+    expect(map.PERMISSIONS_MAP).toBe('{"format":"colon","module":"orders"}');
     expect(env.secrets).toEqual(['AUTH_GUARDIAN_CLIENT_SECRET', 'AUTH_KEYCLOAK_CLIENT_SECRET']);
     const endpoint = authEnv(
       withSet([
@@ -193,6 +198,82 @@ describe('artefactos generados', () => {
     expect(renderEnvTemplate(once, authEnv(defaultChoices({ modules: MODULES })))).toContain(
       'AUTH_PROVIDERS=local',
     );
+  });
+  it('renderEnvTemplate conserva las variables base y comenta las que el bloque redefine', () => {
+    const base =
+      'DATABASE_URL=postgresql://x\nAUTH_PROVIDERS=keycloak,local\nREDIS_URL=redis://r\n';
+    const env = authEnv(guardian);
+    const once = renderEnvTemplate(base, env);
+    expect(once).toContain('DATABASE_URL=postgresql://x');
+    expect(once).toContain('REDIS_URL=redis://r');
+    expect(once).toContain('# (definida en el bloque knx:config) AUTH_PROVIDERS=keycloak,local');
+    expect(once.match(/^AUTH_PROVIDERS=/gm)).toHaveLength(1);
+    expect(renderEnvTemplate(once, env)).toBe(once);
+  });
+  it('PERMISSIONS_MAP: module con formatos no nativos, también con la fuente endpoint', () => {
+    const id = (source, format, module) => ({
+      permissionsSource: source,
+      permissionsFormat: format,
+      ...(module ? { permissionsModule: module } : {}),
+    });
+    expect(permissionsMap(id('token', 'native'))).toEqual({ format: 'native' });
+    expect(permissionsMap(id('token', 'scope', 'crm'))).toEqual({ format: 'scope', module: 'crm' });
+    expect(permissionsMap(id('endpoint', 'native'))).toBeUndefined();
+    expect(permissionsMap(id('endpoint', 'colon', 'orders'))).toEqual({
+      format: 'colon',
+      module: 'orders',
+    });
+    expect(permissionsMap(id('local', 'colon', 'orders'))).toBeUndefined();
+    const endpoint = withSet([
+      ['identity.providers', 'local,guardian'],
+      ['identity.permissionsSource', 'endpoint'],
+      ['identity.permissionsFormat', 'colon'],
+      ['identity.permissionsModule', 'orders'],
+    ]);
+    expect(Object.fromEntries(authEnv(endpoint).config).PERMISSIONS_MAP).toBe(
+      '{"format":"colon","module":"orders"}',
+    );
+    expect(renderDecisions(endpoint, { name: 'acme', mode: 'consume' })).toContain(
+      'endpoint (formato colon, módulo orders)',
+    );
+  });
+  it('valida el módulo de PERMISSIONS_MAP y completa un default razonable', () => {
+    const base = [
+      ['identity.providers', 'local,keycloak'],
+      ['identity.permissionsSource', 'token'],
+      ['identity.permissionsFormat', 'dot'],
+    ];
+    expect(check(withSet(base)).errors.join()).toMatch(/permissionsModule requerido/);
+    expect(
+      check(withSet([...base, ['identity.permissionsModule', 'Bad Mod']])).errors.join(),
+    ).toMatch(/permissionsModule inválido/);
+    expect(check(withSet([...base, ['identity.permissionsModule', 'acme']])).errors).toEqual([]);
+    expect(withDefaultPermissionsModule(withSet(base), 'acme').identity.permissionsModule).toBe(
+      'acme',
+    );
+    const oneProxy = setPath(withSet(base), 'bffs.crm-bff.mode', 'proxy');
+    expect(withDefaultPermissionsModule(oneProxy, 'acme').identity.permissionsModule).toBe('crm');
+    const native = withSet(base.slice(0, 2));
+    expect(withDefaultPermissionsModule(native, 'acme')).toBe(native);
+  });
+  it('instanceAvailability: lo instalado (usado y no pendiente) y el preset del auth-bff hermano', () => {
+    const choices = setPath(
+      setPath(defaultChoices({ modules: MODULES }), 'identity.providers', 'local,guardian'),
+      'deploy',
+      'k8s,allinone',
+    );
+    const config = { name: 'acme', modules: MODULES, choices, pending: ['allinone'] };
+    expect(instanceAvailability(config)).toEqual({ guardian: true });
+    const files = {
+      '/i/acme-auth-bff/src/config/provider-presets.ts': 'const P = { guardian: {} };',
+    };
+    const norm = (p) => p.replaceAll('\\', '/');
+    const viaSibling = instanceAvailability(
+      { ...config, choices: defaultChoices({ modules: MODULES }) },
+      { dest: '/i', exists: (p) => norm(p) in files, read: (p) => files[norm(p)] },
+    );
+    expect(viaSibling).toEqual({ guardian: true });
+    expect(mergeAvailability({ a: false, b: true }, { a: true })).toEqual({ a: true, b: true });
   });
   it('proxyEnv según el modo M2M', () => {
     const cc = proxyEnv(proxyDefaults({ upstream: 'https://core.example.test' }));
@@ -345,6 +426,7 @@ describe('wizard (respuestas fijas)', () => {
     expect(out.upstreamUrl).toEqual(['crm-bff=https://core.example.test']);
     expect(out.actorAlg).toEqual(['crm-bff=EdDSA']);
     expect(asked.some((q) => q.includes('Despliegue'))).toBe(false);
+    expect(asked.some((q) => q.includes('Módulo de los permisos'))).toBe(false);
     const c = choicesFromArgs(out, ['shell', 'auth-bff', 'crm-bff', 'content']);
     expect(
       validateChoices(c, {
@@ -353,5 +435,19 @@ describe('wizard (respuestas fijas)', () => {
         exists: () => true,
       }).errors,
     ).toEqual([]);
+  });
+  it('con guardian y endpoint pregunta formato y módulo, y ofrece el MFE de cada BFF nuevo', async () => {
+    const { ask } = scripted({
+      'Nombre del sistema': 'acme',
+      Owner: 'acme-org',
+      Identidad: 'local,guardian',
+      'Fuente de permisos': 'endpoint',
+    });
+    const out = await runWizard({ modules: 'shell,auth-bff,orders-bff', deploy: 'k8s' }, ask);
+    expect(out).toMatchObject({
+      permissionsFormat: 'colon',
+      permissionsModule: 'orders',
+      modules: 'shell,auth-bff,orders-bff,orders-web',
+    });
   });
 });

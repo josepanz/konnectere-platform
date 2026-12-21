@@ -181,14 +181,30 @@ const FILE_HEADER = [
   '# Lo que no figura acá responde 404 (allowlist). Se pueden agregar rutas a mano fuera del bloque administrado.',
 ];
 
-/** Contenido nuevo de `proxy-routes.yaml` (crea el archivo o reemplaza/agrega el bloque del módulo). */
+export const EXAMPLE_BEGIN = '# knx:example:begin';
+export const EXAMPLE_END = '# knx:example:end';
+
+/** Quita el bloque de rutas de ejemplo de la plantilla (`# knx:example:begin` … `end`), si está. */
+export function stripExample(text) {
+  const lines = text.replaceAll('\r\n', '\n').split('\n');
+  const begin = lines.findIndex((l) => l.trim().startsWith(EXAMPLE_BEGIN));
+  const end = lines.findIndex((l, i) => i > begin && l.trim().startsWith(EXAMPLE_END));
+  if (begin < 0 || end < 0) return text;
+  return [...lines.slice(0, begin), ...lines.slice(end + 1)].join('\n');
+}
+
+/**
+ * Contenido nuevo de `proxy-routes.yaml` (crea el archivo o reemplaza/agrega el bloque del módulo). Las rutas de ejemplo
+ * de la plantilla (bloque `knx:example`) se eliminan: no compiten con las generadas.
+ */
 export function renderProxyRoutes(existing, model, module) {
   if (existing !== undefined && /^\s*[[{]/.test(existing))
     throw new Error('proxy-routes en JSON: --proxy solo actualiza proxy-routes.yaml');
   if (existing === undefined || existing.trim() === '')
     return [...FILE_HEADER, 'routes:', ...proxyBlock(model, module), ''].join('\n');
-  const block = proxyBlock(model, module, manualRoutes(existing, module));
-  const lines = existing.replaceAll('\r\n', '\n').trimEnd().split('\n');
+  const current = stripExample(existing);
+  const block = proxyBlock(model, module, manualRoutes(current, module));
+  const lines = current.replaceAll('\r\n', '\n').trimEnd().split('\n');
   const begin = lines.findIndex((l) => l.trim().startsWith(beginMarker(module)));
   const end = lines.findIndex((l) => l.trim().startsWith(endMarker(module)));
   if (begin >= 0 && end > begin)

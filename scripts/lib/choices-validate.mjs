@@ -8,10 +8,12 @@ import {
   DEPLOYS,
   LANGUAGES,
   M2M_MODES,
+  MAPPED_SOURCES,
   NO_ACTOR_ASSERTION,
   OIDC_PROVIDERS,
   PENDING_PIECES,
   PERMISSION_FORMATS,
+  PERMISSION_MODULE,
   PERMISSION_SOURCES,
   PROVIDERS,
   PROXY_MODULE,
@@ -87,10 +89,16 @@ function checkPermissions(id, providers, v) {
     needsOidc && !providers.some((p) => OIDC_PROVIDERS.includes(p)),
     `identity.permissionsSource '${source}' requiere un proveedor OIDC además de local (solo hay ${providers.join(', ') || 'ninguno'})`,
   );
-  const mapped = ['token', 'mixed'].includes(source);
+  const mapped = MAPPED_SOURCES.includes(source);
+  const format = id.permissionsFormat ?? 'native';
   v.fail(
-    mapped && !PERMISSION_FORMATS.includes(id.permissionsFormat),
-    `identity.permissionsFormat inválido: '${id.permissionsFormat}' (${PERMISSION_FORMATS.join('|')})`,
+    mapped && !PERMISSION_FORMATS.includes(format),
+    `identity.permissionsFormat inválido: '${format}' (${PERMISSION_FORMATS.join('|')})`,
+  );
+  const module = id.permissionsModule;
+  v.fail(
+    mapped && format !== 'native' && !PERMISSION_MODULE.test(String(module ?? '')),
+    `identity.permissionsModule ${module ? `inválido: '${module}'` : 'requerido'}: el formato '${format}' traduce a <modulo>:<recurso>.<accion> (minúsculas, números y guiones; p. ej. --permissions-module orders)`,
   );
 }
 
