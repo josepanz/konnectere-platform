@@ -1,3 +1,15 @@
+## [1.14.0-beta.4](https://github.com/josepanz/konnectere-platform/compare/v1.14.0-beta.3...v1.14.0-beta.4) (2026-12-21)
+
+### Features
+
+* **compose:** agrega el perfil opcional guardian para desarrollo ([20b05e5](https://github.com/josepanz/konnectere-platform/commit/20b05e5336b05d6d72263448eebff50ccadb9965))
+* **scripts:** knx:new genera MFE vacíos y cablea los módulos nuevos en el shell ([17862ad](https://github.com/josepanz/konnectere-platform/commit/17862ad29148ed633439033c838ccfb84082c852))
+
+### Bug Fixes
+
+* **e2e-kit:** agrega revealNavItem, ignora credenciales undefined y permite puertos por env ([f9543de](https://github.com/josepanz/konnectere-platform/commit/f9543de1201bd9c2cdac075446eb1408f79c9bfa))
+* **scripts:** corrige env base, módulo de permisos, knx:config y rutas de ejemplo del proxy ([722150c](https://github.com/josepanz/konnectere-platform/commit/722150caae850ec8246017a1871927b22631c8a6))
+
 ## [1.14.0-beta.3](https://github.com/josepanz/konnectere-platform/compare/v1.14.0-beta.2...v1.14.0-beta.3) (2026-12-20)
 
 ### Features
