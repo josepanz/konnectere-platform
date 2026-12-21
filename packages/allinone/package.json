@@ -1,0 +1,49 @@
+{
+  "name": "@josepanz/konnectere-allinone",
+  "version": "1.14.0-beta.4",
+  "description": "Host allinone de Konnectere: monta varios BFF (createApp) en un solo proceso y puerto, con health agregado y apagado ordenado",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "knx-allinone": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "ioredis": "6.1.1"
+  },
+  "devDependencies": {
+    "@josepanz/konnectere-eslint-config": "workspace:*",
+    "@josepanz/konnectere-tsconfig": "workspace:*",
+    "@types/node": "24.10.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josepanz/konnectere-platform.git",
+    "directory": "packages/allinone"
+  }
+}

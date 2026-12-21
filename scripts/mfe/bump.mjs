@@ -3,7 +3,7 @@
 // el PR hacia la rama destino y, en modo auto-merge, espera los checks y mergea con merge commit.
 //
 // Entrada (variables de entorno, las pone el workflow desde client_payload o workflow_dispatch):
-//   MFE_PACKAGE  @josepanz/konnectere-<id>-web     MFE_VERSION  versión exacta
+//   MFE_PACKAGE  <scope>/<prefijo><id>-web (ver konnectere.config.json)  MFE_VERSION  versión exacta
 //   MFE_CHANNEL  beta|next|latest                  MFE_MODE     mr|auto-merge
 //   GH_TOKEN     PACKAGES_TOKEN (scope repo); GITHUB_REPOSITORY del shell
 //   --dry-run    valida y muestra el plan sin tocar nada
@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_CONFIG, loadConfig, matchMfePackage, resolveConfig } from './config.mjs';
 import { channelForBranch, planBump, replaceDependency } from './lib.mjs';
 
 const PACKAGE_JSON = 'package.json';
@@ -91,12 +92,12 @@ export async function mergeWithRetry({
   }
 }
 
-const BUMP_TITLE = /^chore\(mfe\): (@josepanz\/konnectere-[a-z0-9]+(?:-[a-z0-9]+)*-web) (\S+)$/;
+const BUMP_TITLE = /^chore\(mfe\): (@[a-z0-9-]+\/[a-z0-9-]+-web) (\S+)$/;
 
 /** Paquete y versión de un título `chore(mfe): <pkg> <version>`; `null` si no es de un bump. */
-export function parseBumpTitle(title) {
+export function parseBumpTitle(title, config = resolveConfig(DEFAULT_CONFIG)) {
   const m = BUMP_TITLE.exec(String(title ?? '').trim());
-  return m ? { package: m[1], version: m[2] } : null;
+  return m && matchMfePackage(config, m[1]) ? { package: m[1], version: m[2] } : null;
 }
 
 /** GitHub: ¿el PR choca con el destino o quedó atrás? (`mergeable` / `mergeStateStatus` de `gh pr view`). */
@@ -138,12 +139,12 @@ export async function resolveMergeState(
  * `mfe/*` con título de bump válido que estén en conflicto o atrasados. Los de modo auto-merge (GitHub lo anota en el
  * cuerpo) se omiten: su propio run ya rehace la rama al reintentar el merge.
  */
-export function selectRefreshTargets(candidates) {
+export function selectRefreshTargets(candidates, config = resolveConfig(DEFAULT_CONFIG)) {
   return candidates
     .filter((c) => c.stale && String(c.branch).startsWith('mfe/'))
     .filter((c) => !/Modo: `auto-merge`/.test(c.body ?? ''))
     .flatMap((c) => {
-      const parsed = parseBumpTitle(c.title);
+      const parsed = parseBumpTitle(c.title, config);
       return parsed ? [{ number: c.number, branch: c.branch, ...parsed }] : [];
     });
 }
@@ -369,30 +370,28 @@ async function listCandidatesGitlab(target, env) {
 }
 
 /** Modo refresco: rehace sobre `target` las ramas de bump en conflicto o atrasadas. */
-async function refresh({ target, gitlab, dryRun, env }) {
+async function refresh({ target, gitlab, dryRun, env, config }) {
   const channel = channelForBranch(target);
   if (!channel) throw new Error(`rama destino inválida: '${target}' (develop|qa|master)`);
   if (gitlab) setGitlabRemote(env);
   const candidates = gitlab
     ? await listCandidatesGitlab(target, env)
     : await listCandidatesGithub(target);
-  const targets = selectRefreshTargets(candidates);
+  const targets = selectRefreshTargets(candidates, config);
   log(`${targets.length} PR(s) de bump a refrescar hacia ${target}.`);
   if (dryRun) {
     console.log(JSON.stringify(targets, null, 2));
     return;
   }
-  sh('git', ['config', 'user.name', 'konnectere-bot']);
-  sh('git', ['config', 'user.email', 'konnectere-bot@users.noreply.github.com']);
+  sh('git', ['config', 'user.name', `${config.name}-bot`]);
+  sh('git', ['config', 'user.email', `${config.name}-bot@users.noreply.github.com`]);
   const failures = [];
   for (const item of targets) {
     try {
-      const plan = planBump({
-        package: item.package,
-        version: item.version,
-        channel,
-        mode: 'mr',
-      });
+      const plan = planBump(
+        { package: item.package, version: item.version, channel, mode: 'mr' },
+        config,
+      );
       // El PR/MR ya existe: sin push options (en GitLab `merge_request.create` no aplica).
       const prepared = prepareBranch({ plan, branch: item.branch, pushOptions: [] });
       if (prepared)
@@ -418,6 +417,7 @@ async function main() {
   const env = process.env;
   const argv = process.argv;
   const dryRun = argv.includes('--dry-run');
+  const config = loadConfig();
   const refreshIndex = argv.indexOf('--refresh');
   if (refreshIndex !== -1) {
     await refresh({
@@ -425,15 +425,19 @@ async function main() {
       gitlab: isGitlab(argv),
       dryRun,
       env,
+      config,
     });
     return;
   }
-  const plan = planBump({
-    package: env.MFE_PACKAGE,
-    version: env.MFE_VERSION,
-    channel: env.MFE_CHANNEL,
-    mode: env.MFE_MODE,
-  });
+  const plan = planBump(
+    {
+      package: env.MFE_PACKAGE,
+      version: env.MFE_VERSION,
+      channel: env.MFE_CHANNEL,
+      mode: env.MFE_MODE,
+    },
+    config,
+  );
   const repo = env.GITHUB_REPOSITORY;
   log(`${env.MFE_PACKAGE}@${env.MFE_VERSION} -> ${plan.target}, modo ${plan.mode}.`);
   if (dryRun) {
@@ -442,8 +446,8 @@ async function main() {
   }
 
   const gitlab = isGitlab(argv);
-  sh('git', ['config', 'user.name', 'konnectere-bot']);
-  sh('git', ['config', 'user.email', 'konnectere-bot@users.noreply.github.com']);
+  sh('git', ['config', 'user.name', `${config.name}-bot`]);
+  sh('git', ['config', 'user.email', `${config.name}-bot@users.noreply.github.com`]);
   sh('git', ['fetch', '--quiet', 'origin', plan.target]);
 
   // ¿Hay un PR abierto del mismo paquete hacia el mismo destino? Se reutiliza su rama.

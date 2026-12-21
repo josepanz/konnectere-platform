@@ -1,4 +1,5 @@
 // Lógica común del mecanismo MFE -> shell (ADR 0011). Sin efectos: se testea en lib.test.mjs.
+import { DEFAULT_CONFIG, aliasName, matchMfePackage, resolveConfig } from './config.mjs';
 
 /** Rama larga -> canal de dist-tag. */
 export const CHANNEL_BY_BRANCH = { develop: 'beta', qa: 'next', master: 'latest' };
@@ -9,7 +10,7 @@ export const CHANNELS = ['beta', 'next', 'latest'];
 
 const AUTO_MERGE = 'auto-merge';
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
-const PACKAGE = /^@josepanz\/konnectere-([a-z0-9]+(?:-[a-z0-9]+)*-web)$/;
+const DEFAULTS = resolveConfig(DEFAULT_CONFIG);
 
 export function channelForBranch(branch) {
   return CHANNEL_BY_BRANCH[branch];
@@ -51,11 +52,19 @@ export function decideMode(texts, channel) {
 }
 
 /** Decisión completa de notify: devuelve la acción y el payload del repository_dispatch. */
-export function planNotify({ branch, pkg, version, released, texts, forcedMode }) {
+export function planNotify({
+  branch,
+  pkg,
+  version,
+  released,
+  texts,
+  forcedMode,
+  config = DEFAULTS,
+}) {
   const channel = channelForBranch(branch);
   if (!channel) return { action: 'none', reason: `la rama ${branch} no publica hacia el shell` };
   if (!released) return { action: 'none', reason: 'el release no publicó una versión nueva' };
-  if (!PACKAGE.test(pkg ?? ''))
+  if (!matchMfePackage(config, pkg))
     return { action: 'none', reason: `paquete no soportado: ${pkg}`, error: true };
   if (!SEMVER.test(version ?? ''))
     return { action: 'none', reason: `versión inválida: ${version}`, error: true };
@@ -73,20 +82,23 @@ export function planNotify({ branch, pkg, version, released, texts, forcedMode }
 }
 
 /** Valida el payload que llega al shell y calcula rama destino, alias y nombre de rama del bump. */
-export function planBump({ package: pkg, version, channel, mode }) {
-  const match = PACKAGE.exec(pkg ?? '');
+export function planBump({ package: pkg, version, channel, mode }, config = DEFAULTS) {
+  const match = matchMfePackage(config, pkg);
   if (!match)
-    throw new Error(`paquete inválido: '${pkg}' (se espera @josepanz/konnectere-<id>-web)`);
+    throw new Error(
+      `paquete inválido: '${pkg}' (se espera ${config.scope}/${config.packagePrefix}<id>-web)`,
+    );
   if (!SEMVER.test(version ?? '')) throw new Error(`versión inválida: '${version}'`);
   const target = targetForChannel(channel);
   if (!target) throw new Error(`canal inválido: '${channel}' (beta|next|latest)`);
   const normalized = String(mode ?? 'mr').toLowerCase();
   if (!['mr', AUTO_MERGE].includes(normalized))
     throw new Error(`modo inválido: '${mode}' (mr|auto-merge)`);
-  const id = match[1];
+  const { id } = match;
+  const owner = match.upstream ? config.upstream.owner : config.owner;
   return {
     id,
-    alias: `@konnectere/${id}`,
+    alias: aliasName(config, id),
     spec: `npm:${pkg}@${version}`,
     target,
     // Producción siempre se revisa a mano.
@@ -94,7 +106,7 @@ export function planBump({ package: pkg, version, channel, mode }) {
     branch: `mfe/${id}-${version}`,
     branchPrefix: `mfe/${id}-`,
     title: `chore(mfe): ${pkg} ${version}`,
-    releaseUrl: `https://github.com/josepanz/${pkg.split('/')[1]}/releases/tag/v${version}`,
+    releaseUrl: `https://github.com/${owner}/${pkg.split('/')[1]}/releases/tag/v${version}`,
   };
 }
 

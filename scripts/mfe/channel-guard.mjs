@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Guarda de canal (shell, ADR 0015). En un PR hacia qa o master falla si cambia una dependencia @konnectere/*-web a una
+// Guarda de canal (shell, ADR 0015). En un PR hacia qa o master falla si cambia una dependencia <aliasScope>/*-web a una
 // versión de otro canal: qa sólo acepta estables y `-next.N`; master sólo estables. Compara package.json del PR contra
 // el de la rama destino, así que lo que ya estaba en el destino no se reporta.
 // Uso: node scripts/mfe/channel-guard.mjs --base origin/<rama destino> [--head <ruta package.json>]
@@ -7,9 +7,9 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_CONFIG, loadConfig, mfeAliasPattern, resolveConfig } from './config.mjs';
 import { installedVersion } from './lib.mjs';
 
-const MFE_DEP = /^@konnectere\/[a-z0-9-]+-web$/;
 /** Canales de versión aceptados por rama destino (`latest` = sin prerrelease). Develop acepta todo. */
 export const ALLOWED_CHANNELS = { qa: ['latest', 'next'], master: ['latest'] };
 
@@ -20,18 +20,19 @@ export function versionChannel(version) {
   return version.slice(dash + 1).split('.')[0];
 }
 
-function mfeSpecs(packageJson) {
+function mfeSpecs(packageJson, config) {
+  const mfeDep = mfeAliasPattern(config);
   const all = { ...packageJson?.devDependencies, ...packageJson?.dependencies };
-  return Object.fromEntries(Object.entries(all).filter(([alias]) => MFE_DEP.test(alias)));
+  return Object.fromEntries(Object.entries(all).filter(([alias]) => mfeDep.test(alias)));
 }
 
 /** Dependencias MFE que el PR cambió y cuyo canal no admite la rama destino. `[]` = todo bien. */
-export function findViolations({ target, base, head }) {
+export function findViolations({ target, base, head, config = resolveConfig(DEFAULT_CONFIG) }) {
   const allowed = ALLOWED_CHANNELS[target];
   if (!allowed) return [];
-  const before = mfeSpecs(base);
+  const before = mfeSpecs(base, config);
   const violations = [];
-  for (const [alias, spec] of Object.entries(mfeSpecs(head))) {
+  for (const [alias, spec] of Object.entries(mfeSpecs(head, config))) {
     if (before[alias] === spec) continue;
     const version = installedVersion(spec);
     if (!version) continue;
@@ -61,7 +62,12 @@ function main() {
   const show = spawnSync('git', ['show', `${base}:package.json`], { encoding: 'utf8' });
   if (show.status !== 0) throw new Error(`no se pudo leer package.json de ${base}`);
   const head = JSON.parse(readFileSync(arg('--head') ?? 'package.json', 'utf8'));
-  const violations = findViolations({ target, base: JSON.parse(show.stdout), head });
+  const violations = findViolations({
+    target,
+    base: JSON.parse(show.stdout),
+    head,
+    config: loadConfig(),
+  });
   if (violations.length === 0) {
     console.log(`[channel-guard] OK: ningún MFE cambia a un canal no permitido en ${target}.`);
     return;

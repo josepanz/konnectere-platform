@@ -19,6 +19,13 @@ Los paquetes se publican como `@josepanz/konnectere-*` y se consumen con el alia
 | [implementacion-scripts.md](implementacion-scripts.md)   | Uso paso a paso de `sync-templates`, `mfe notify`/`bump`, `apply-rulesets`, `enable-security-features`, `check-bundle-size` y `publish-with-retry`.           |
 | [flujos-scripts.md](flujos-scripts.md)                   | Diagramas mermaid: sincronización de plantillas, `mfe-notify` -> `mfe-bump` con las keywords de commit, y canales `develop`=beta, `qa`=next, `master`=latest. |
 | [troubleshooting-scripts.md](troubleshooting-scripts.md) | Errores reales de los scripts y su resolución.                                                                                                                |
+| [kit-sistemas.md](kit-sistemas.md)                       | Kit para sistemas nuevos: `knx:new` (wizard), `knx:config`, `platform.config.json`, `knx:brand`, PermissionMapper.                                            |
+| [bff-proxy.md](bff-proxy.md)                             | BFF proxy a una API existente: rutas, modos M2M, aserción firmada del actor, verificador para el core, checklist OWASP.                                       |
+| [crud.md](crud.md)                                       | Generador `knx:crud`: pantallas CRUD del MFE y rutas del BFF proxy desde un OpenAPI, overrides y `--check` para CI.                                           |
+| [allinone.md](allinone.md)                               | Todo en un proceso: `@konnectere/allinone` monta varios BFF y el shell en un puerto; imagen, compose y k8s de ejemplo.                                        |
+| [e2e-kit.md](e2e-kit.md)                                 | Kit de e2e con Playwright: config, fixtures de sesión sin IdP, page object del shell, mocks, a11y; cómo adoptarlo.                                            |
+| [sistema-nuevo-en-un-dia.md](sistema-nuevo-en-un-dia.md) | Recorrido por horas con `acme`: wizard, marca, login, BFF proxy, CRUD, verificador M2M, local, allinone, e2e, CI, `knx:config` y checklist OWASP.             |
+| [observabilidad.md](observabilidad.md)                   | OpenTelemetry opcional (`TelemetryModule` de bff-kit), perfil `observability` de compose, contrato `traceparent` del navegador.                               |
 
 ## Convenciones de la guía
 

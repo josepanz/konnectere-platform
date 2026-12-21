@@ -1,0 +1,230 @@
+# OpenAPI de ejemplo (genérico, `acme`) para los tests de `knx:crud`: tres recursos con estilos distintos de paginación,
+# enums, objetos anidados, formatos y operaciones faltantes.
+openapi: 3.1.0
+info:
+  title: Acme Orders API
+  version: 1.0.0
+servers:
+  - url: https://core.example.test/api
+paths:
+  /orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, maximum: 100, default: 20 } }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [createdAt, -createdAt, total, -total] }
+        - { name: q, in: query, schema: { type: string } }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/OrderStatus' }
+        - { name: customerId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Página de pedidos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Order' } }
+                  total: { type: integer }
+    post:
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderInput' }
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+  /orders/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getOrder
+      responses:
+        '200':
+          description: Pedido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+    patch:
+      operationId: updateOrder
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderPatch' }
+      responses:
+        '200':
+          description: Actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+    delete:
+      operationId: deleteOrder
+      responses:
+        '204': { description: Borrado }
+  /customers:
+    get:
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 50 } }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          description: Clientes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Customer' } }
+                  nextCursor: { type: [string, 'null'] }
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Customer' }
+      responses:
+        '201': { description: Creado }
+  /customers/{customerId}:
+    get:
+      parameters:
+        - { name: customerId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Cliente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+    put:
+      parameters:
+        - { name: customerId, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Customer' }
+      responses:
+        '200': { description: Actualizado }
+    delete:
+      parameters:
+        - { name: customerId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '204': { description: Borrado }
+  /customers/{customerId}/addresses:
+    get:
+      parameters:
+        - { name: customerId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Direcciones (recurso anidado, no se genera) }
+  /products:
+    get:
+      responses:
+        '200':
+          description: Todos los productos (sin paginación)
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Product' } }
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Product' }
+      responses:
+        '201': { description: Creado }
+  /products/{sku}:
+    parameters:
+      - name: sku
+        in: path
+        required: true
+        schema: { type: string, pattern: '[A-Z]{3}-[0-9]{4}' }
+    get:
+      responses:
+        '200':
+          description: Producto
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Product' }
+    put:
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Product' }
+      responses:
+        '200': { description: Actualizado }
+components:
+  schemas:
+    OrderStatus:
+      type: string
+      enum: [DRAFT, CONFIRMED, SHIPPED, CANCELLED]
+    Address:
+      type: object
+      required: [street, city]
+      properties:
+        street: { type: string, maxLength: 120 }
+        city: { type: string, maxLength: 80 }
+        zip: { type: string, pattern: '^[0-9]{4,6}$' }
+    OrderLine:
+      type: object
+      properties:
+        productSku: { type: string }
+        quantity: { type: integer, minimum: 1 }
+    OrderBase:
+      type: object
+      properties:
+        customerId: { type: string, format: uuid, title: Cliente }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        deliveryDate: { type: string, format: date, description: Fecha prometida de entrega }
+        note: { type: [string, 'null'], maxLength: 2000 }
+        shippingAddress: { $ref: '#/components/schemas/Address' }
+        lines: { type: array, items: { $ref: '#/components/schemas/OrderLine' } }
+    Order:
+      allOf:
+        - type: object
+          required: [id, number]
+          properties:
+            id: { type: string, format: uuid, readOnly: true }
+            number: { type: string, readOnly: true, title: Número }
+            total: { type: number, readOnly: true }
+            createdAt: { type: string, format: date-time, readOnly: true }
+        - $ref: '#/components/schemas/OrderBase'
+    OrderInput:
+      allOf:
+        - $ref: '#/components/schemas/OrderBase'
+        - required: [customerId, status]
+    OrderPatch:
+      type: object
+      properties:
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        deliveryDate: { type: string, format: date }
+        note: { type: [string, 'null'], maxLength: 2000 }
+    Customer:
+      type: object
+      required: [name, email]
+      properties:
+        id: { type: integer, readOnly: true }
+        name: { type: string, minLength: 2, maxLength: 120, title: Razón social }
+        email: { type: string, format: email }
+        website: { type: string, format: uri }
+        active: { type: boolean, default: true }
+        segments:
+          type: array
+          items: { type: string, enum: [retail, wholesale, online] }
+    Product:
+      type: object
+      required: [sku, name, price]
+      properties:
+        sku: { type: string, pattern: '^[A-Z]{3}-[0-9]{4}$' }
+        name: { type: string }
+        price: { type: number, minimum: 0 }
+        stock: { type: integer, minimum: 0 }
+        secret: { type: string, writeOnly: true }

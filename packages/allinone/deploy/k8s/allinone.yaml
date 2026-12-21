@@ -1,0 +1,163 @@
+# allinone en k8s (free tier / clúster chico): un Deployment con todos los BFF y el shell en un pod.
+# Postgres y Redis van aparte (servicio administrado o compose/k8s/infra.yaml en dev). Las migraciones corren antes
+# como Jobs con la imagen `-migrate` de cada BFF (una por módulo; ver el Job de ejemplo de auth abajo).
+# Secretos (DATABASE_URL por módulo, SERVICE_API_KEYS, claves de sesión/IdP) en el Secret `acme-allinone-secrets`,
+# creado fuera del repo:
+#   kubectl -n acme create secret generic acme-allinone-secrets \
+#     --from-literal=AUTH__DATABASE_URL=postgresql://... --from-literal=ADMIN__DATABASE_URL=postgresql://... ...
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: acme-allinone
+  labels:
+    app.kubernetes.io/name: acme-allinone
+data:
+  ALLINONE_MODULES: 'auth,admin,content'
+  ALLINONE_SHUTDOWN_TIMEOUT_MS: '15000'
+  REDIS_URL: 'redis://redis:6379'
+  SESSION_STRATEGY: 'redis'
+  LOG_LEVEL: 'info'
+  TRUST_PROXY: 'true'
+  SHELL__APP_NAME: 'Acme Backoffice'
+  SHELL__DEFAULT_LOCALE: 'es'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: acme-allinone
+  labels:
+    app.kubernetes.io/name: acme-allinone
+spec:
+  # Una réplica alcanza para free tier; con más, la sesión ya es compartida (Redis) y los locks son por base.
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: acme-allinone
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: acme-allinone
+    spec:
+      automountServiceAccountToken: false
+      # Mayor que ALLINONE_SHUTDOWN_TIMEOUT_MS: el host drena requests y cierra cada BFF en orden.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: allinone
+          image: ghcr.io/acme/acme-allinone:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: acme-allinone
+            - secretRef:
+                name: acme-allinone-secrets
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              cpu: '1'
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: acme-allinone
+  labels:
+    app.kubernetes.io/name: acme-allinone
+spec:
+  selector:
+    app.kubernetes.io/name: acme-allinone
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Migración de un módulo (repetir por cada BFF con base: admin, content, crm...). Aplicar y esperar `Complete`
+# antes del rollout del Deployment; `prisma migrate deploy` es idempotente.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: acme-allinone-migrate-auth
+  labels:
+    app.kubernetes.io/component: migrate
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: ghcr.io/acme/acme-auth-bff-migrate:0.1.0
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: acme-allinone-secrets
+                  key: AUTH__DATABASE_URL
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

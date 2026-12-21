@@ -45,6 +45,8 @@ Arquitectura completa: [ARCHITECTURE.md](./ARCHITECTURE.md) · decisiones: [docs
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/contracts`                                     | `@josepanz/konnectere-contracts`: `KonnectereModule`, `defineModule`, permisos, `HttpClient`, `EventBus`, registro de remotes, problem+json |
 | `packages/bff-kit`                                       | `@josepanz/konnectere-bff-kit`: `SessionModule`, `SessionGuard`, `@RequirePermissions`, `CsrfGuard`, `X-Request-Id`, `ProblemDetailsFilter` |
+| `packages/allinone`                                      | `@josepanz/konnectere-allinone`: host que monta varios BFF (`createApp`) y el shell en un solo proceso (free tier)                          |
+| `packages/e2e-kit`                                       | `@josepanz/konnectere-e2e-kit`: fixtures y helpers de Playwright (sesión sin IdP, page object del shell, mocks, a11y)                       |
 | `packages/eslint-config`                                 | Presets flat `base`, `react`, `nest` (con SonarJS y límites de complejidad)                                                                 |
 | `packages/tsconfig`                                      | `base.json`, `react-lib.json`, `react-app.json`, `nest.json`                                                                                |
 | `packages/prettier-config`, `packages/commitlint-config` | Formato y conventional commits                                                                                                              |
@@ -223,6 +225,8 @@ GitHub > Settings > Billing and plans > Usage).
 
 1. **Repo**: crear `konnectere-<mod>-web` y `konnectere-<mod>-bff`; correr
    `node konnectere-platform/scripts/sync-templates.mjs <ruta> --kind web --mfe` (o `--kind bff`) para CI/CD, Docker, k8s, docs y `.agents/`.
+   Con `--scaffold --module <mod>` agrega además un MFE vacío (manifest, Vite, tsconfig, tests) listo para `pnpm knx:crud --out`;
+   en una instancia creada con `knx:new`, `pnpm knx:new --add-web <mod> --dest <instancia>` lo crea y lo registra en el shell.
 2. **Manifest**: en el MFE, exportar el módulo con `defineModule`:
 
    ```ts

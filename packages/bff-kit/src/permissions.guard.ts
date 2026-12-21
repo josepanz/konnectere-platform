@@ -89,7 +89,7 @@ export class PermissionsGuard implements CanActivate {
         actor: actorOf(request as AuditRequest) || 'anonymous',
         resource: `${request.method} ${path}`.slice(0, 200),
         module: requirement.permissions[0]?.split(':')[0],
-        traceId: request.requestId,
+        traceId: request.traceId ?? request.requestId,
         ip: maskIp((request as AuditRequest).ip),
         userAgent: summarizeUserAgent(headerValue(request.headers['user-agent'])),
         detail: {

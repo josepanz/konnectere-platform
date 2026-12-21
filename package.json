@@ -21,7 +21,11 @@
     "prepare": "husky",
     "test:scripts": "vitest run --config vitest.config.mjs",
     "lint:scripts": "eslint scripts",
-    "docs:pdf": "node scripts/docs/build-pdf.mjs"
+    "docs:pdf": "node scripts/docs/build-pdf.mjs",
+    "knx:new": "node scripts/instantiate.mjs",
+    "knx:config": "node scripts/knx-config.mjs",
+    "knx:brand": "node scripts/knx-brand.mjs",
+    "knx:crud": "node scripts/crud.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
@@ -41,7 +45,8 @@
     "md-to-pdf": "5.2.5",
     "prettier": "3.10.2",
     "semantic-release": "26.0.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   },
   "prettier": "@josepanz/konnectere-prettier-config",
   "lint-staged": {

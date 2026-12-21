@@ -104,6 +104,30 @@ export const AUDIT_CODES = defineAuditCodes({
     'Acceso denegado a {{resource}}: faltan permisos ({{required}}).',
     'Access to {{resource}} was denied: missing permissions ({{required}}).',
   ),
+  PROXY_REQUEST_DENIED: T(
+    'Solicitud al proxy rechazada',
+    'Proxy request denied',
+    'El proxy rechazó {{resource}} ({{reason}}).',
+    'The proxy rejected {{resource}} ({{reason}}).',
+  ),
+  PROXY_MUTATION: T(
+    'Mutación vía proxy',
+    'Proxy mutation',
+    '{{resource}} respondió {{status}} en {{durationMs}} ms.',
+    '{{resource}} answered {{status}} in {{durationMs}} ms.',
+  ),
+  PROXY_UPSTREAM_ERROR: T(
+    'Error del sistema upstream',
+    'Upstream error',
+    'El upstream falló en {{resource}} ({{reason}}).',
+    'The upstream failed on {{resource}} ({{reason}}).',
+  ),
+  M2M_ACTOR_REJECTED: T(
+    'Aserción de actor rechazada',
+    'Actor assertion rejected',
+    'El core rechazó la aserción del actor en {{resource}} ({{reason}}).',
+    'The core rejected the actor assertion on {{resource}} ({{reason}}).',
+  ),
   ROLE_ASSIGNED: T(
     'Rol asignado',
     'Role assigned',
