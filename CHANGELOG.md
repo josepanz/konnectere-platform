@@ -1,3 +1,19 @@
+## [1.15.0](https://github.com/josepanz/konnectere-platform/compare/v1.14.0...v1.15.0) (2026-12-22)
+
+### Features
+
+* **bff-kit:** bodyAllowlist obligatorio en mutaciones del ProxyModule ([ab6cab0](https://github.com/josepanz/konnectere-platform/commit/ab6cab0334bc8490d1f0bad1d9156c1e06e68216))
+* **bff-kit:** cookie CSRF con __Host- y validación de origen en mutaciones ([93f83d8](https://github.com/josepanz/konnectere-platform/commit/93f83d83e374a9925fa8115556e19e359a6f5238))
+* **bff-kit:** prefijo de cookies configurable con COOKIE_PREFIX ([45149f4](https://github.com/josepanz/konnectere-platform/commit/45149f45e45101fec9349c8d36831cbfbfb0ad98))
+
+## [1.15.0-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.14.0...v1.15.0-next.1) (2026-12-22)
+
+### Features
+
+* **bff-kit:** bodyAllowlist obligatorio en mutaciones del ProxyModule ([ab6cab0](https://github.com/josepanz/konnectere-platform/commit/ab6cab0334bc8490d1f0bad1d9156c1e06e68216))
+* **bff-kit:** cookie CSRF con __Host- y validación de origen en mutaciones ([93f83d8](https://github.com/josepanz/konnectere-platform/commit/93f83d83e374a9925fa8115556e19e359a6f5238))
+* **bff-kit:** prefijo de cookies configurable con COOKIE_PREFIX ([45149f4](https://github.com/josepanz/konnectere-platform/commit/45149f45e45101fec9349c8d36831cbfbfb0ad98))
+
 ## [1.15.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.14.0...v1.15.0-beta.1) (2026-12-22)
 
 ### Features
