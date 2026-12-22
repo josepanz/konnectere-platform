@@ -42,7 +42,12 @@ beforeAll(async () => {
   store.set(`knx:sess:${SID}`, session([`${MODULE}:orders.read`]));
   app = await createApp({
     quiet: true,
-    session: { strategy: 'redis', redis: { get: (key) => Promise.resolve(store.get(key) ?? null) } },
+    session: {
+      strategy: 'redis',
+      redis: { get: (key) => Promise.resolve(store.get(key) ?? null) },
+      // http local: sin Secure la cookie CSRF no lleva __Host- (knx_csrf).
+      cookies: { prefix: 'knx', secure: false },
+    },
     proxy: {
       upstream: upstreamUrl,
       auth: { mode: 'none' },
@@ -61,8 +66,12 @@ afterAll(async () => {
   await new Promise((resolve) => upstream.close(resolve));
 });
 
+// `sec-fetch-site: same-origin` como un navegador en el mismo origen: sin Origin ni Sec-Fetch-Site una mutación con sesión es 403.
 const call = (path: string, init: RequestInit = {}, cookie = `knx_sid=${SID}; knx_csrf=t`) =>
-  fetch(`${base}${path}`, { ...init, headers: { cookie, 'x-csrf-token': 't', 'content-type': 'application/json', ...init.headers } });
+  fetch(`${base}${path}`, {
+    ...init,
+    headers: { cookie, 'x-csrf-token': 't', 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', ...init.headers },
+  });
 
 describe('{{REPO_NAME}} (proxy)', () => {
   it('health es público', async () => {
@@ -96,6 +105,10 @@ describe('{{REPO_NAME}} (proxy)', () => {
   it('con permiso de escritura y campos permitidos reenvía; un campo no declarado se rechaza', async () => {
     store.set(`knx:sess:${SID}`, session([`${MODULE}:orders.read`, `${MODULE}:orders.write`]));
     expect((await call('/orders', { method: 'POST', body: '{"note":"hola"}' })).status).toBe(200);
+    const crossSite = { 'sec-fetch-site': 'cross-site' };
+    expect((await call('/orders', { method: 'POST', body: '{"note":"x"}', headers: crossSite })).status).toBe(403);
+    const evil = { origin: 'https://evil.example.test' };
+    expect((await call('/orders', { method: 'POST', body: '{"note":"x"}', headers: evil })).status).toBe(403);
     expect((await call('/orders', { method: 'POST', body: '{"note":"x","isAdmin":true}' })).status).toBe(400);
   });
 });

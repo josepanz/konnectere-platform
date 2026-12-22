@@ -150,8 +150,9 @@ routes:
 
 - `permission` por acción; `scope` M2M sugerido por recurso (`<recurso>:read|write`), ajustable en el IdP.
 - `params` con el tipo del path param (IDOR: se valida antes de reenviar); `query` = los query params declarados.
-- `bodyAllowlist` = propiedades no `readOnly` del schema del cuerpo (BOPLA, `bodyMode: reject` por defecto). Sin schema en el
-  OpenAPI la ruta queda con un comentario: declarar el `bodyAllowlist` a mano.
+- `bodyAllowlist` = propiedades no `readOnly` del schema del cuerpo (BOPLA, `bodyMode: reject` por defecto). Toda mutación lo
+  lleva (bff-kit lo exige al arrancar): sin schema de cuerpo en el OpenAPI se genera `bodyAllowlist: []` con un comentario, y los
+  campos se declaran a mano fuera del bloque.
 - `auditFields` = campos enum del cuerpo (sin datos personales); el resto nunca va a `PROXY_MUTATION`.
 - Las rutas escritas a mano fuera del bloque se conservan y **ganan**: si ya existe el mismo método y forma de path, el bloque
   la omite con un comentario. Volver a correr el comando reemplaza solo el bloque del módulo (idempotente).

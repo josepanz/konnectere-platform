@@ -4,6 +4,7 @@ import {
   ACTOR_ALGS,
   BUSINESS_BFFS,
   CHANNELS,
+  COOKIE_PREFIX,
   DB_ONLY,
   DEPLOYS,
   LANGUAGES,
@@ -254,5 +255,10 @@ export function validateChoices(choices, ctx) {
   checkDeploy(choices.deploy, c, v);
   if (choices.observability?.otel) v.need('otel', 'observability.otel está activo', c);
   checkBrand(choices.brand, c, v);
+  const prefix = choices.cookie?.prefix;
+  v.fail(
+    prefix !== undefined && (typeof prefix !== 'string' || !COOKIE_PREFIX.test(prefix)),
+    `cookie.prefix inválido: '${prefix}' (minúscula inicial y 2 a 16 letras/números, p. ej. acme)`,
+  );
   return { errors: v.errors, warnings: v.warnings, pending: v.pending };
 }

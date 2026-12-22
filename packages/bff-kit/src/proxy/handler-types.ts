@@ -1,5 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import type { AuditEventSink } from '../audit/audit-events.js';
+import type { OriginPolicy } from '../origin-check.js';
 import type { SessionStore } from '../session.store.js';
 import type { ActorAssertionSigner } from './actor-assertion.js';
 import type { Request } from './http-util.js';
@@ -25,7 +26,12 @@ export interface ProxyHandlerOptions {
   routes: readonly CompiledRoute[];
   auth: UpstreamAuth;
   store: Pick<SessionStore, 'get'>;
+  /** Cookie de sesión; por defecto `knx_sid`. */
   cookieName?: string;
+  /** Cookie CSRF del double-submit; por defecto `knx_csrf`. */
+  csrfCookieName?: string;
+  /** Orígenes aceptados en mutaciones; por defecto solo el propio host (`Origin`) o `Sec-Fetch-Site: same-origin`. */
+  origins?: OriginPolicy;
   assertion?: ActorAssertionSigner;
   audit?: AuditEventSink;
   /** Módulo (`orders`) que se anota en la auditoría. */

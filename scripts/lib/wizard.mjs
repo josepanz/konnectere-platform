@@ -11,6 +11,7 @@ import {
   M2M_MODES,
   MAPPED_SOURCES,
   PERMISSION_FORMATS,
+  defaultCookiePrefix,
   PERMISSION_SOURCES,
   PROVIDERS,
 } from './choices.mjs';
@@ -156,6 +157,11 @@ async function askPlatform(out, ask, fill, modules) {
   if (out.brandTokens === '') delete out.brandTokens;
   await fill('languages', `Idiomas (${LANGUAGES.join('|')})`, 'es,en');
   await fill('defaultLanguage', 'Idioma por defecto', out.languages.split(',')[0]);
+  await fill(
+    'cookiePrefix',
+    'Prefijo de cookies (COOKIE_PREFIX: <prefijo>_sid, <prefijo>_csrf)',
+    defaultCookiePrefix(out.name),
+  );
 }
 
 /** Completa `args` preguntando lo que falta. Los flags ya pasados no se vuelven a preguntar. */

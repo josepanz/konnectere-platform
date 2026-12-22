@@ -110,6 +110,12 @@ export const modules = [
     `${B}-auth-bff/.env.template`,
     `DATABASE_URL=postgresql://${B}:pw@localhost:5432/${B}_auth\nREDIS_URL=redis://localhost:6379\nSESSION_STRATEGY=redis\nAUTH_PROVIDERS=keycloak,local\n`,
   );
+  put(src, `${B}-shell/public/config/env.js`, "window.__KNX_ENV__ = {\n  APP_NAME: 'X',\n};\n");
+  put(
+    src,
+    `${B}-shell/docker/18-knx-config.envsh`,
+    '  for knx_name in APP_NAME ENVIRONMENT; do\n    echo "$knx_name"\n  done\n',
+  );
   put(src, `${B}-shell/README.md`, `# ${B}-shell\nVer ../${B}-platform/compose y @${O}/${B}-ui.\n`);
   put(
     src,
@@ -566,6 +572,26 @@ describe('instancia real de punta a punta (fallas corregidas)', () => {
       upstreamUrl: ['orders-bff=https://core.example.test'],
       ...extra,
     });
+
+  it('COOKIE_PREFIX (default: el nombre) en auth-bff, BFF proxy y la config runtime del shell', () => {
+    acme();
+    expect(read('auth-bff', '.env.template')).toMatch(/^COOKIE_PREFIX=acme$/m);
+    expect(read('orders-bff', '.env.template')).toMatch(/^COOKIE_PREFIX=acme$/m);
+    expect(read('orders-bff', 'k8s/base/configmap.yaml')).toContain("COOKIE_PREFIX: 'acme'");
+    expect(read('shell', 'public/config/env.js')).toContain("COOKIE_PREFIX: 'acme',");
+    expect(read('shell', 'docker/18-knx-config.envsh')).toContain(
+      'for knx_name in APP_NAME ENVIRONMENT COOKIE_PREFIX; do',
+    );
+    expect(read('shell', 'docs/decisiones-instalacion.md')).toContain(
+      '| Prefijo de cookies | acme (acme_sid, acme_csrf) |',
+    );
+    rmSync(dest, { recursive: true, force: true });
+    acme({ cookiePrefix: 'tkb' });
+    expect(read('auth-bff', '.env.template')).toMatch(/^COOKIE_PREFIX=tkb$/m);
+    expect(() => options({ modules: 'shell,auth-bff', cookiePrefix: 'Mal-Prefijo' })).toThrow(
+      /cookie\.prefix/,
+    );
+  });
 
   it('auth-bff conserva su .env.template base y solo agrega el bloque administrado', () => {
     acme();

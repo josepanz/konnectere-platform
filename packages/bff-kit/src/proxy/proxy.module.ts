@@ -4,6 +4,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { AUDIT_EVENT_SINK } from '../audit/types.js';
 import type { AuditEventSink } from '../audit/audit-events.js';
 import { SESSION_OPTIONS } from '../constants.js';
+import { cookieNames } from '../cookie-config.js';
 import type { SessionModuleOptions } from '../session.module.js';
 import { parseServiceApiKeys } from '../service-auth.guard.js';
 import { SessionStore } from '../session.store.js';
@@ -66,7 +67,9 @@ export class ProxyModule implements OnModuleInit {
 
   static forRoot(options: ProxyModuleOptions): DynamicModule {
     // Falla al arrancar (no en la primera request) si las rutas o la configuración son inválidas.
-    const routes = compileRoutes(loadRoutes(options.routes));
+    const routes = compileRoutes(loadRoutes(options.routes), {
+      warn: (m) => console.warn(`[proxy] ${m}`),
+    });
     return {
       module: ProxyModule,
       providers: [
@@ -78,13 +81,16 @@ export class ProxyModule implements OnModuleInit {
             store: SessionStore,
             session: SessionModuleOptions,
             audit?: AuditEventSink,
-          ): ProxyHandler =>
-            createProxyHandler({
+          ): ProxyHandler => {
+            const names = cookieNames(session.cookies);
+            return createProxyHandler({
               upstream: options.upstream,
               routes,
               auth: createUpstreamAuth(options.auth, { warn: (m) => console.warn(`[proxy] ${m}`) }),
               store,
-              ...(session.cookieName ? { cookieName: session.cookieName } : {}),
+              cookieName: session.cookieName ?? names.session,
+              csrfCookieName: names.csrf,
+              ...(session.origins ? { origins: session.origins } : {}),
               ...(options.actorAssertion
                 ? { assertion: new ActorAssertionSigner(options.actorAssertion) }
                 : {}),
@@ -94,7 +100,8 @@ export class ProxyModule implements OnModuleInit {
               ...(options.limits ? { limits: options.limits } : {}),
               serviceKeys: parseServiceApiKeys(options.serviceKeys ?? process.env.SERVICE_API_KEYS),
               log: console,
-            }),
+            });
+          },
         },
       ],
       exports: [PROXY_HANDLER],

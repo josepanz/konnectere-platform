@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { choicesFromArgs, parseArgs, resolveOptions } from '../instantiate.mjs';
 import {
   authEnv,
+  cookieEnv,
   defaultChoices,
+  managedFiles,
+  patchShellEnvJs,
+  patchShellEnvScript,
   detectAvailability,
   patchConfigMap,
   proxyDefaults,
@@ -449,5 +453,48 @@ describe('wizard (respuestas fijas)', () => {
       permissionsModule: 'orders',
       modules: 'shell,auth-bff,orders-bff,orders-web',
     });
+  });
+});
+
+describe('cookie.prefix', () => {
+  it('default: el nombre de la instancia si es válido, si no knx', () => {
+    expect(defaultChoices({ modules: MODULES, name: 'acme' }).cookie).toEqual({ prefix: 'acme' });
+    expect(defaultChoices({ modules: MODULES, name: 'acme-pagos' }).cookie).toEqual({
+      prefix: 'knx',
+    });
+    expect(defaultChoices({ modules: MODULES }).cookie).toEqual({ prefix: 'knx' });
+    expect(choicesFromArgs({ name: 'acme', cookiePrefix: 'tkb' }, MODULES).cookie.prefix).toBe(
+      'tkb',
+    );
+  });
+  it('valida el patrón de bff-kit y acepta configs viejas sin cookie', () => {
+    expect(check(withSet([['cookie.prefix', 'Acme']])).errors.join()).toMatch(/cookie\.prefix/);
+    expect(check(withSet([['cookie.prefix', 'on']])).errors.join()).toMatch(/cookie\.prefix/);
+    const { cookie: _cookie, ...old } = defaultChoices({ modules: MODULES });
+    expect(check(old).errors).toEqual([]);
+    expect(cookieEnv(old)).toEqual([['COOKIE_PREFIX', 'knx']]);
+  });
+  it('COOKIE_PREFIX en auth-bff, proxy, BFF db y content; nada en un MFE', () => {
+    const c = withSet([['cookie.prefix', 'acme']]);
+    expect(authEnv(c).config).toContainEqual(['COOKIE_PREFIX', 'acme']);
+    expect(proxyEnv(proxyDefaults({}), c).config).toContainEqual(['COOKIE_PREFIX', 'acme']);
+    const read = (rel) => (rel === '.env.template' ? 'X=1\n' : undefined);
+    for (const m of ['crm-bff', 'content']) {
+      const [env] = managedFiles(m, c, { read });
+      expect(env.content).toMatch(/^X=1\n[\s\S]*^COOKIE_PREFIX=acme$/m);
+    }
+    expect(managedFiles('crm-web', c, { read })).toEqual([]);
+  });
+  it('parches del shell idempotentes', () => {
+    const js = "window.__KNX_ENV__ = {\n  APP_NAME: 'A',\n};\n";
+    const once = patchShellEnvJs(js, 'acme');
+    expect(once).toContain("{\n  COOKIE_PREFIX: 'acme',\n  APP_NAME");
+    expect(patchShellEnvJs(once, 'acme')).toBe(once);
+    expect(patchShellEnvJs(once, 'tkb')).toContain("COOKIE_PREFIX: 'tkb',");
+    expect(patchShellEnvJs('// otro', 'acme')).toBe('// otro');
+    const sh = '  for knx_name in APP_NAME ENVIRONMENT; do\n';
+    const patched = patchShellEnvScript(sh);
+    expect(patched).toBe('  for knx_name in APP_NAME ENVIRONMENT COOKIE_PREFIX; do\n');
+    expect(patchShellEnvScript(patched)).toBe(patched);
   });
 });

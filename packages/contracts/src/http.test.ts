@@ -1,5 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
-import { createFetchHttpClient } from './http.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  cookiePrefix,
+  createFetchHttpClient,
+  csrfCookieName,
+  csrfCookieNames,
+  readCsrfToken,
+} from './http.js';
 import { ProblemError } from './problem.js';
 
 function setup(response: Response) {
@@ -54,5 +60,46 @@ describe('createFetchHttpClient', () => {
       new Response(JSON.stringify({ title: 'Prohibido', status: 403 }), { status: 403 }),
     );
     await expect(client.get('/x')).rejects.toBeInstanceOf(ProblemError);
+  });
+});
+
+describe('cookie CSRF en runtime', () => {
+  const withRuntime = (prefix: unknown, cookie: string) => {
+    vi.stubGlobal('__KNX_ENV__', prefix === undefined ? undefined : { COOKIE_PREFIX: prefix });
+    vi.stubGlobal('document', { cookie });
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('sin config usa knx y lee knx_csrf', () => {
+    withRuntime(undefined, 'a=1; knx_csrf=tok%3D1');
+    expect(cookiePrefix()).toBe('knx');
+    expect(csrfCookieNames()).toEqual(['__Host-knx_csrf', 'knx_csrf']);
+    expect(csrfCookieName()).toBe('knx_csrf');
+    expect(readCsrfToken()).toBe('tok=1');
+  });
+  it('COOKIE_PREFIX del shell (window.__KNX_ENV__) cambia el nombre', () => {
+    withRuntime('acme', 'knx_csrf=viejo; acme_csrf=nuevo');
+    expect(cookiePrefix()).toBe('acme');
+    expect(readCsrfToken()).toBe('nuevo');
+  });
+  it('prefiere __Host-<prefix>_csrf y cae a <prefix>_csrf', () => {
+    withRuntime('acme', 'acme_csrf=plano;__Host-acme_csrf=host');
+    expect(csrfCookieName()).toBe('__Host-acme_csrf');
+    expect(readCsrfToken()).toBe('host');
+  });
+  it('un prefijo inválido cae a knx; sin cookie o sin document devuelve undefined', () => {
+    withRuntime('Mal Prefijo', 'knx_csrf=x');
+    expect(cookiePrefix()).toBe('knx');
+    withRuntime('acme', 'otra=1');
+    expect(readCsrfToken()).toBeUndefined();
+    vi.unstubAllGlobals();
+    expect(readCsrfToken()).toBeUndefined();
+  });
+  it('el cliente usa readCsrfToken por defecto', async () => {
+    withRuntime('acme', 'acme_csrf=c1');
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    await createFetchHttpClient({ moduleId: 'crm', fetch: fetchMock }).post('/x', {});
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect((init.headers as Record<string, string>)['X-CSRF-Token']).toBe('c1');
   });
 });

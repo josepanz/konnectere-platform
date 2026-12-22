@@ -82,6 +82,7 @@ OpenTelemetry (s/n) [n]: s
 Ruta al tokens.json de marca (vacío = marca por defecto) []: ../acme-insumos/tokens.json
 Idiomas (es|en|pt) [es,en]:
 Idioma por defecto [es]:
+Prefijo de cookies (COOKIE_PREFIX: <prefijo>_sid, <prefijo>_csrf) [acme]:
 ```
 
 El mismo resultado sin preguntas (CI, o para repetirlo): `--yes` + flags.
@@ -95,7 +96,7 @@ pnpm knx:new --yes --name acme --display "Acme Backoffice" --owner acme-org --sc
   --m2m orders-bff=client-credentials --actor-alg orders-bff=EdDSA \
   --audit own,guardian --audit-relay on --notifications inbox,email \
   --deploy k8s,allinone --otel on \
-  --brand-tokens ../acme-insumos/tokens.json --languages es,en --default-language es
+  --brand-tokens ../acme-insumos/tokens.json --languages es,en --default-language es --cookie-prefix acme
 ```
 
 Salida (abreviada):
@@ -126,6 +127,7 @@ Pantallas CRUD de orders-bff: pnpm knx:crud --openapi https://core.acme.example/
 | Despliegue         | `k8s,allinone`                                                     | Solo uno de los dos.                                                                                                                                                                                       |
 | Observabilidad     | OTel on                                                            | Off: sin variables `OTEL_*` ni paquetes de OpenTelemetry.                                                                                                                                                  |
 | Marca e idiomas    | `tokens.json`, `es,en`, default `es`                               | Marca por defecto; `pt` también disponible.                                                                                                                                                                |
+| Cookies            | `COOKIE_PREFIX=acme` (`acme_sid`, `acme_csrf`)                     | Se configuran con `COOKIE_PREFIX` en modo consume, sin fork ni paquetes propios; `knx` si el nombre no es un prefijo válido. Cambiar: `pnpm knx:config cookie.prefix <v>` en cada repo.                    |
 
 La validación corre antes de escribir nada: p. ej. `--permissions-source token` con solo `local`, `session-token` sin un
 proveedor OIDC, `admin-bff` como proxy o `fcm` sin `push` fallan con el motivo. Con `--dry-run` se calcula y verifica sin escribir.
@@ -148,6 +150,9 @@ proveedor OIDC, `admin-bff` como proxy o `fcm` sin `push` fallan con el motivo. 
   dentro del bloque `# knx:example:begin … end` (las reemplaza `knx:crud --proxy`), `.env.template` con `PORT=3005`,
   `SESSION_STRATEGY`, `REDIS_URL`, `PROXY_ROUTES_FILE` y el bloque con `PROXY_UPSTREAM_URL`, `PROXY_AUTH_MODE=client-credentials`,
   `M2M_*`, `PROXY_ACTOR_ASSERTION_ALG=EdDSA`, `OTEL_*` y los secretos `M2M_CLIENT_SECRET`, `PROXY_ACTOR_ASSERTION_PRIVATE_KEY`.
+- `COOKIE_PREFIX=acme` en el bloque administrado de **todos** los BFFs (auth-bff, admin-bff, content, orders-bff) y en sus
+  ConfigMaps, y en el shell (`public/config/env.js`, ConfigMap y el script del contenedor que genera `config/env.js`): las
+  cookies son `acme_sid`/`acme_csrf` sin fork ni paquetes propios.
 - `acme-orders-web/` desde la plantilla `mfe-web`: MFE vacío (`ordersModule`, basePath `/orders`) cuyo manifest ya integra lo que
   genere `knx:crud`, con CI, Docker, k8s y `mfe-notify`.
 - `acme-shell/`: `brand/brand.json` (la marca importada de `tokens.json`), `'/api/orders': target('DEV_PROXY_ORDERS', 3005)` en el
@@ -205,7 +210,7 @@ proveedores; tras el login, `GET /api/auth/v1/session` muestra los permisos ya t
 
 ## 4. Conectar la API: el BFF proxy (3:00 - 4:00)
 
-`acme-orders-bff` traduce la sesión (cookie `knx_sid`) en llamadas al core, sin base propia.
+`acme-orders-bff` traduce la sesión (cookie `acme_sid`, por `COOKIE_PREFIX=acme`) en llamadas al core, sin base propia.
 
 1. **Rutas**: las de ejemplo de la plantilla están en el bloque `# knx:example:begin … end`; `knx:crud --proxy` (etapa 5) lo
    reemplaza por el bloque generado. Las rutas que no salen del OpenAPI (acciones como `POST /orders/:id/cancel`) se escriben a
@@ -405,7 +410,8 @@ CI: pegar `templates/e2e-job.yml` bajo `jobs:` (cache de navegadores, `--with-de
 ## 11. Cambiar decisiones después (`knx:config`)
 
 Cada elección se cambia en el repo afectado y reescribe, de forma idempotente, `platform.config.json`, el bloque administrado de
-`.env.template`, el ConfigMap de auth-bff y `docs/decisiones-instalacion.md`. Sin argumentos muestra las elecciones actuales.
+`.env.template`, el ConfigMap del BFF (y la config runtime del shell) y `docs/decisiones-instalacion.md`. Sin argumentos
+muestra las elecciones actuales.
 
 ```bash
 pnpm knx:config --dir ../acme/acme-auth-bff                                          # ver
@@ -413,7 +419,12 @@ pnpm knx:config identity.providers local,keycloak --dir ../acme/acme-auth-bff --
 pnpm knx:config bffs.orders-bff.m2m.mode token-exchange --dir ../acme/acme-orders-bff
 pnpm knx:config observability.otel false --dir ../acme/acme-orders-bff
 pnpm knx:config deploy k8s --dir ../acme/acme-shell
+for r in shell auth-bff admin-bff content orders-bff; do pnpm knx:config cookie.prefix tkb --dir ../acme/acme-$r; done
 ```
+
+- `cookie.prefix` tiene que ser el mismo en todos los repos (auth-bff emite las cookies, los BFFs las leen y el shell publica el
+  nombre para el cliente HTTP de los MFE): correrlo en cada uno. Cambiarlo cierra las sesiones abiertas (la cookie vieja deja de
+  leerse).
 
 - Lo que la instancia ya tiene instalado cuenta como disponible (guardian elegido al crearla, el preset del `acme-auth-bff`
   hermano): `--allow-pending` solo hace falta para piezas que de verdad faltan en el upstream.
@@ -424,21 +435,21 @@ pnpm knx:config deploy k8s --dir ../acme/acme-shell
 
 ## 12. Checklist final de seguridad (OWASP API Top 10)
 
-| Riesgo / control                | Verificar en `acme`                                                                                                                   |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| API1 BOLA/IDOR                  | `params` tipados en cada ruta con `:id` (`uuid`/`int`/`pattern`); el core reautoriza con `req.actor` y verifica propiedad del dato.   |
-| API2 Broken authentication      | Ninguna ruta de negocio pública (solo `/health`); cookies `HttpOnly; Secure; SameSite`; tokens M2M cortos; aserción ≤ 60 s con `jti`. |
-| API3 BOPLA / mass assignment    | `bodyAllowlist` en toda mutación (`bodyMode: reject`); rutas sin schema en el OpenAPI completadas a mano.                             |
-| API4 Consumo sin límites        | Rate limit por sesión/IP, `maxBodyBytes`, timeouts, `query` allowlist, paginación máxima del core.                                    |
-| API5 BFLA                       | `permission` por método + ruta; roles de guardian mapeados al mínimo necesario (`PERMISSIONS_MAP`).                                   |
-| API6 Flujos sensibles           | CSRF en mutaciones; `PROXY_MUTATION` auditado con `auditFields` sin datos personales.                                                 |
-| API7 SSRF                       | `PROXY_UPSTREAM_URL` fijo por config; sin redirecciones seguidas.                                                                     |
-| API8 Misconfiguration           | Issuer `https` en producción (sin `ALLOW_INSECURE`); CORS cerrado; errores RFC 9457 sin stack; secretos solo en Secret/`*_FILE`.      |
-| API9 Inventario                 | `proxy-routes.yaml` revisado (sin rutas de ejemplo de la plantilla); `/internal/routes` coincide con lo esperado.                     |
-| API10 Consumo inseguro de APIs  | Errores del upstream saneados; tamaño máximo de respuesta.                                                                            |
-| Suplantación del actor / replay | `X-Actor-Assertion` activo (salvo `session-token`/`token-exchange`); el core usa `RedisReplayCache` con varias réplicas.              |
-| Secretos y rotación             | `M2M_CLIENT_SECRET_PREVIOUS` para rotar; clave del actor rotada con `kid`; nada en `.env.template` ni en el repo (gitleaks en CI).    |
-| Trazabilidad                    | Mismo `traceId` en auditoría del proxy, del core y en Jaeger (OTel on).                                                               |
+| Riesgo / control                | Verificar en `acme`                                                                                                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API1 BOLA/IDOR                  | `params` tipados en cada ruta con `:id` (`uuid`/`int`/`pattern`); el core reautoriza con `req.actor` y verifica propiedad del dato.                                                                                       |
+| API2 Broken authentication      | Ninguna ruta de negocio pública (solo `/health`); cookies `HttpOnly; Secure; SameSite`; tokens M2M cortos; aserción ≤ 60 s con `jti`.                                                                                     |
+| API3 BOPLA / mass assignment    | `bodyAllowlist` obligatorio en toda mutación (el BFF no arranca sin él; `bodyMode: reject`); sin schema en el OpenAPI, `[]` y los campos a mano. `bodyPassthrough: true` solo como escape explícito (avisado y auditado). |
+| API4 Consumo sin límites        | Rate limit por sesión/IP, `maxBodyBytes`, timeouts, `query` allowlist, paginación máxima del core.                                                                                                                        |
+| API5 BFLA                       | `permission` por método + ruta; roles de guardian mapeados al mínimo necesario (`PERMISSIONS_MAP`).                                                                                                                       |
+| API6 Flujos sensibles           | CSRF en mutaciones; `PROXY_MUTATION` auditado con `auditFields` sin datos personales.                                                                                                                                     |
+| API7 SSRF                       | `PROXY_UPSTREAM_URL` fijo por config; sin redirecciones seguidas.                                                                                                                                                         |
+| API8 Misconfiguration           | Issuer `https` en producción (sin `ALLOW_INSECURE`); CORS cerrado; errores RFC 9457 sin stack; secretos solo en Secret/`*_FILE`.                                                                                          |
+| API9 Inventario                 | `proxy-routes.yaml` revisado (sin rutas de ejemplo de la plantilla); `/internal/routes` coincide con lo esperado.                                                                                                         |
+| API10 Consumo inseguro de APIs  | Errores del upstream saneados; tamaño máximo de respuesta.                                                                                                                                                                |
+| Suplantación del actor / replay | `X-Actor-Assertion` activo (salvo `session-token`/`token-exchange`); el core usa `RedisReplayCache` con varias réplicas.                                                                                                  |
+| Secretos y rotación             | `M2M_CLIENT_SECRET_PREVIOUS` para rotar; clave del actor rotada con `kid`; nada en `.env.template` ni en el repo (gitleaks en CI).                                                                                        |
+| Trazabilidad                    | Mismo `traceId` en auditoría del proxy, del core y en Jaeger (OTel on).                                                                                                                                                   |
 
 ## Troubleshooting
 

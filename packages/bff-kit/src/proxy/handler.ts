@@ -1,8 +1,8 @@
 import { hasPermission, type Permission } from '@josepanz/konnectere-contracts';
 import type { ServerResponse } from 'node:http';
 import { maskIp, summarizeUserAgent } from '../audit/sanitize.js';
-import { CSRF_COOKIE, CSRF_HEADER, SESSION_COOKIE } from '../constants.js';
 import { headerValue, parseCookies } from '../cookies.js';
+import { proxyCsrfConfig, proxyCsrfRejection, type ProxyCsrfConfig } from './csrf.js';
 import { isMutation } from '../m2m/common.js';
 import type { StoredSession } from '../types.js';
 import {
@@ -30,7 +30,6 @@ import {
 import { buildUpstreamPath, matchRoute, type CompiledRoute } from './routes.js';
 import type { ProxyHandler, ProxyHandlerOptions, ProxyLimits } from './handler-types.js';
 import { UpstreamAuthError } from './upstream-auth.js';
-import { timingSafeEqual } from 'node:crypto';
 
 export type { ProxyHandler, ProxyHandlerOptions, ProxyLimits } from './handler-types.js';
 
@@ -60,7 +59,7 @@ const RETRY_STATUS = new Set([502, 503, 504]);
 
 class ProxyEngine {
   private readonly base: URL;
-  private readonly cookieName: string;
+  private readonly cookies: ProxyCsrfConfig;
   private readonly limits: Required<Omit<ProxyLimits, 'rateLimit'>>;
   private readonly limiter: RateLimiter;
   private readonly ipLimiter: RateLimiter;
@@ -74,7 +73,7 @@ class ProxyEngine {
     ) {
       throw new Error('upstream debe ser una URL http(s) sin credenciales');
     }
-    this.cookieName = options.cookieName ?? SESSION_COOKIE;
+    this.cookies = proxyCsrfConfig(options);
     this.limits = {
       maxBodyBytes: options.limits?.maxBodyBytes ?? 1_048_576,
       maxResponseBytes: options.limits?.maxResponseBytes ?? 26_214_400,
@@ -134,6 +133,7 @@ class ProxyEngine {
           permissions: r.permissions,
           scope: r.spec.scope ?? null,
           bodyAllowlist: r.spec.bodyAllowlist ?? null,
+          bodyPassthrough: r.spec.bodyPassthrough === true,
         })),
       );
       res.writeHead(200, {
@@ -169,7 +169,7 @@ class ProxyEngine {
   }
 
   private async authenticate(call: Call): Promise<void> {
-    const sid = parseCookies(call.req.headers.cookie)[this.cookieName];
+    const sid = parseCookies(call.req.headers.cookie)[this.cookies.cookieName];
     if (!sid) throw new Reject({ status: 401, reason: 'no-session' });
     const session = await this.options.store.get(sid);
     if (!session) throw new Reject({ status: 401, reason: 'invalid-session' });
@@ -214,15 +214,11 @@ class ProxyEngine {
     return { url, params: match.params };
   }
 
+  /** Mutaciones: origen permitido (`Origin`/`Sec-Fetch-Site`) y double-submit. El proxy siempre lleva sesión. */
   private csrf(call: Call): void {
     if (!isMutation(call.method)) return;
-    const cookie = parseCookies(call.req.headers.cookie)[CSRF_COOKIE];
-    const header = headerValue(call.req.headers[CSRF_HEADER]);
-    const a = Buffer.from(cookie ?? '');
-    const b = Buffer.from(header ?? '');
-    if (!cookie || !header || a.length !== b.length || !timingSafeEqual(a, b)) {
-      throw new Reject({ status: 403, reason: 'csrf' });
-    }
+    const reason = proxyCsrfRejection(call.req, this.cookies);
+    if (reason) throw new Reject({ status: 403, reason });
   }
 
   private authorize(call: Call): void {
@@ -350,6 +346,7 @@ class ProxyEngine {
         route: route.spec.path,
         status: result.status,
         durationMs: Date.now() - call.started,
+        ...(route.spec.bodyPassthrough === true ? { bodyPassthrough: true } : {}),
         ...auditedFields(route, body),
       });
     }
