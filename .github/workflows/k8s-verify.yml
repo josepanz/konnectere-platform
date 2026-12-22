@@ -313,9 +313,11 @@ jobs:
           kubectl -n "$NS" port-forward svc/konnectere-content 3004:80 >/tmp/pf-content.log 2>&1 &
           sleep 4
           C=http://localhost:3004/api/content/v1
-          csrf="$(awk '$6=="knx_csrf" {print $7}' /tmp/jar | head -1)"
-          [ -n "$csrf" ] || { echo "::error::sin cookie knx_csrf en la sesión"; exit 1; }
-          api() { curl -sS -b /tmp/jar -H "X-CSRF-Token: $csrf" -H 'content-type: application/json' "$@"; }
+          # La cookie CSRF es __Host-knx_csrf con COOKIE_SECURE=true y knx_csrf en http local.
+          csrf="$(awk '$6=="knx_csrf" || $6=="__Host-knx_csrf" {print $7}' /tmp/jar | head -1)"
+          [ -n "$csrf" ] || { echo "::error::sin cookie CSRF en la sesión"; exit 1; }
+          # Origin del propio host: bff-kit rechaza mutaciones con sesión sin Origin ni Sec-Fetch-Site.
+          api() { curl -sS -b /tmp/jar -H "X-CSRF-Token: $csrf" -H 'Origin: http://localhost:3004' -H 'content-type: application/json' "$@"; }
           # El primer acceso registra al usuario como conocido (destinatario de broadcasts a todos).
           [ "$(api -o /dev/null -w '%{http_code}' $C/notifications/me/unread-count)" = 200 ]
           # SSE abierto antes de crear el broadcast.

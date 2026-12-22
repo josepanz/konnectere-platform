@@ -2,21 +2,20 @@
 // `pnpm knx:config <clave> <valor>` — cambia una elección de instalación en un repo ya instanciado.
 //   pnpm knx:config identity.providers local,guardian
 //   pnpm knx:config bffs.crm-bff.m2m.mode client-credentials
+//   pnpm knx:config cookie.prefix acme
 //   pnpm knx:config deploy k8s,allinone [--allow-pending] [--dir <repo>] [--dry-run]
-// Reescribe `platform.config.json`, el bloque administrado de `.env.template`, el ConfigMap de auth-bff y el documento
-// `docs/decisiones-instalacion.md` de forma idempotente. Sin argumentos muestra las elecciones actuales.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Reescribe `platform.config.json`, el bloque administrado de `.env.template`, el ConfigMap de los BFFs, la config
+// runtime del shell (`COOKIE_PREFIX`) y el documento `docs/decisiones-instalacion.md` de forma idempotente. Sin
+// argumentos muestra las elecciones actuales. `cookie.prefix` se cambia en cada repo de la instancia (--dir).
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  authEnv,
   detectAvailability,
   instanceAvailability,
+  managedFiles,
   mergeAvailability,
-  patchConfigMap,
-  proxyEnv,
   renderDecisions,
-  renderEnvTemplate,
   setPath,
   validateChoices,
   withDefaultPermissionsModule,
@@ -68,30 +67,15 @@ export function availabilityFor(dir, config, platformRoot = PLATFORM_ROOT) {
   );
 }
 
-/** `.env.template` (y ConfigMap de auth-bff) del repo con el bloque administrado regenerado. */
+/** Archivos administrados del repo (`.env.template`, ConfigMap, config runtime del shell) regenerados. */
 function envFiles(dir, config, choices) {
-  const read = (rel) => (existsSync(join(dir, rel)) ? readFileSync(join(dir, rel), 'utf8') : '');
-  const files = [];
-  if (config.module === 'auth-bff') {
-    const env = authEnv(choices);
-    files.push({ rel: '.env.template', content: renderEnvTemplate(read('.env.template'), env) });
-    if (existsSync(join(dir, 'k8s/base/configmap.yaml'))) {
-      files.push({
-        rel: 'k8s/base/configmap.yaml',
-        content: patchConfigMap(
-          read('k8s/base/configmap.yaml'),
-          env.config.filter(([k]) => k !== 'PERMISSIONS_MAP'),
-        ),
-      });
-    }
-  }
-  const bff = choices.bffs[config.module];
-  if (bff?.mode === 'proxy')
-    files.push({
-      rel: '.env.template',
-      content: renderEnvTemplate(read('.env.template'), proxyEnv(bff, choices, config.module)),
-    });
-  return files;
+  const read = (rel) =>
+    existsSync(join(dir, rel)) ? readFileSync(join(dir, rel), 'utf8') : undefined;
+  const list = () =>
+    existsSync(join(dir, 'docker'))
+      ? readdirSync(join(dir, 'docker')).map((f) => `docker/${f}`)
+      : [];
+  return managedFiles(config.module, choices, { read, list });
 }
 
 /** Aplica un cambio. Devuelve { config, files: [{ rel, content }], warnings }. Sin efectos en disco. */

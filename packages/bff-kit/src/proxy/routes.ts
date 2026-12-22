@@ -1,4 +1,5 @@
 import type { Permission, PermissionMode } from '@josepanz/konnectere-contracts';
+import { checkBody } from './route-body.js';
 
 export const HTTP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
@@ -19,8 +20,16 @@ export interface ProxyRouteSpec {
   /** Cualquier sesión válida basta (explícito: sin esto, una ruta sin permiso es un error de configuración). */
   authenticatedOnly?: boolean;
   params?: Readonly<Record<string, ParamSpec>>;
-  /** Campos permitidos del cuerpo JSON (primer nivel). */
+  /**
+   * Campos permitidos del cuerpo JSON (primer nivel). **Obligatorio en POST/PUT/PATCH** (`[]` si la operación no lleva
+   * cuerpo): sin él la ruta es un error al arrancar, salvo `bodyPassthrough: true`.
+   */
   bodyAllowlist?: readonly string[];
+  /**
+   * Escape explícito: reenvía el cuerpo de una mutación sin allowlist (BOPLA queda en manos del upstream). Avisa al
+   * arrancar y queda registrado en cada `PROXY_MUTATION` (`bodyPassthrough: true`). No se combina con `bodyAllowlist`.
+   */
+  bodyPassthrough?: boolean;
   /** `reject` (por defecto): 400 ante campos no declarados; `strip`: los descarta. */
   bodyMode?: 'reject' | 'strip';
   /** Query params permitidos (si se declara, el resto se descarta). */
@@ -155,6 +164,7 @@ function compileOne(spec: ProxyRouteSpec, label: string, seen: Set<string>): Com
   checkUpstreamSegments(upstreamSegments, segments, names, label);
   const permissions = toList(spec.permission) as readonly string[];
   checkAuthorization(spec, permissions, label);
+  checkBody(spec, methods, label);
   for (const method of methods) {
     const key = routeKey(method, segments);
     if (seen.has(key)) throw new Error(`${label}: ruta duplicada ${method} ${spec.path}`);
@@ -172,10 +182,27 @@ function compileOne(spec: ProxyRouteSpec, label: string, seen: Set<string>): Com
   };
 }
 
-/** Compila y valida las rutas. Una ruta sin permiso (y sin `authenticatedOnly`) es un error: deny-by-default. */
-export function compileRoutes(specs: readonly ProxyRouteSpec[]): CompiledRoute[] {
+export interface CompileRoutesOptions {
+  /** Avisos al arrancar (rutas con `bodyPassthrough: true`). */
+  warn?: (message: string) => void;
+}
+
+/**
+ * Compila y valida las rutas. Deny-by-default: una ruta sin permiso (y sin `authenticatedOnly`) es un error, y una
+ * mutación POST/PUT/PATCH sin `bodyAllowlist` también (salvo `bodyPassthrough: true`, que se avisa).
+ */
+export function compileRoutes(
+  specs: readonly ProxyRouteSpec[],
+  options: CompileRoutesOptions = {},
+): CompiledRoute[] {
   const seen = new Set<string>();
-  return specs.map((spec, index) => compileOne(spec, `routes[${index}]`, seen));
+  const routes = specs.map((spec, index) => compileOne(spec, `routes[${index}]`, seen));
+  for (const route of routes.filter((r) => r.spec.bodyPassthrough === true)) {
+    options.warn?.(
+      `${route.methods.join('/')} ${route.spec.path}: bodyPassthrough sin bodyAllowlist (el cuerpo se reenvía sin filtrar)`,
+    );
+  }
+  return routes;
 }
 
 export type RouteMatch =

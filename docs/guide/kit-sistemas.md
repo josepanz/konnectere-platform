@@ -9,7 +9,7 @@ por horas: [Un sistema nuevo en un día](sistema-nuevo-en-un-dia.md).
 pnpm knx:new --name acme --display "Acme Backoffice" --owner acme-org --scope @acme --dest ../acme \
   --modules shell,auth-bff,admin-bff,admin-web,content,content-web [--mode consume|fork] \
   [--registry npm.pkg.github.com] [--image-registry ghcr.io/acme-org] [--source <carpeta de los repos>] \
-  [--tech-prefix acx] [--strict] [--force] [--no-git] [--dry-run]
+  [--cookie-prefix acme] [--tech-prefix acx] [--strict] [--force] [--no-git] [--dry-run]
 ```
 
 - **consume** (default): copia y renombra los repos de aplicación. Siguen dependiendo de las librerías publicadas del
@@ -27,8 +27,13 @@ pnpm knx:new --name acme --display "Acme Backoffice" --owner acme-org --scope @a
   proxy de Vite (el mismo `PORT` del `.env.template` del BFF, desde 3005), ruta `/api/<id>` del Ingress de ejemplo y registro
   build-time del MFE (`src/modules/registry.ts`, `@source` de `app.css` y la dependencia `@acme/<id>-web` →
   `npm:@acme/acme-<id>-web@0.1.0`; publicar el MFE antes del primer `pnpm install` del shell).
-- Los prefijos técnicos (`knx_sid`, `__KNX_ENV__`, GUC `knx.*`, `data-knx-*`) se conservan; `--tech-prefix` los cambia y
-  exige `--mode fork`.
+- **Cookies** (`<prefijo>_sid`, `<prefijo>_csrf`): se configuran con `COOKIE_PREFIX`, **también en consume** (no hace falta
+  fork ni publicar paquetes propios). `--cookie-prefix` (default: el nombre de la instancia si cumple `^[a-z][a-z0-9]{1,15}$`,
+  si no `knx`) lo escribe en el `.env.template`/ConfigMap de cada BFF (auth-bff, BFFs db, content, proxies) y en la config
+  runtime del shell (`COOKIE_PREFIX` de `config/env.js`, que lee el cliente HTTP de los MFE). Se cambia después con
+  `pnpm knx:config cookie.prefix <valor>` en cada repo. Ver [cookies-y-csrf.md](cookies-y-csrf.md).
+- Los demás prefijos técnicos (`__KNX_ENV__`, GUC `knx.*`, `data-knx-*`) se conservan; `--tech-prefix` los cambia y exige
+  `--mode fork`.
 - **Verificación final**: se busca el nombre y el owner originales en contenido y nombres de archivo; cualquier resto es un
   error con `archivo:línea` y no se escribe nada. En consume solo se permiten las dependencias declaradas del upstream
   (alias/paquetes de las librerías, identificadores exportados en código, `.npmrc`/`pnpm-workspace.yaml` y el bloque
@@ -69,7 +74,7 @@ ecosistema original. `pnpm mfe:add <id> --upstream` instala un MFE publicado por
 
 `pnpm knx:new` es un wizard: sin `--yes` pregunta (con los defaults recomendados); con `--yes` toma todo de flags (CI). Deja el
 proyecto **ya configurado** y guarda las elecciones en `platform.config.json` (`choices`), en el bloque administrado de
-`.env.template` y el ConfigMap de auth-bff, y en `docs/decisiones-instalacion.md`.
+`.env.template` y el ConfigMap de cada BFF (y la config runtime del shell), y en `docs/decisiones-instalacion.md`.
 
 | Elección                       | Flags                                                                                           | Valores                                                                                                                  |
 | ------------------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -82,6 +87,7 @@ proyecto **ya configurado** y guarda las elecciones en `platform.config.json` (`
 | Despliegue                     | `--deploy k8s,allinone`                                                                         | `k8s`, `allinone` ([allinone.md](allinone.md))                                                                           |
 | Observabilidad                 | `--otel on`                                                                                     | on/off: variables `OTEL_*` en los BFF ([observabilidad.md](observabilidad.md))                                           |
 | Marca                          | `--brand-tokens tokens.json`, `--languages es,en`, `--default-language es`                      | genera `brand/brand.json` en el shell (ver `knx:brand`)                                                                  |
+| Prefijo de cookies             | `--cookie-prefix acme`                                                                          | `COOKIE_PREFIX` en BFFs y shell (`cookie.prefix`); default el nombre si es válido, si no `knx`                           |
 | Cualquier otra                 | `--set identity.local.lockoutMinutes=30`                                                        | ruta punteada de `choices`                                                                                               |
 
 **`PERMISSIONS_MAP`**: con fuente `token`/`mixed` siempre y con `endpoint` (guardian) cuando el formato no es `native`; los
@@ -99,7 +105,8 @@ elecciones van en el bloque administrado `# knx:config:start … # knx:config:en
 quedan comentadas fuera de él (`# (definida en el bloque knx:config) AUTH_PROVIDERS=...`), sin duplicados.
 
 Cambiar después: `pnpm knx:config identity.providers local,guardian` (en el repo; `--dir`, `--dry-run`, `--allow-pending`) reescribe
-config, `.env.template`, ConfigMap y documento de forma idempotente. Cuenta como disponible lo que la instancia ya tiene instalado
+config, `.env.template`, ConfigMap y documento de forma idempotente (`pnpm knx:config cookie.prefix acme` reescribe
+`COOKIE_PREFIX` del repo: correrlo en cada repo de la instancia, shell incluido, porque auth-bff y los BFFs deben coincidir). Cuenta como disponible lo que la instancia ya tiene instalado
 (lo elegido que `pending` no lista, el preset guardian del `<name>-auth-bff` hermano, los repos de origen junto a platform), así
 que `--allow-pending` solo hace falta para piezas que de verdad faltan. Las rutas de insumos que el comando no cambia no se
 revalidan; una nueva (`pnpm knx:config brand.tokens ../insumos/tokens.json`) se resuelve desde el directorio actual o el repo y se

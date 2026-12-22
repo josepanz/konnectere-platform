@@ -26,7 +26,7 @@ request ───►  │ http.Server del host                                  
   `<MOD>__*` sin el prefijo (`CRM__DATABASE_URL` → `DATABASE_URL` de crm). `DATABASE_URL`, `DIRECT_URL`,
   `SHADOW_DATABASE_URL`, `PORT`, `HOST`, `SERVICE_API_KEYS` y `OTEL_SERVICE_NAME` **nunca** se heredan del entorno
   compartido. Con `ALLINONE_ENV_MODE=strict` solo se hereda una allowlist (`NODE_ENV`, `TZ`, `LOG_LEVEL`, `REDIS_URL`,
-  `TRUST_PROXY`, `COOKIE_SECURE`, `COOKIE_DOMAIN`, `PATH`, `HOME`, `SESSION_*`, `OTEL_*` y lo listado en
+  `TRUST_PROXY`, `COOKIE_PREFIX`, `COOKIE_SECURE`, `COOKIE_DOMAIN`, `PATH`, `HOME`, `SESSION_*`, `OTEL_*` y lo listado en
   `ALLINONE_SHARED_ENV`).
 - **Redis compartido**: con `REDIS_URL` (y `ALLINONE_SHARED_REDIS` distinto de `false`) el host crea **un** cliente y lo pasa
   como `redis` a cada `createApp`; el host lo cierra al final. `SessionModule` de bff-kit ya no cierra un cliente inyectado.
@@ -50,7 +50,8 @@ request ───►  │ http.Server del host                                  
   ```
 - **Shell** (`ALLINONE_SERVE_SHELL=<carpeta del build>`): sirve los assets (`/assets/*` inmutables), `index.html` como
   fallback del SPA, `config/env.js` generado desde `SHELL__*` (mismas claves que la imagen nginx del shell, más
-  `OTEL_WEB_ENABLED`), `config/remotes.json` (`SHELL__REMOTES_JSON` o el archivo del build) y las mismas cabeceras de
+  `OTEL_WEB_ENABLED` y `COOKIE_PREFIX`, que si no viene como `SHELL__COOKIE_PREFIX` se toma del `COOKIE_PREFIX` compartido),
+  `config/remotes.json` (`SHELL__REMOTES_JSON` o el archivo del build) y las mismas cabeceras de
   seguridad (CSP con los orígenes de remotes + `SHELL__CSP_EXTRA_ORIGINS`). Solo `GET`/`HEAD`; nunca sale de la carpeta.
 
 ## Variables de entorno

@@ -2,7 +2,13 @@
 // más `platform.config.json`, decisiones y CHANGELOG. Sin efectos en disco (los escribe `instantiate.mjs`).
 import { readFileSync } from 'node:fs';
 import { planSync } from '../sync-templates.mjs';
-import { proxyEnv, renderDecisions, renderEnvTemplate } from './choices.mjs';
+import {
+  cookieEnv,
+  patchConfigMap,
+  proxyEnv,
+  renderDecisions,
+  renderEnvTemplate,
+} from './choices.mjs';
 import { CONFIG_OUT, INITIAL_VERSION } from './instantiate-constants.mjs';
 import {
   configFile,
@@ -46,6 +52,9 @@ export function proxyRepoOutput(repo, ctx) {
   const env = Buffer.from(renderEnvTemplate(base, proxyEnv(bff, ctx.choices, repo.module)));
   if (envFile) envFile.data = env;
   else output.push({ rel: '.env.template', data: env, binary: false });
+  const map = output.find((f) => f.rel === 'k8s/base/configmap.yaml');
+  if (map)
+    map.data = Buffer.from(patchConfigMap(map.data.toString('utf8'), cookieEnv(ctx.choices)));
   output.push(...configAndDocs(output, repo, ctx));
   return output;
 }

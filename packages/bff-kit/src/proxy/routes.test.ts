@@ -87,6 +87,28 @@ describe('compileRoutes', () => {
     );
     expect(() => compileRoutes([ok, ok])).toThrow(/duplicada/);
   });
+
+  it('BOPLA: POST/PUT/PATCH exigen bodyAllowlist ([] sin cuerpo) o bodyPassthrough explícito', () => {
+    const write: ProxyRouteSpec = { method: 'POST', path: '/a', permission: 'a:b.write' };
+    expect(() => compileRoutes([write])).toThrow(/POST \/a requiere bodyAllowlist/);
+    expect(() => compileRoutes([{ ...write, method: ['PUT', 'PATCH'] }])).toThrow(/PUT\/PATCH/);
+    expect(() => compileRoutes([{ ...write, bodyAllowlist: [] }])).not.toThrow();
+    expect(() => compileRoutes([{ ...write, method: 'DELETE' }])).not.toThrow();
+    expect(() =>
+      compileRoutes([{ ...write, bodyAllowlist: 'note' as unknown as string[] }]),
+    ).toThrow(/lista de nombres/);
+    expect(() =>
+      compileRoutes([{ ...write, bodyAllowlist: ['a'], bodyPassthrough: true }]),
+    ).toThrow(/excluyentes/);
+    expect(() =>
+      compileRoutes([{ ...write, bodyPassthrough: 'si' as unknown as boolean }]),
+    ).toThrow(/true o false/);
+    const warnings: string[] = [];
+    compileRoutes([{ ...write, bodyPassthrough: true }], { warn: (m) => warnings.push(m) });
+    expect(warnings).toEqual([
+      'POST /a: bodyPassthrough sin bodyAllowlist (el cuerpo se reenvía sin filtrar)',
+    ]);
+  });
 });
 
 describe('matchRoute', () => {

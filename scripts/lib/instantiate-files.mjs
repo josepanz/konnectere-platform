@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { importBrand } from '../knx-brand.mjs';
 import { names, registeredAliases, removeFromRegistry, removeSource } from '../mfe/cli.mjs';
 import { ORIGINAL_BRAND as BRAND, ORIGINAL_OWNER as OWNER } from '../mfe/config.mjs';
-import { authEnv, patchConfigMap, renderDecisions, renderEnvTemplate } from './choices.mjs';
+import { managedFiles, renderDecisions } from './choices.mjs';
 import {
   BINARY_EXT,
   CODE_FILE,
@@ -212,7 +212,7 @@ export function configFile(
   };
 }
 
-/** Artefactos de las elecciones: .env.template y ConfigMap de auth-bff, documento de decisiones. */
+/** Artefactos de las elecciones: .env.template y ConfigMap de los BFFs, config runtime del shell, decisiones. */
 function choiceArtifacts(output, repo, ctx) {
   const extra = [];
   const decisions = renderDecisions(ctx.choices, { name: ctx.config.name, mode: ctx.mode });
@@ -236,24 +236,16 @@ function choiceArtifacts(output, repo, ctx) {
       binary: false,
     });
   }
-  if (repo.module === 'auth-bff') {
-    const env = authEnv(ctx.choices);
-    // El .env.template del repo copiado conserva sus variables base (DATABASE_URL, REDIS_URL, SESSION_*...): solo se
-    // inserta/actualiza el bloque administrado, igual que knx:config.
-    const current = output.find((f) => f.rel === '.env.template');
-    const rendered = Buffer.from(
-      renderEnvTemplate(current ? current.data.toString('utf8') : '', env),
-    );
-    if (current) current.data = rendered;
-    else extra.push({ rel: '.env.template', data: rendered, binary: false });
-    const map = output.find((f) => f.rel === 'k8s/base/configmap.yaml');
-    if (map)
-      map.data = Buffer.from(
-        patchConfigMap(
-          map.data.toString('utf8'),
-          env.config.filter(([k]) => k !== 'PERMISSIONS_MAP'),
-        ),
-      );
+  // .env.template/ConfigMap de los BFFs (auth-bff, db, content) y config runtime del shell (COOKIE_PREFIX).
+  const texts = new Map(output.filter((f) => !f.binary).map((f) => [f.rel, f]));
+  const managed = managedFiles(repo.module, ctx.choices, {
+    read: (rel) => texts.get(rel)?.data.toString('utf8'),
+    list: () => [...texts.keys()],
+  });
+  for (const { rel, content } of managed) {
+    const current = texts.get(rel);
+    if (current) current.data = Buffer.from(content);
+    else extra.push({ rel, data: Buffer.from(content), binary: false });
   }
   return extra;
 }
