@@ -5,7 +5,8 @@
 //   pnpm knx:new --name acme --display "Acme Backoffice" --owner acme-org --scope @acme --dest ../acme \
 //     --modules shell,auth-bff,admin-bff,admin-web,content,content-web[,crm-bff,crm-web] \
 //     [--mode consume|fork] [--registry npm.pkg.github.com] [--image-registry ghcr.io/<owner>] \
-//     [--source <carpeta con los repos originales>] [--tech-prefix acx] [--strict] [--force] [--no-git] [--dry-run]
+//     [--source <carpeta con los repos originales>] [--cookie-prefix acme] [--tech-prefix acx] [--strict] [--force]
+//     [--no-git] [--dry-run]
 //   pnpm knx:new --add-proxy-bff <id> --upstream <url> --dest <instancia>   (agrega un BFF proxy a una instancia)
 //   pnpm knx:new --add-web <id> --dest <instancia>                          (agrega un MFE vacío a una instancia)
 //
@@ -15,7 +16,9 @@
 // - consume (default): copia los repos de aplicación y sigue dependiendo de las librerías publicadas del upstream
 //   (`ui`, `auth-web`, `contracts`, `bff-kit`, configs) por versión; el upstream se actualiza con Dependabot.
 // - fork: además copia y renombra las librerías (`ui`, `auth-web`, `platform`) para publicarlas bajo el scope nuevo.
-// - Los prefijos técnicos del runtime (`knx_sid`, `__KNX_ENV__`, GUC `knx.*`, `data-knx-*`) se conservan; `--tech-prefix`
+// - Las cookies (`<prefijo>_sid`/`<prefijo>_csrf`) se configuran con `COOKIE_PREFIX` también en consume: `--cookie-prefix`
+//   (default el nombre si es válido, si no `knx`) va al `.env.template`/ConfigMap de cada BFF y a la config del shell.
+// - Los demás prefijos técnicos del runtime (`__KNX_ENV__`, GUC `knx.*`, `data-knx-*`) se conservan; `--tech-prefix`
 //   los cambia de forma consistente y exige `--mode fork` (los define bff-kit/ui, que en consume son del upstream).
 // - Al final se verifica el árbol: cualquier resto del nombre original es un error (archivo:línea). En consume solo se
 //   permiten las dependencias declaradas del upstream (ver `allowedTokens`); `--strict` no permite nada.

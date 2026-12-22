@@ -94,8 +94,10 @@ test.describe('lector', () => {
 
 ## Helpers sueltos
 
-- Sesión: `loginWithForm(page, creds)`, `loginViaApi(page, { user, password, provider, authBase, baseURL })`,
-  `seedSessionCookies(context, { baseURL, sid })` (cookies `knx_sid`/`knx_csrf`, p. ej. con una sesión de dev ya creada),
+- Sesión: `loginWithForm(page, creds)`, `loginViaApi(page, { user, password, provider, authBase, baseURL, cookiePrefix })`,
+  `seedSessionCookies(context, { baseURL, sid, cookiePrefix })` (cookies `<prefijo>_sid`/`<prefijo>_csrf`, por defecto
+  `knx_*`, p. ej. con una sesión de dev ya creada), `e2eCookieNames(prefix?)` (prefijo explícito, `E2E_COOKIE_PREFIX`,
+  `COOKIE_PREFIX` o `knx`),
   `seedMockSession(page, session | null)`, `sessionFixture(overrides)`, `expectLoggedIn(page)`, `dismissAnnouncements(page)`,
   `saveSession(page, path)` (storageState para reutilizar el login en un `globalSetup`).
 - Shell (`new ShellPage(page)`): `nav()`, `revealNavItem(item, group?)`, `openNavItem(item, group?)`,

@@ -20,6 +20,7 @@ export const SHELL_ENV_KEYS = [
   'SENTRY_DSN',
   'ENVIRONMENT',
   'OTEL_WEB_ENABLED',
+  'COOKIE_PREFIX',
 ];
 
 const TYPES: Record<string, string> = {

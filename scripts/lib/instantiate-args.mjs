@@ -55,6 +55,7 @@ const CHOICE_FLAGS = {
   '--brand-tokens': 'brandTokens',
   '--languages': 'languages',
   '--default-language': 'defaultLanguage',
+  '--cookie-prefix': 'cookiePrefix',
 };
 const REPEATABLE_FLAGS = {
   '--bff': 'bff',
@@ -129,7 +130,7 @@ export function applyProxyFlags(choices, args) {
 
 /** Aplica los flags de elecciones sobre los defaults. */
 export function choicesFromArgs(args, modules, proxyModules = []) {
-  let c = defaultChoices({ modules, proxyModules });
+  let c = defaultChoices({ modules, proxyModules, name: args.name });
   const set = (path, value) => {
     c = setPath(c, path, value);
   };
@@ -142,6 +143,7 @@ export function choicesFromArgs(args, modules, proxyModules = []) {
     ['brandTokens', 'brand.tokens'],
     ['languages', 'brand.languages'],
     ['defaultLanguage', 'brand.defaultLanguage'],
+    ['cookiePrefix', 'cookie.prefix'],
   ];
   for (const [flag, path] of direct) if (args[flag] !== undefined) set(path, args[flag]);
   if (args.audit !== undefined) {

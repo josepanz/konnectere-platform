@@ -11,6 +11,7 @@ import {
   loadModule,
   moduleEnv,
   renderEnvJs,
+  shellEnv,
   type AllInOneHost,
   type ModuleDefinition,
 } from './index.js';
@@ -344,6 +345,20 @@ describe('shell estático (ALLINONE_SERVE_SHELL)', () => {
       '"OTEL_WEB_ENABLED": "true"',
     );
     expect(renderEnvJs({ OTRA: 'x' })).not.toContain('OTRA');
+  });
+
+  it('COOKIE_PREFIX compartido llega a config/env.js y a los módulos en modo strict', () => {
+    expect(shellEnv({ COOKIE_PREFIX: 'acme', SHELL__APP_NAME: 'A' })).toEqual({
+      APP_NAME: 'A',
+      COOKIE_PREFIX: 'acme',
+    });
+    expect(shellEnv({ COOKIE_PREFIX: 'acme', SHELL__COOKIE_PREFIX: 'otro' }).COOKIE_PREFIX).toBe(
+      'otro',
+    );
+    expect(renderEnvJs({ COOKIE_PREFIX: 'acme' })).toContain('"COOKIE_PREFIX": "acme"');
+    expect(moduleEnv({ COOKIE_PREFIX: 'acme', OTRA: 'x' }, 'crm', 'strict')).toEqual({
+      COOKIE_PREFIX: 'acme',
+    });
   });
 });
 
