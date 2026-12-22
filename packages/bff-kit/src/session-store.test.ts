@@ -101,7 +101,11 @@ describe('JwtSessionStore', () => {
     const store = make();
     const { sid } = await store.create(draft());
     expect(await store.get(sid, Date.now() + 10 * 60_000)).toBeNull();
-    expect(await store.get(`${sid.slice(0, -2)}AA`)).toBeNull();
+    // Manipula el primer carácter del tag (bits completos): reemplazar el final por un valor fijo a veces no cambia
+    // los bytes decodificados (último carácter base64url con bits de relleno) y el test fallaba de forma intermitente.
+    const tagAt = sid.lastIndexOf('.') + 1;
+    const flipped = sid[tagAt] === 'A' ? 'B' : 'A';
+    expect(await store.get(`${sid.slice(0, tagAt)}${flipped}${sid.slice(tagAt + 1)}`)).toBeNull();
     expect(await store.get('abc')).toBeNull();
     expect(await store.get('')).toBeNull();
     expect(await make([k2]).get(sid)).toBeNull();
