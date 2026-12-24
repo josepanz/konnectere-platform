@@ -1,6 +1,6 @@
 {
   "name": "@josepanz/konnectere-allinone",
-  "version": "1.16.0-beta.1",
+  "version": "1.16.0-next.1",
   "description": "Host allinone de Konnectere: monta varios BFF (createApp) en un solo proceso y puerto, con health agregado y apagado ordenado",
   "license": "MIT",
   "type": "module",
