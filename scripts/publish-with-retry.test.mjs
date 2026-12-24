@@ -3,6 +3,7 @@ import {
   backoffMs,
   distTagFor,
   isRetryable,
+  npmjsAllowed,
   npmjsEnabled,
   npmjsEnv,
   npmjsUserConfig,
@@ -29,6 +30,13 @@ describe('publish-with-retry', () => {
     expect(distTagFor('1.16.0')).toBe('latest');
     expect(distTagFor('1.16.0-beta.3')).toBe('beta');
     expect(distTagFor('1.16.0-next.1')).toBe('next');
+  });
+  it('npmjs solo publica paquetes del kit, nunca módulos de una solución', () => {
+    expect(npmjsAllowed('@josepanz/konnectere-bff-kit')).toBe(true);
+    expect(npmjsAllowed('@josepanz/konnectere-admin-web')).toBe(true);
+    expect(npmjsAllowed('@josepanz/acme-backoffice-web')).toBe(false);
+    expect(npmjsAllowed('@acme/konnectere-bff-kit')).toBe(false);
+    expect(npmjsAllowed('konnectere-bff-kit')).toBe(false);
   });
   it('npmjs solo con PUBLISH_NPMJS=true y NPM_TOKEN', () => {
     expect(npmjsEnabled({ PUBLISH_NPMJS: 'true', NPM_TOKEN: 't' })).toBe(true);
