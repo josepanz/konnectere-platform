@@ -1,5 +1,5 @@
 # konnectere:keep
-# Release multi-paquete: semantic-release de raíz (lockstep) y publicación a GitHub Packages.
+# Release multi-paquete: semantic-release de raíz (lockstep) y publicación a GitHub Packages (y npmjs si está habilitado).
 name: Release
 
 on:
@@ -39,3 +39,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # npmjs (opcional): publica la misma versión con PUBLISH_NPMJS=true (variable del repo) y el secreto NPM_TOKEN.
+          PUBLISH_NPMJS: ${{ vars.PUBLISH_NPMJS }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
