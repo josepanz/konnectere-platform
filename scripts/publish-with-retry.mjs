@@ -11,7 +11,8 @@
 // https://registry.npmjs.org con acceso público y el mismo dist-tag. Es idempotente: una versión que ya está en npmjs
 // se saltea. El package.json se reescribe solo durante la publicación (publishConfig) y se restaura después.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -80,13 +81,28 @@ export function withNpmjsPublishConfig(pkg) {
   };
 }
 
-/** Entorno del proceso que publica en npmjs: token y registro del scope apuntando a npmjs. */
-export function npmjsEnv(env, name) {
+/**
+ * `.npmrc` de usuario temporal para npmjs. pnpm ignora las credenciales que llegan por variables `npm_config_*` y las
+ * del `.npmrc` del repo: solo usa las del `.npmrc` de usuario. El archivo guarda la referencia `${NPM_TOKEN}` (pnpm la
+ * expande al leerlo), nunca el valor del token.
+ */
+export function npmjsUserConfig(name) {
+  const scope = scopeOf(name);
+  return [
+    `registry=${NPMJS_REGISTRY}/`,
+    ...(scope ? [`${scope}:registry=${NPMJS_REGISTRY}/`] : []),
+    // eslint-disable-next-line no-template-curly-in-string -- referencia literal que pnpm expande, no un template de JS
+    '//registry.npmjs.org/:_authToken=${NPM_TOKEN}',
+    '',
+  ].join('\n');
+}
+
+/** Entorno del proceso que publica en npmjs: el `.npmrc` de usuario temporal y el registro del scope en npmjs. */
+export function npmjsEnv(env, name, userConfigPath) {
   const scope = scopeOf(name);
   return {
     ...env,
-    // El token solo viaja por el entorno del proceso hijo: nunca se escribe en disco.
-    'npm_config_//registry.npmjs.org/:_authToken': env.NPM_TOKEN,
+    NPM_CONFIG_USERCONFIG: userConfigPath,
     ...(scope ? { [`npm_config_${scope}:registry`]: `${NPMJS_REGISTRY}/` } : {}),
   };
 }
@@ -143,11 +159,22 @@ function onNpmjs(name, version, env) {
 }
 
 async function publishNpmjs(opts) {
+  const tmp = mkdtempSync(join(tmpdir(), 'npmjs-'));
+  try {
+    return await publishNpmjsIn(opts, tmp);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+async function publishNpmjsIn(opts, tmp) {
   for (const dir of packageDirs(opts.recursive)) {
     const file = join(dir, 'package.json');
     const original = readFileSync(file, 'utf8');
     const pkg = JSON.parse(original);
-    const env = npmjsEnv(process.env, pkg.name);
+    const userConfig = join(tmp, '.npmrc');
+    writeFileSync(userConfig, npmjsUserConfig(pkg.name));
+    const env = npmjsEnv(process.env, pkg.name, userConfig);
     const tag = opts.tag ?? distTagFor(pkg.version);
     if (onNpmjs(pkg.name, pkg.version, env)) {
       console.log(`npmjs: ${pkg.name}@${pkg.version} ya está publicado, se saltea.`);
