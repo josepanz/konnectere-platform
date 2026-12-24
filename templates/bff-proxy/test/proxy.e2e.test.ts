@@ -132,7 +132,8 @@ describe('{{REPO_NAME}} montado por el host allinone', () => {
       await hosted.listen(0, '127.0.0.1');
       const url = `http://127.0.0.1:${(hosted.getHttpServer().address() as AddressInfo).port}/api/alt/v1`;
       expect((await fetch(`${url}/health`)).status).toBe(200);
-      const res = await fetch(`${url}/orders/${UUID}`, { headers: { cookie: `knx_sid=${SID}` } });
+      // Sin COOKIE_SECURE el default es Secure: la sesión se llama __Host-knx_sid.
+      const res = await fetch(`${url}/orders/${UUID}`, { headers: { cookie: `__Host-knx_sid=${SID}` } });
       expect(res.status).toBe(200);
       expect(process.env.PROXY_UPSTREAM_URL).toBe(before);
     } finally {

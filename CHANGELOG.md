@@ -1,3 +1,15 @@
+## [1.16.0-next.1](https://github.com/josepanz/konnectere-platform/compare/v1.15.0...v1.16.0-next.1) (2026-12-24)
+
+### Features
+
+* **bff-kit:** cookie de sesión __Host-<prefijo>_sid con Secure y sin Domain ([d827c5a](https://github.com/josepanz/konnectere-platform/commit/d827c5ac3555824d91b7550ea19fcfbac50ad47b))
+
+## [1.16.0-beta.1](https://github.com/josepanz/konnectere-platform/compare/v1.15.0...v1.16.0-beta.1) (2026-12-24)
+
+### Features
+
+* **bff-kit:** cookie de sesión __Host-<prefijo>_sid con Secure y sin Domain ([d827c5a](https://github.com/josepanz/konnectere-platform/commit/d827c5ac3555824d91b7550ea19fcfbac50ad47b))
+
 ## [1.15.0](https://github.com/josepanz/konnectere-platform/compare/v1.14.0...v1.15.0) (2026-12-22)
 
 ### Features

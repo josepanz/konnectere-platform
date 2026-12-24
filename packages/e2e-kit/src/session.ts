@@ -9,8 +9,8 @@ const COOKIE_PREFIX_PATTERN = /^[a-z][a-z0-9]{1,15}$/;
 
 /**
  * Nombres de las cookies de una instancia con `COOKIE_PREFIX` propio: `prefix` explícito, si no `E2E_COOKIE_PREFIX` o
- * `COOKIE_PREFIX` del entorno, si no `knx`. Con `baseURL` https la cookie CSRF es `__Host-<prefijo>_csrf` (la que emite
- * auth-bff con `COOKIE_SECURE=true` y sin `COOKIE_DOMAIN`).
+ * `COOKIE_PREFIX` del entorno, si no `knx`. Con `baseURL` https las cookies son `__Host-<prefijo>_sid` y
+ * `__Host-<prefijo>_csrf` (las que emite auth-bff con `COOKIE_SECURE=true` y sin `COOKIE_DOMAIN`).
  */
 export function e2eCookieNames(
   prefix?: string,
@@ -20,7 +20,8 @@ export function e2eCookieNames(
   const value = prefix ?? env.E2E_COOKIE_PREFIX ?? env.COOKIE_PREFIX ?? 'knx';
   if (!COOKIE_PREFIX_PATTERN.test(value)) throw new Error(`prefijo de cookies inválido: ${value}`);
   const secure = baseURL?.startsWith('https:') === true;
-  return { session: `${value}_sid`, csrf: `${secure ? '__Host-' : ''}${value}_csrf` };
+  const host = secure ? '__Host-' : '';
+  return { session: `${host}${value}_sid`, csrf: `${host}${value}_csrf` };
 }
 export const CSRF_HEADER = 'x-csrf-token';
 export const DEFAULT_AUTH_BASE = '/api/auth/v1';

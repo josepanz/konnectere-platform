@@ -5,11 +5,11 @@ Cómo se nombran, emiten y validan las cookies del ecosistema, y qué tiene que 
 
 ## 1. Prefijo configurable (`COOKIE_PREFIX`)
 
-| Variable        | Default | Efecto                                                                                                         |
-| --------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
-| `COOKIE_PREFIX` | `knx`   | Nombres `<prefijo>_sid` (sesión, httpOnly) y `<prefijo>_csrf` (double submit, legible).                        |
-| `COOKIE_SECURE` | `true`  | Atributo `Secure`; con él (y sin dominio) la CSRF es `__Host-<prefijo>_csrf` (§2). `false` solo en http local. |
-| `COOKIE_DOMAIN` | —       | Atributo `Domain` (compartir entre subdominios). Sin él, la cookie es del host exacto.                         |
+| Variable        | Default | Efecto                                                                                               |
+| --------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `COOKIE_PREFIX` | `knx`   | Nombres `<prefijo>_sid` (sesión, httpOnly) y `<prefijo>_csrf` (double submit, legible).              |
+| `COOKIE_SECURE` | `true`  | Atributo `Secure`; con él (y sin dominio) las dos llevan `__Host-` (§2). `false` solo en http local. |
+| `COOKIE_DOMAIN` | —       | Atributo `Domain` (compartir entre subdominios). Sin él, la cookie es del host exacto.               |
 
 El prefijo se valida con `^[a-z][a-z0-9]{1,15}$` (falla al arrancar si no cumple). Una instancia en modo **consume** usa
 `COOKIE_PREFIX=acme` y obtiene `acme_sid`/`acme_csrf` sin fork ni paquetes publicados bajo su scope. `knx:new` lo escribe en
@@ -47,13 +47,21 @@ allinone `COOKIE_PREFIX`, `COOKIE_SECURE` y `COOKIE_DOMAIN` se comparten entre m
 
 ## 2. CSRF: `__Host-` y validación de origen
 
-### Cookie `__Host-`
+### Cookies `__Host-`
 
-Con `COOKIE_SECURE=true` (default) y sin `COOKIE_DOMAIN`, la cookie CSRF se llama `__Host-<prefijo>_csrf` y se emite con
-`Secure`, `Path=/` y **sin** `Domain` (`csrfCookieOptions`): el navegador no deja que un subdominio hermano la pise (cookie
-tossing), que es lo que rompería el double-submit. En http local (`COOKIE_SECURE=false`) o con `COOKIE_DOMAIN` el nombre no lleva
-el prefijo (`<prefijo>_csrf`). `CsrfGuard` y `ProxyModule` aceptan **solo** el nombre que corresponde a la configuración (nunca
-los dos: aceptar el nombre sin prefijo anularía la protección). El cliente web prueba `__Host-<prefijo>_csrf` y después
+Con `COOKIE_SECURE=true` (default) y sin `COOKIE_DOMAIN`, las cookies se llaman `__Host-<prefijo>_sid` y
+`__Host-<prefijo>_csrf` y se emiten con `Secure`, `Path=/` y **sin** `Domain` (`sessionCookieOptions`, `csrfCookieOptions`): el
+navegador no deja que un subdominio hermano las pise (cookie tossing). En la CSRF eso rompería el double-submit; en la sesión
+permitiría fijar la sesión de la víctima en una cuenta del atacante (session fixation). En http local (`COOKIE_SECURE=false`) o
+con `COOKIE_DOMAIN` los nombres no llevan el prefijo (`<prefijo>_sid`, `<prefijo>_csrf`). `SessionGuard`, `CsrfGuard` y
+`ProxyModule` aceptan **solo** el nombre que corresponde a la configuración (nunca los dos: aceptar el nombre sin prefijo
+anularía la protección).
+
+La sesión queda con `SameSite=Lax` a propósito: con `Strict` el navegador no la manda en la navegación que vuelve del IdP ni en
+un link desde otro sitio, y las mutaciones ya están cubiertas por el origen y el double-submit.
+
+Al pasar de 1.15 a 1.16 la cookie de sesión cambia de nombre (`knx_sid` → `__Host-knx_sid` con la configuración por defecto):
+las sesiones abiertas se cierran y auth-bff y todos los BFFs tienen que desplegarse con bff-kit 1.16 a la vez. El cliente web prueba `__Host-<prefijo>_csrf` y después
 `<prefijo>_csrf`.
 
 ### Origen en métodos no seguros

@@ -65,7 +65,7 @@ flowchart LR
 | Errores        | `application/problem+json` (RFC 9457)                                          |
 | Correlación    | header `X-Request-Id`                                                          |
 | Permisos       | `<modulo>:<recurso>.<accion>`, superpermiso `platform:admin`                   |
-| Sesión         | cookie `knx_sid` + Redis; CSRF `knx_csrf` / `X-CSRF-Token`                     |
+| Sesión         | cookie `__Host-knx_sid` + Redis; CSRF `__Host-knx_csrf` / `X-CSRF-Token`       |
 | Notificaciones | `Notification`, `NOTIFICATION_ROUTES` y eventos `notifications:*` en contracts |
 | M2M            | `X-Api-Key` (hash SHA-256 en `SERVICE_API_KEYS`), `ServiceAuthGuard`           |
 
