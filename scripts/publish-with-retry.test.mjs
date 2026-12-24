@@ -5,6 +5,7 @@ import {
   isRetryable,
   npmjsEnabled,
   npmjsEnv,
+  npmjsUserConfig,
   parse,
   scopeOf,
   withNpmjsPublishConfig,
@@ -48,9 +49,16 @@ describe('publish-with-retry', () => {
       access: 'public',
     });
     expect(withNpmjsPublishConfig(pkg).version).toBe('1.1.0');
-    const env = npmjsEnv({ NPM_TOKEN: 'tok', PATH: 'x' }, pkg.name);
-    expect(env['npm_config_//registry.npmjs.org/:_authToken']).toBe('tok');
+    const env = npmjsEnv({ NPM_TOKEN: 'tok', PATH: 'x' }, pkg.name, 'cfg/.npmrc');
+    expect(env.NPM_CONFIG_USERCONFIG).toBe('cfg/.npmrc');
     expect(env['npm_config_@josepanz:registry']).toBe('https://registry.npmjs.org/');
+    expect(env.NPM_TOKEN).toBe('tok');
     expect(env.PATH).toBe('x');
+  });
+  it('el .npmrc temporal referencia ${NPM_TOKEN} sin guardar el valor', () => {
+    const rc = npmjsUserConfig('@josepanz/konnectere-ui');
+    expect(rc).toContain('@josepanz:registry=https://registry.npmjs.org/');
+    expect(rc).toContain('//registry.npmjs.org/:_authToken=${NPM_TOKEN}');
+    expect(rc).not.toMatch(/npm_[A-Za-z0-9]{20,}/);
   });
 });
