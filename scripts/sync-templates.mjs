@@ -132,7 +132,6 @@ function libPlan(mfe) {
     [`${WF}/release-lib.yml`, `${GH_WF}/release.yml`],
     ['release/release-lib.config.cjs', 'release.config.cjs'],
     ['../scripts/publish-with-retry.mjs', 'scripts/publish-with-retry.mjs'],
-    [`${WF}/publish-npmjs.yml`, `${GH_WF}/publish-npmjs.yml`],
     ['repo/pnpm-workspace.lib.yaml', PNPM_WS, CREATE_ONLY],
     ['github/dependabot.lib.yml', DEPENDABOT_DEST],
     ...BUNDLE,
