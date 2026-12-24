@@ -16,12 +16,12 @@ export interface CookieSettings {
   prefix: string;
   /** `Secure` (por defecto `true`; `false` solo en http local). */
   secure: boolean;
-  /** `Domain` (opcional). Con dominio la cookie CSRF no puede llevar `__Host-`. */
+  /** `Domain` (opcional). Con dominio las cookies no pueden llevar `__Host-`. */
   domain?: string;
 }
 
 export interface CookieNames {
-  /** Cookie httpOnly de sesión: `<prefix>_sid`. */
+  /** Cookie httpOnly de sesión: `__Host-<prefix>_sid` si es `Secure` y sin `Domain`; si no, `<prefix>_sid`. */
   session: string;
   /** Cookie legible del double-submit: `__Host-<prefix>_csrf` si es `Secure` y sin `Domain`; si no, `<prefix>_csrf`. */
   csrf: string;
@@ -81,7 +81,7 @@ export const DEFAULT_COOKIE_SETTINGS: CookieSettings = Object.freeze({
   secure: true,
 });
 
-/** `true` si la cookie CSRF lleva `__Host-` (exige `Secure`, `Path=/` y sin `Domain`). */
+/** `true` si las cookies de sesión y CSRF llevan `__Host-` (exige `Secure`, `Path=/` y sin `Domain`). */
 export function usesHostPrefix(settings: Pick<CookieSettings, 'secure' | 'domain'>): boolean {
   return settings.secure && !settings.domain;
 }
@@ -89,11 +89,10 @@ export function usesHostPrefix(settings: Pick<CookieSettings, 'secure' | 'domain
 /** Nombres de las cookies para una configuración. */
 export function cookieNames(settings: CookieSettings = DEFAULT_COOKIE_SETTINGS): CookieNames {
   const prefix = parseCookiePrefix(settings.prefix);
+  const plainSession = prefix === DEFAULT_COOKIE_PREFIX ? SESSION_COOKIE : `${prefix}_sid`;
   const plainCsrf = prefix === DEFAULT_COOKIE_PREFIX ? CSRF_COOKIE : `${prefix}_csrf`;
-  return {
-    session: prefix === DEFAULT_COOKIE_PREFIX ? SESSION_COOKIE : `${prefix}_sid`,
-    csrf: usesHostPrefix(settings) ? `${HOST_COOKIE_PREFIX}${plainCsrf}` : plainCsrf,
-  };
+  const host = usesHostPrefix(settings) ? HOST_COOKIE_PREFIX : '';
+  return { session: `${host}${plainSession}`, csrf: `${host}${plainCsrf}` };
 }
 
 /** Nombres de las cookies desde el entorno (`COOKIE_PREFIX`, `COOKIE_SECURE`, `COOKIE_DOMAIN`). */
@@ -101,7 +100,7 @@ export function cookieNamesFromEnv(env: CookieEnv = process.env): CookieNames {
   return cookieNames(cookieSettingsFromEnv(env));
 }
 
-/** Nombre de la cookie de sesión (`<prefix>_sid`) según el entorno. */
+/** Nombre de la cookie de sesión (`__Host-<prefix>_sid` o `<prefix>_sid`) según el entorno. */
 export function sessionCookieName(env: CookieEnv = process.env): string {
   return cookieNamesFromEnv(env).session;
 }
@@ -115,7 +114,10 @@ function withMaxAge(options: CookieOptions, maxAgeSeconds: number | undefined): 
   return maxAgeSeconds === undefined ? options : { ...options, maxAge: maxAgeSeconds * 1000 };
 }
 
-/** Opciones de la cookie de sesión: httpOnly, `SameSite=Lax`, `Path=/`, `Secure` y `Domain` según la configuración. */
+/**
+ * Opciones de la cookie de sesión: httpOnly, `SameSite=Lax`, `Path=/`, `Secure` y `Domain` según la configuración. Con
+ * `__Host-` (ver `cookieNames`) nunca lleva `Domain`.
+ */
 export function sessionCookieOptions(
   settings: Pick<CookieSettings, 'secure' | 'domain'>,
   maxAgeSeconds?: number,

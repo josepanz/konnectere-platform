@@ -37,8 +37,8 @@ Contexto de diseño: `konnectere-platform/docs/architecture.md` y `docs/adr/`.
   expone `./module` con default export `KonnectereModule`.
 - Cada MFE tiene su BFF NestJS. **No hay BFF del shell.** Rutas `/api/<modulo>/v1/...`. Errores problem+json
   (RFC 9457). Header `X-Request-Id`.
-- Auth: OIDC; `konnectere-auth-bff` guarda la sesión en Redis (`knx:sess:<sid>`) y emite cookie httpOnly `knx_sid`
-  (Secure, SameSite=Lax). El token **nunca** llega al browser. Los demás BFFs usan `@konnectere/bff-kit`
+- Auth: OIDC; `konnectere-auth-bff` guarda la sesión en Redis (`knx:sess:<sid>`) y emite cookie httpOnly `__Host-knx_sid`
+  (Secure, SameSite=Lax; `knx_sid` sin Secure o con dominio). El token **nunca** llega al browser. Los demás BFFs usan `@konnectere/bff-kit`
   (`SessionModule`, `SessionGuard`, `PermissionsGuard`, `CsrfGuard`...). CSRF: cookie `knx_csrf` + header
   `X-CSRF-Token` en métodos no seguros.
 - Permisos `<modulo>:<recurso>.<accion>`; superpermiso `platform:admin`. La fuente (claims del IdP, base de datos o

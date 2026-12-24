@@ -29,8 +29,19 @@ describe('cookie-config', () => {
       csrf: 'acme_csrf',
     });
   });
-  it('cookie CSRF __Host- solo con Secure y sin Domain', () => {
-    expect(cookieNamesFromEnv({})).toEqual({ session: 'knx_sid', csrf: '__Host-knx_csrf' });
+  it('cookies __Host- solo con Secure y sin Domain', () => {
+    expect(cookieNamesFromEnv({})).toEqual({ session: '__Host-knx_sid', csrf: '__Host-knx_csrf' });
+    expect(sessionCookieName({ COOKIE_PREFIX: 'acme' })).toBe('__Host-acme_sid');
+    expect(sessionCookieName({ COOKIE_PREFIX: 'acme', COOKIE_DOMAIN: 'acme.test' })).toBe(
+      'acme_sid',
+    );
+    expect(sessionCookieName({ COOKIE_PREFIX: 'acme', COOKIE_SECURE: 'false' })).toBe('acme_sid');
+    expect(sessionCookieOptions({ secure: true })).toEqual({
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/',
+    });
     expect(csrfCookieName({ COOKIE_PREFIX: 'acme' })).toBe('__Host-acme_csrf');
     expect(csrfCookieName({ COOKIE_PREFIX: 'acme', COOKIE_DOMAIN: 'acme.test' })).toBe('acme_csrf');
     expect(csrfCookieName({ COOKIE_PREFIX: 'acme', COOKIE_SECURE: 'false' })).toBe('acme_csrf');
