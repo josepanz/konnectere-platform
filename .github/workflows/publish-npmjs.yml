@@ -1,0 +1,39 @@
+# konnectere:keep
+# Sube a npmjs las versiones del ref elegido que todavía no estén allá (idempotente: saltea las que ya existen).
+# Sirve para la primera publicación o para recuperar una que falló; los releases normales publican solos con
+# PUBLISH_NPMJS=true. Requiere el secreto NPM_TOKEN (granular, lectura y escritura sobre el scope).
+name: Publicar en npmjs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: publish-npmjs-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@josepanz'
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - run: pnpm build
+      - name: Publicar en npmjs
+        run: node scripts/publish-with-retry.mjs --npmjs-only --recursive
+        env:
+          PUBLISH_NPMJS: 'true'
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
