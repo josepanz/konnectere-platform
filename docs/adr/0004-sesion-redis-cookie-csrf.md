@@ -24,7 +24,8 @@ revocación inmediata (Redis) o bien no depender de una infraestructura de estad
     (`SESSION_JWT_KEYS=kid:base64[,kid:base64]`, `SESSION_JWT_ACTIVE_KID`). Tamaño acotado (3500 bytes por defecto);
     si se excede se falla con un error que recomienda `redis`. Cada escritura (touch/refresh) emite una cookie nueva.
 - Todos los BFFs de un entorno deben usar la **misma estrategia y la misma configuración** (Redis/prefijo o claves).
-- Cookie `knx_sid` (httpOnly, Secure, SameSite=Lax); el token del IdP nunca llega al browser.
+- Cookie `knx_sid` (httpOnly, Secure, SameSite=Lax); el token del IdP nunca llega al browser. Desde 1.16, con `Secure` y
+  sin `Domain` se llama `__Host-knx_sid` (ver `docs/guide/cookies-y-csrf.md`).
 - CSRF double-submit: cookie legible `knx_csrf` + header `X-CSRF-Token` obligatorio en métodos no seguros
   (`CsrfGuard`, comparación en tiempo constante). Sin cambios de API.
 - Errores como `application/problem+json` (RFC 9457); correlación con `X-Request-Id`.

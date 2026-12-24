@@ -35,7 +35,7 @@ describe('CsrfGuard + @ServiceToService()', () => {
   });
 
   it('ruta M2M con cookie de sesión: CSRF se exige igual', () => {
-    const headers = { 'x-api-key': 'k', cookie: 'knx_sid=abcdefghijklmnop1234' };
+    const headers = { 'x-api-key': 'k', cookie: '__Host-knx_sid=abcdefghijklmnop1234' };
     expect(() => guard.canActivate(internal(post(headers)))).toThrow(ForbiddenException);
     const ok = { ...headers, cookie: `${headers.cookie}; __Host-knx_csrf=t`, 'x-csrf-token': 't' };
     expect(guard.canActivate(internal(post(ok)))).toBe(true);
