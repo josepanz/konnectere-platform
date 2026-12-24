@@ -55,6 +55,17 @@ export function distTagFor(version) {
   return pre ?? 'latest';
 }
 
+/**
+ * Paquetes que pueden ir a npmjs: solo los del kit (`@josepanz/konnectere-*`). Los módulos que una solución genera a
+ * partir de konnectere (p. ej. un backoffice) se adaptan para esa solución y viven solo en GitHub Packages privado,
+ * aunque alguien cargue NPM_TOKEN y PUBLISH_NPMJS en su repo.
+ */
+export const NPMJS_ALLOWED_NAME = /^@josepanz\/konnectere-[a-z0-9-]+$/;
+
+export function npmjsAllowed(name) {
+  return NPMJS_ALLOWED_NAME.test(name);
+}
+
 /** `true` si la publicación a npmjs está habilitada (PUBLISH_NPMJS=true y NPM_TOKEN presente). */
 export function npmjsEnabled(env) {
   return env.PUBLISH_NPMJS?.trim().toLowerCase() === 'true' && Boolean(env.NPM_TOKEN);
@@ -168,7 +179,18 @@ async function publishNpmjs(opts) {
 }
 
 async function publishNpmjsIn(opts, tmp) {
-  for (const dir of packageDirs(opts.recursive)) {
+  const dirs = packageDirs(opts.recursive);
+  const denied = dirs
+    .map((dir) => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name)
+    .filter((name) => !npmjsAllowed(name));
+  if (denied.length > 0) {
+    console.error(
+      `npmjs solo publica paquetes del kit (@josepanz/konnectere-*); no se publica: ${denied.join(', ')}. ` +
+        'Los módulos de una solución quedan en GitHub Packages privado.',
+    );
+    return 2;
+  }
+  for (const dir of dirs) {
     const file = join(dir, 'package.json');
     const original = readFileSync(file, 'utf8');
     const pkg = JSON.parse(original);

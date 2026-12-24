@@ -3,6 +3,20 @@
 Los paquetes de konnectere se publican en GitHub Packages y, además, en [npmjs](https://www.npmjs.com/) con el mismo nombre
 (`@josepanz/konnectere-*`), la misma versión y el mismo dist-tag. Desde npmjs se instalan sin token ni `.npmrc`.
 
+## Solo el kit, nunca los módulos de una solución
+
+npmjs es para los paquetes del kit (`@josepanz/konnectere-*`). Lo que una solución genera a partir de konnectere (sus MFE,
+BFFs o librerías, p. ej. los de un backoffice) se adapta para esa solución y se publica solo en GitHub Packages, privado
+para su equipo. Dos capas lo garantizan:
+
+- las plantillas que copian `knx:new` y `sync-templates` no traen nada de npmjs: el paso del release y el workflow manual
+  viven solo en los repos del kit, marcados con `konnectere:keep`;
+- `publish-with-retry.mjs` rechaza publicar en npmjs cualquier paquete cuyo nombre no sea `@josepanz/konnectere-*`, aunque
+  el repo tenga `NPM_TOKEN` y `PUBLISH_NPMJS=true`.
+
+Los paquetes de una solución nacen privados: su `publishConfig` apunta a GitHub Packages con `access: restricted` y GitHub
+les hereda la visibilidad del repo.
+
 ## Qué se publica
 
 | Repo                                                 | Paquetes                                                                                                           |
