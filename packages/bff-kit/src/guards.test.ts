@@ -19,19 +19,29 @@ function makeSessionGuard(stored: unknown, reflector = new Reflector()) {
 }
 
 describe('SessionGuard', () => {
-  it('carga la sesión desde la cookie knx_sid', async () => {
+  it('carga la sesión desde la cookie __Host-knx_sid (Secure por defecto)', async () => {
     const { guard, redis } = makeSessionGuard({ ...baseSession, sid: SID });
-    const request: RequestLike = { method: 'GET', headers: { cookie: `a=1; knx_sid=${SID}` } };
+    const request: RequestLike = {
+      method: 'GET',
+      headers: { cookie: `a=1; __Host-knx_sid=${SID}` },
+    };
     await expect(guard.canActivate(contextFor(request))).resolves.toBe(true);
     expect(redis.get).toHaveBeenCalledWith(`knx:sess:${SID}`);
     expect(request.session?.userId).toBe('u1');
+  });
+  it('con Secure ignora knx_sid sin __Host- (una cookie plantada desde un subdominio no abre sesión)', async () => {
+    const { guard, redis } = makeSessionGuard({ ...baseSession, sid: SID });
+    await expect(
+      guard.canActivate(contextFor({ method: 'GET', headers: { cookie: `knx_sid=${SID}` } })),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(redis.get).not.toHaveBeenCalled();
   });
   it('401 sin cookie, sesión inexistente, expirada o corrupta', async () => {
     const noCookie = makeSessionGuard(null).guard;
     await expect(
       noCookie.canActivate(contextFor({ method: 'GET', headers: {} })),
     ).rejects.toBeInstanceOf(UnauthorizedException);
-    const headers = { cookie: `knx_sid=${SID}` };
+    const headers = { cookie: `__Host-knx_sid=${SID}` };
     for (const stored of [null, { ...baseSession, expiresAt: 1 }, { nope: true }]) {
       const { guard } = makeSessionGuard(stored);
       await expect(
@@ -42,7 +52,9 @@ describe('SessionGuard', () => {
   it('rechaza sid con formato inválido sin consultar Redis', async () => {
     const { guard, redis } = makeSessionGuard(null);
     await expect(
-      guard.canActivate(contextFor({ method: 'GET', headers: { cookie: 'knx_sid=../../x' } })),
+      guard.canActivate(
+        contextFor({ method: 'GET', headers: { cookie: '__Host-knx_sid=../../x' } }),
+      ),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(redis.get).not.toHaveBeenCalled();
   });
@@ -137,7 +149,7 @@ describe('CsrfGuard', () => {
 });
 
 describe('CsrfGuard: __Host- y origen', () => {
-  const SID_COOKIE = `knx_sid=${SID}`;
+  const SID_COOKIE = `__Host-knx_sid=${SID}`;
   const audit = () => {
     const events: Array<Record<string, unknown>> = [];
     return { events, sink: { emit: (e: Record<string, unknown>) => void events.push(e) } };
@@ -264,7 +276,7 @@ describe('SessionGuard slidingTouch', () => {
         guard: new SessionGuard(new RedisSessionStore(redis, {}), new Reflector(), options),
       };
     };
-    const headers = { cookie: `knx_sid=${SID}` };
+    const headers = { cookie: `__Host-knx_sid=${SID}` };
     const off = make({});
     await off.guard.canActivate(contextFor({ method: 'GET', headers }));
     expect(off.redis.set).not.toHaveBeenCalled();
